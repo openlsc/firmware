@@ -382,6 +382,7 @@ const char *onvif_if_name(void)
     if (found) return found;
     if (if_query(SIOCGIFHWADDR, "wlan0", &r) == 0) return found = "wlan0";
     if (if_query(SIOCGIFHWADDR, "eth0", &r) == 0) return found = "eth0";
+    if (if_query(SIOCGIFHWADDR, "iot0", &r) == 0) return found = "iot0"; /* LSC 3225730: the AIC8800 netdev */
     return "wlan0";
 }
 

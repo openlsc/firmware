@@ -208,6 +208,10 @@ int  audio_out_start(void);
 void audio_out_stop(void);
 /* Async-signal-safe amp off (SIGTERM path). */
 void audio_out_emergency_off(void);
+/* Removes the crash guard (if one is armed) and leaves playback alone: for a planned power cut
+ * (standby, deep sleep). With /etc/config/akam on flash a guard left by a power cut would
+ * disable audio out on every later start. The caller syncs. */
+void audio_out_clear_guard(void);
 /* Non-blocking push of mono s16 8 kHz samples, for the RTSP backchannel (talk.c);
  * same semantics as ao_push(). */
 size_t audio_out_push(const int16_t *pcm, size_t n_samples);

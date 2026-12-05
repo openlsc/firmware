@@ -15,9 +15,19 @@
  *
  * Matches the stock firmware: SetIrcutState / ircut_load_hw_config.
  */
+#ifdef AK_BOARD_AV100
+/* LSC 3225730 (AV100), from stock /sbin/ir and /sbin/led: IR-cut coils A/B on 65/66, driven for 0.2 s and then both
+ * released (stock leaves no coil energised); IR LEDs = IR_EN (2) + LED_PWM (48); white LED = WLED (3) + LED_PWM. */
+#define IRCUT_GPIO_A        65
+#define IRCUT_GPIO_B_EN     66
+#define IR_LED_GPIO         2
+#define LED_PWM_GPIO        48
+#define WLED_GPIO           3
+#else
 #define IRCUT_GPIO_A        65
 #define IRCUT_GPIO_B_EN     66
 #define IR_LED_GPIO         70
+#endif
 
 #define IRCUT_A_DAY         0   /* ircut_a_day_level */
 #define IRCUT_B_DAY         1   /* ircut_b_en_day_level */
@@ -62,6 +72,35 @@ static void gpio_set(int gpio, int value)
     gpio_write_file(path, value ? "1" : "0");
 }
 
+#ifdef AK_BOARD_AV100
+/* The white light: led.flood, and the night light (night.c lights it for motion at night). This board has no IR LEDs
+ * ("full colour" night vision, 8 m on the box): LED_PWM switches the white light by itself, so stock /sbin/ir's
+ * IR_EN + LED_PWM lit it too, and so did our night mode until v26 (2026-12-04). IR_EN stays low. Written under
+ * g_ir_lock (below). */
+static int g_ir_lit = 0;   /* what night mode would light on a board with IR LEDs: not wired here */
+static int g_flood  = 0;
+static int g_nightlight = 0;
+
+static void leds_write_outputs(void)
+{
+    int white = g_flood || g_nightlight;
+    gpio_set(IR_LED_GPIO, 0);
+    gpio_set(WLED_GPIO, white);
+    gpio_set(LED_PWM_GPIO, white);
+}
+#endif
+
+/* IR LED on/off: one GPIO on the indoor board, IR_EN + LED_PWM on the AV100. */
+static void ir_led_write(int on)
+{
+#ifdef AK_BOARD_AV100
+    g_ir_lit = on ? 1 : 0;
+    leds_write_outputs();
+#else
+    gpio_set(IR_LED_GPIO, on);
+#endif
+}
+
 /* Drive the solenoid to night or day position.
  *
  * Mirrors SetIrcutState for ircut_type=1 (IRCUT_LINE_TYPE_A_B):
@@ -71,6 +110,15 @@ static void gpio_set(int gpio, int value)
  */
 static void ircut_set_state(int night)
 {
+#ifdef AK_BOARD_AV100
+    /* stock /sbin/ir: night A=0 B=1, day A=1 B=0, hold 0.2 s, then both 0 */
+    gpio_set(IRCUT_GPIO_A,    night ? 0 : 1);
+    gpio_set(IRCUT_GPIO_B_EN, night ? 1 : 0);
+    usleep(200000);
+    gpio_set(IRCUT_GPIO_A, 0);
+    gpio_set(IRCUT_GPIO_B_EN, 0);
+    return;
+#endif
     if (night) {
         gpio_set(IRCUT_GPIO_A,    IRCUT_A_NIGHT);  /* 1 */
         gpio_set(IRCUT_GPIO_B_EN, IRCUT_B_NIGHT);  /* 0 */
@@ -102,6 +150,14 @@ static void ircut_set_state(int night)
  */
 int ircut_init(void)
 {
+#ifdef AK_BOARD_AV100
+    /* All coils and LEDs off first, as stock /sbin/ir does. */
+    int pins[] = { IRCUT_GPIO_A, IRCUT_GPIO_B_EN, IR_LED_GPIO, LED_PWM_GPIO, WLED_GPIO };
+    for (unsigned i = 0; i < sizeof(pins) / sizeof(pins[0]); i++) {
+        gpio_export(pins[i]);
+        gpio_direction_out(pins[i], 0);
+    }
+#else
     /* Export ircut solenoid GPIOs, set direction + initial day-mode level. */
     gpio_export(IRCUT_GPIO_A);
     gpio_direction_out(IRCUT_GPIO_A, IRCUT_A_DAY);    /* low */
@@ -112,6 +168,7 @@ int ircut_init(void)
     /* Export IR LED GPIO, start off. */
     gpio_export(IR_LED_GPIO);
     gpio_direction_out(IR_LED_GPIO, 0);
+#endif
 
     usleep(100000);  /* 100ms settling before any pulse */
 
@@ -150,7 +207,7 @@ void ircut_set_ir_led_allowed(int allowed)
     char path[64];
     snprintf(path, sizeof(path), "/sys/class/gpio/gpio%d/value", IR_LED_GPIO);
     if ((!g_ir_allowed || g_ir_night) && access(path, F_OK) == 0)
-        gpio_set(IR_LED_GPIO, g_ir_allowed && g_ir_night && !g_ir_probe);
+        ir_led_write(g_ir_allowed && g_ir_night && !g_ir_probe);
     pthread_mutex_unlock(&g_ir_lock);
 }
 
@@ -165,19 +222,24 @@ void ircut_switch(int night)
     g_ir_night = night ? 1 : 0;
     g_ir_probe = 0;  /* a switch ends any probe: the LED follows the new position */
     int led = night && g_ir_allowed;
-    gpio_set(IR_LED_GPIO, led);
+    ir_led_write(led);
     pthread_mutex_unlock(&g_ir_lock);
     printf("[ak_rtsp] ircut: switched to %s mode (IR LED %s)\n",
            night ? "NIGHT" : "DAY", led ? "on" : "off");
 }
 
-/* 1 when the IR LEDs light in night mode (night.ir_led=auto). */
+/* 1 when the IR LEDs light in night mode (night.ir_led=auto). The AV100 has none: no light of its own feeds back into
+ * the exposure outside the night light, which night.c handles itself, so the night logic reads the exposure as is. */
 int ircut_ir_led_allowed(void)
 {
+#ifdef AK_BOARD_AV100
+    return 0;
+#else
     pthread_mutex_lock(&g_ir_lock);
     int a = g_ir_allowed;
     pthread_mutex_unlock(&g_ir_lock);
     return a;
+#endif
 }
 
 /* night.c's ambient light probe (see night_logic.h): off=1 darkens the IR LEDs while the filter stays in the night
@@ -188,9 +250,50 @@ void ircut_ir_led_probe(int off)
     pthread_mutex_lock(&g_ir_lock);
     g_ir_probe = off ? 1 : 0;
     if (g_ir_night) {
-        gpio_set(IR_LED_GPIO, g_ir_allowed && !g_ir_probe);
+        ir_led_write(g_ir_allowed && !g_ir_probe);
         printf("[ak_rtsp] ircut: IR LED probe %s (IR LED %s)\n", off ? "start" : "end",
                (g_ir_allowed && !g_ir_probe) ? "on" : "off");
     }
     pthread_mutex_unlock(&g_ir_lock);
 }
+
+#ifdef AK_BOARD_AV100
+int ircut_set_flood(int on)
+{
+    pthread_mutex_lock(&g_ir_lock);
+    g_flood = on ? 1 : 0;
+    leds_write_outputs();
+    pthread_mutex_unlock(&g_ir_lock);
+    printf("[ak_rtsp] floodlight %s\n", on ? "on" : "off");
+    return 0;
+}
+
+int ircut_flood(void)
+{
+    pthread_mutex_lock(&g_ir_lock);
+    int f = g_flood;
+    pthread_mutex_unlock(&g_ir_lock);
+    return f;
+}
+
+int ircut_night_light_allowed(void)
+{
+    pthread_mutex_lock(&g_ir_lock);
+    int a = g_ir_allowed;
+    pthread_mutex_unlock(&g_ir_lock);
+    return a;
+}
+
+void ircut_set_night_light(int on)
+{
+    pthread_mutex_lock(&g_ir_lock);
+    g_nightlight = on ? 1 : 0;
+    leds_write_outputs();
+    pthread_mutex_unlock(&g_ir_lock);
+}
+
+void ircut_filter(int night)
+{
+    ircut_set_state(night);
+}
+#endif

@@ -5,3 +5,6 @@ void print_build_info(void);
 
 /* Short firmware identity ("b<build>-<git>"), stable for the life of the process. */
 const char *firmware_version(void);
+
+/* "av130" or "av100": the board the binary was built for. */
+const char *firmware_board(void);

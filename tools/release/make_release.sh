@@ -122,7 +122,7 @@ else
             || die "ZIG is set to a Zig other than the pinned one ($ZIG): unset it for a release"
     fi
     for v in AKAM_ALLOW_ANY_GO AKAM_STRIP AKAM_TARGETS AKAM_KIT_NO_BUILD AKAM_KIT_ALLOW_DIRTY AKAM_ALLOW_DIRTY \
-        AKAM_KIT_CHECK_TIME32 AK_RTSP_BIN FLASH_TOOL_BIN DROPBEAR_MULTI; do
+        AKAM_KIT_CHECK_TIME32 AK_RTSP_BIN FLASH_TOOL_BIN DROPBEAR_MULTI CAMERA_RELAY_BIN AKAM_VERIFY_BIN; do
         [ -z "${!v:-}" ] || die "$v is set: build overrides are for test builds, never for a release (unset it)"
     done
     # The default version of the family must be the release version.

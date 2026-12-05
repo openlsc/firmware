@@ -17,3 +17,8 @@ trap 'rm -rf "$WORK"' EXIT
     -I"$REPO/src/ak_rtsp" -o "$WORK/mqtt_ha_test" \
     "$REPO/tests/native/mqtt_ha_test.c" "$REPO/src/ak_rtsp/mqtt_ha.c" "$REPO/src/ak_rtsp/mqtt.c"
 "$WORK/mqtt_ha_test"
+# The battery-camera (AV100) table: its power entities, and the stay-awake mailbox.
+"$CC" -std=gnu99 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+    -DAK_BOARD_AV100 -I"$REPO/src/ak_rtsp" -o "$WORK/mqtt_ha_test_av100" \
+    "$REPO/tests/native/mqtt_ha_test.c" "$REPO/src/ak_rtsp/mqtt_ha.c" "$REPO/src/ak_rtsp/mqtt.c"
+"$WORK/mqtt_ha_test_av100"

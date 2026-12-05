@@ -32,7 +32,8 @@ enum leds_state {
     LEDS_ST_ON,
     LEDS_ST_OFF,
     LEDS_ST_BLINK_WIFI,    /* auto: starting, or no Wi-Fi: 1 Hz */
-    LEDS_ST_BLINK_STREAM   /* auto: a client is playing: 0.5 Hz */
+    LEDS_ST_BLINK_STREAM,  /* auto: a client is playing: 0.5 Hz */
+    LEDS_ST_DARK_NIGHT     /* auto at night: dark, so the blink does not light the IR picture (it fed motion detection) */
 };
 
 #define LEDS_CONF_FILE "leds"
@@ -46,6 +47,11 @@ typedef struct leds_ops {
     /* Called with 1 = IR LEDs allowed, 0 = never light them. NULL = nothing. */
     void (*ir_allowed)(void *user, int allowed);
     void *user;
+    /* For a LED that blinks by itself instead of <led_dir>/brightness (the AV100's belongs to the AIC, whose
+     * firmware can only blink it): called with 1 = blink, 0 = dark when that changes; 0, or -1 to try again on the
+     * next tick. It blinks with status=on, and in auto only while the LED would blink otherwise (starting, no
+     * network, someone watching). With it the module always drives the LED, also with status=on. NULL = sysfs. */
+    int  (*write)(void *user, int level);
 } leds_ops_t;
 
 typedef struct leds_cfg {
@@ -71,6 +77,7 @@ typedef struct leds {
     int  trigger_done;
     int  err_logged;          /* a sysfs failure was already reported */
     int  state;               /* enum leds_state */
+    int  night;               /* night mode (IR picture): auto keeps the LED dark */
     unsigned tick;
 
     pthread_mutex_t cl_lock;  /* the client count only: the RTSP loop waits for nothing else */
@@ -117,6 +124,9 @@ const char *leds_state_name(int state);
 /* Pure state machine (tested on the host): the LED level (0/1) for tick
  * number `tick`, and the resulting state in *state_out. */
 int  leds_compute(int status, int ready, int net_ok, int clients, unsigned tick, int *state_out);
+/* leds_compute with the night mode: auto stays dark at night whatever it would show. */
+int  leds_compute_night(int status, int ready, int net_ok, int clients, int night, unsigned tick, int *state_out);
+void leds_set_night(leds_t *l, int night);
 
 /* Built-in network check: an IPv4 address on ifname (SIOCGIFADDR) and an
  * operstate that is not down/dormant/lowerlayerdown/notpresent. */
@@ -138,6 +148,9 @@ void leds_ctl_list(leds_t *l, void (*emit)(void *arg, const char *line), void *a
 int  ledsys_start(void);
 void ledsys_stop(void);
 void ledsys_boot_done(void);            /* auto: the camera is up, end the start-up blink */
+/* Stops the LED thread and darkens a LED that would blink on by itself while the host is off (AV100). */
+void ledsys_before_sleep(void);
+void ledsys_night(int night);          /* night.c: the picture switched to night (1) or day (0) */
 void ledsys_stream_delta(int delta);    /* rtsp.c: +1 on PLAY, -1 when it ends; non-blocking */
 int  ledsys_ctl_get(const char *key, char *out, size_t cap);
 int  ledsys_ctl_set(const char *key, const char *val, char *msg, size_t cap);

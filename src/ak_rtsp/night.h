@@ -31,7 +31,13 @@ typedef enum {
 /* Defaults. See night_logic.h for what each one means. hw_exp is the AE run info exposure, whose ceiling is 16384
  * (seen in the stock capture with the lens covered); the thresholds are percentages of it, the gain ones are
  * relative to the AE's own gain limits read at run time. */
+#ifdef AK_BOARD_AV100
+/* LSC 3225730: the day frame timing caps hw_exp at 12418, so 15500 was never reached and auto stayed in day mode in
+ * the dark (2026-12-04: lum 9, hw_exp 12418, gain at its maximum). 12000 is just under that ceiling. */
+#define NIGHT_DEF_TRIGGER_HW_EXP   12000
+#else
 #define NIGHT_DEF_TRIGGER_HW_EXP   15500  /* day: AE saturated when hw_exp >= this (95 % of 16384) ... */
+#endif
 #define NIGHT_DEF_GAIN_PCT            95  /* ... and the total gain >= this % of the AE's maximum gain */
 #define NIGHT_DEF_DAY_HW_EXP        2048  /* night: ambient light is enough when hw_exp stays below (12 %) */
 #define NIGHT_DEF_CONFIRM_SAMPLES     30  /* polls (100 ms) of saturation before the switch to night: 3 s */
@@ -69,7 +75,8 @@ int night_is_night(void);
  * emits one line per key). night.mode, night.state, night.trigger_hw_exp, night.day_hw_exp,
  * night.confirm_samples and night.lock_ms stay in control.c. New:
  *   night.gain_pct, night.day_confirm_samples, night.min_night_ms, night.probe_ms, night.probe_settle_ms
- *   (read / write), night.ae and night.logic (read-only: live AE values and the decision state). */
+ *   (read / write), night.ae and night.logic (read-only: live AE values and the decision state), night.adc (read-only:
+ *   the light sensor stock decides with). */
 int  night_ctl_get(const char *key, char *out, size_t cap);
 int  night_ctl_set(const char *key, const char *val, char *msg, size_t cap);
 void night_ctl_list(void (*emit)(void *arg, const char *line), void *arg);

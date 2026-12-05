@@ -318,8 +318,41 @@ static int dev_ioctl_i32(audio_out_t *ao, const char *name, unsigned long req, i
  * back to sysfs GPIO 69, the driver owns that line (specs/audio.md). Turning
  * the speaker off is not in the stock sequence (stock only mutes the route),
  * so a failure there is logged once only. */
+#ifdef AK_BOARD_AV100
+/* One write to a sysfs file; an export of a pin that is already exported fails with EBUSY, which is fine. */
+static int av100_sysfs(const char *path, const char *val)
+{
+    int fd = open(path, O_WRONLY);
+    if (fd < 0) return -1;
+    ssize_t n = write(fd, val, strlen(val));
+    int e = errno;
+    close(fd);
+    errno = e;
+    return n == (ssize_t)strlen(val) ? 0 : -1;
+}
+#endif
+
 static void speaker_set(audio_out_t *ao, int on)
 {
+#ifdef AK_BOARD_AV100
+    /* ak_pcm 1.1.20 on the AV100 has no 0x40045081. Stock app_media drives the amplifier through sysfs: GPIO 98
+     * out 1 once at start ("gpio98 start!"), GPIO 37 = 1 when playback starts and 0 when its idle deadline
+     * passes (and 0 at init). Same here. */
+    static int exported;
+    if (!exported) {
+        av100_sysfs("/sys/class/gpio/export", "98");
+        av100_sysfs("/sys/class/gpio/export", "37");
+        usleep(10000);
+        av100_sysfs("/sys/class/gpio/gpio98/direction", "high");
+        av100_sysfs("/sys/class/gpio/gpio37/direction", "low");
+        exported = 1;
+    }
+    if (av100_sysfs("/sys/class/gpio/gpio37/value", on ? "1" : "0") < 0 && (on || !ao->spk_off_warned)) {
+        ao_log("speaker GPIO 37 = %d failed: %s", on, strerror(errno));
+        if (!on) ao->spk_off_warned = 1;
+    }
+    return;
+#endif
     if (dev_ioctl_quiet(ao, AKPCM_IOC_SET_SPEAKER, on) < 0) {
         if (on || !ao->spk_off_warned) {
             ao_log("SET_SPEAKER(%d) failed: %s (errno=%d)%s", on, strerror(errno), errno,
@@ -851,13 +884,22 @@ void audio_out_stop(void)
     g_ao_started = 0;
 }
 
+void audio_out_clear_guard(void)
+{
+    /* The audio thread may clear it at the same moment: a second unlink only gets ENOENT. */
+    if (g_ao.guard_active)
+        unlink(g_ao.guard_path);
+}
+
 void audio_out_emergency_off(void)
 {
     /* Called from a signal handler: only async-signal-safe calls. */
     int fd = g_ao.fd;
     if (g_ao_started && fd >= 0) {
         int32_t v = 0;
+#ifndef AK_BOARD_AV100
         ioctl(fd, AKPCM_IOC_SET_SPEAKER, &v);
+#endif
         v = 0;
         ioctl(fd, AKPCM_IOC_SET_SOURCES, &v); /* route off, as stock does when idle */
     }

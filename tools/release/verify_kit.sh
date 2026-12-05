@@ -272,7 +272,7 @@ verify_dir() {
     [ "$find_links" = "$(grep -c '^link ' "$m" || true)" ] || die "symlinks in the kit are not all listed in MANIFEST.txt"
 
     # 3. the payload we promise.
-    for path in bin/ak_rtsp bin/dropbearmulti bin/flash_tool patches/patch_service_sh.sh supported_hardware.txt licenses/LICENSE.akam licenses/THIRD_PARTY_NOTICES.md licenses/LICENSE.dropbear; do
+    for path in bin/ak_rtsp bin/dropbearmulti bin/camera-relay bin/flash_tool bin/akam-verify patches/patch_service_sh.sh supported_hardware.txt licenses/LICENSE.akam licenses/THIRD_PARTY_NOTICES.md licenses/LICENSE.dropbear licenses/LICENSE.mbedtls; do
         grep -qx "$path" "$TMP/man.sorted" || die "required file $path is not in the kit"
     done
     want="$(sed -n 's/^supported_hardware_sha256=//p' "$m")"

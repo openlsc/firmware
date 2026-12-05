@@ -34,7 +34,12 @@ static int g_ir_calls, g_ir_last = -1;
 static int fake_net(void *u) { (void)u; g_net_calls++; return g_net; }
 static void fake_ir(void *u, int allowed) { (void)u; g_ir_calls++; g_ir_last = allowed; }
 
-static const leds_ops_t OPS = { fake_net, fake_ir, NULL };
+static const leds_ops_t OPS = { fake_net, fake_ir, NULL, NULL };
+
+/* The write hook (the AV100's AIC-owned LED). */
+static int g_w_calls, g_w_last = -1, g_w_fail;
+static int fake_write(void *u, int level) { (void)u; g_w_calls++; if (g_w_fail) return -1; g_w_last = level; return 0; }
+static const leds_ops_t OPS_W = { fake_net, fake_ir, NULL, fake_write };
 
 static void put(const char *path, const char *s)
 {
@@ -139,6 +144,11 @@ static void test_compute(void)
               "streaming wins over boot/no net, tick %u", t);
     }
     CHECK(leds_compute(LEDS_STATUS_AUTO, 1, 1, 0, 0, NULL) == 1, "NULL state_out tolerated");
+    CHECK(leds_compute_night(LEDS_STATUS_AUTO, 1, 1, 1, 1, 0, &st) == 0 && st == LEDS_ST_DARK_NIGHT, "auto at night: dark while streaming");
+    CHECK(leds_compute_night(LEDS_STATUS_AUTO, 0, 0, 0, 1, 0, &st) == 0 && st == LEDS_ST_DARK_NIGHT, "auto at night: dark while starting");
+    CHECK(leds_compute_night(LEDS_STATUS_ON, 1, 1, 0, 1, 0, &st) == 1 && st == LEDS_ST_ON, "on at night: still on");
+    CHECK(leds_compute_night(LEDS_STATUS_AUTO, 1, 1, 1, 0, 0, &st) == 1 && st == LEDS_ST_BLINK_STREAM, "auto by day: unchanged");
+    CHECK(!strcmp(leds_state_name(LEDS_ST_DARK_NIGHT), "dark_night"), "dark_night name");
 }
 
 /* ---- default: the LED is left alone ------------------------------------------ */
@@ -157,6 +167,40 @@ static void test_default_untouched(void)
     CHECK(g_net_calls == 0, "status=on never checks the network");
     CHECK(g_ir_calls == 1 && g_ir_last == 1, "apply tells the IR hook: allowed (calls=%d)", g_ir_calls);
     CHECK(access(g_conf, F_OK) != 0, "apply saves nothing");
+    leds_destroy(&l);
+}
+
+static void test_write_hook(void)
+{
+    reset_world();
+    g_w_calls = 0; g_w_last = -1; g_w_fail = 1;
+    leds_t l;
+    leds_cfg_t cfg = { g_led, g_conf, "lo", g_netd, 0 };
+    leds_init(&l, &OPS_W, &cfg);
+    leds_apply(&l);
+    leds_tick(&l);
+    CHECK(g_w_calls >= 1 && g_w_last == -1, "status=on with a hook: drives the LED (calls=%d)", g_w_calls);
+    g_w_fail = 0;
+    leds_tick(&l);
+    CHECK(g_w_last == 1, "a failed write is tried again on the next tick (last=%d)", g_w_last);
+    int n = g_w_calls;
+    leds_tick(&l);
+    CHECK(g_w_calls == n, "no write while the level stays the same");
+    CHECK(setk(&l, "led.status", "off") == 0, "set off: %s", g_msg);
+    leds_tick(&l);
+    CHECK(g_w_last == 0, "off goes through the hook (last=%d)", g_w_last);
+    leds_set_ready(&l, 1);
+    CHECK(setk(&l, "led.status", "auto") == 0, "set auto: %s", g_msg);
+    leds_tick(&l);
+    CHECK(g_w_last == 0, "auto with nobody watching: dark (last=%d)", g_w_last);
+    leds_client_delta(&l, 1);
+    n = g_w_calls;
+    for (int i = 0; i < 6; i++) leds_tick(&l);
+    CHECK(g_w_last == 1 && g_w_calls == n + 1, "auto while watching: one 'blink' (last=%d calls=%d)", g_w_last, g_w_calls - n);
+    leds_client_delta(&l, -1);
+    leds_tick(&l);
+    CHECK(g_w_last == 0, "watching ended: dark again (last=%d)", g_w_last);
+    CHECK(!strcmp(bright(), "1\n"), "the hook replaces the sysfs file (got '%s')", bright());
     leds_destroy(&l);
 }
 
@@ -576,6 +620,7 @@ int main(void)
 
     test_compute();
     test_default_untouched();
+    test_write_hook();
     test_ctl_status();
     test_auto_machine();
     test_write_only_on_change();

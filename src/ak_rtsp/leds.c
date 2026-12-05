@@ -38,6 +38,7 @@ const char *leds_state_name(int st)
     case LEDS_ST_OFF:          return "off";
     case LEDS_ST_BLINK_WIFI:   return "blink_wifi";
     case LEDS_ST_BLINK_STREAM: return "blink_stream";
+    case LEDS_ST_DARK_NIGHT:   return "dark_night";
     default:                   return "system";
     }
 }
@@ -60,6 +61,15 @@ static int parse_ir(const char *s)
 /* ------------------------------------------------------------------------
  * State machine (pure)
  * ------------------------------------------------------------------------ */
+
+int leds_compute_night(int status, int ready, int net_ok, int clients, int night, unsigned tick, int *state_out)
+{
+    if (status == LEDS_STATUS_AUTO && night) {
+        if (state_out) *state_out = LEDS_ST_DARK_NIGHT;
+        return 0;
+    }
+    return leds_compute(status, ready, net_ok, clients, tick, state_out);
+}
 
 int leds_compute(int status, int ready, int net_ok, int clients, unsigned tick, int *state_out)
 {
@@ -152,6 +162,18 @@ static int write_small(const char *path, const char *val)
 /* Caller holds l->lock. A failure is logged once until a write succeeds again. */
 static void write_level(leds_t *l, int level)
 {
+    if (l->ops.write) {
+        if (l->ops.write(l->ops.user, level) < 0) {
+            if (!l->err_logged) {
+                l->err_logged = 1;
+                printf("[leds] cannot set the LED (retrying quietly)\n");
+            }
+            return;
+        }
+        l->err_logged = 0;
+        l->last_level = level;
+        return;
+    }
     char path[128];
     if (!l->trigger_done) {
         /* A timer or mmc trigger would fight our writes. Best effort: the
@@ -195,6 +217,7 @@ void leds_init(leds_t *l, const leds_ops_t *ops, const leds_cfg_t *cfg)
     l->ir = LEDS_IR_AUTO;
     l->last_level = -1;
     l->state = LEDS_ST_UNMANAGED;
+    if (l->ops.write) l->take_over = 1;
     l->wake_r = l->wake_w = -1;
     pthread_mutex_init(&l->lock, NULL);
     pthread_mutex_init(&l->cl_lock, NULL);
@@ -219,6 +242,17 @@ void leds_set_ready(leds_t *l, int ready)
     pthread_mutex_lock(&l->lock);
     l->ready = ready ? 1 : 0;
     pthread_mutex_unlock(&l->lock);
+}
+
+static void evaluate(leds_t *l, int advance);
+
+void leds_set_night(leds_t *l, int night)
+{
+    pthread_mutex_lock(&l->lock);
+    int changed = l->night != (night ? 1 : 0);
+    l->night = night ? 1 : 0;
+    pthread_mutex_unlock(&l->lock);
+    if (changed) evaluate(l, 0);
 }
 
 void leds_client_delta(leds_t *l, int delta)
@@ -252,11 +286,17 @@ static void evaluate(leds_t *l, int advance)
 
     pthread_mutex_lock(&l->lock);
     int st;
-    int level = leds_compute(l->status, l->ready, net, clients, l->tick, &st);
+    int level = leds_compute_night(l->status, l->ready, net, clients, l->night, l->tick, &st);
     if (!l->take_over) {
         l->state = LEDS_ST_UNMANAGED;
     } else {
         l->state = st;
+        if (l->ops.write) {
+            /* A LED that blinks by itself (the AV100's, owned by the AIC): 1 = blinking, 0 = dark. It blinks with
+             * status=on, and in auto only while it would blink here (starting, no network, someone watching). */
+            level = (l->status == LEDS_STATUS_ON && st == LEDS_ST_ON) || st == LEDS_ST_BLINK_WIFI ||
+                    st == LEDS_ST_BLINK_STREAM;
+        }
         if (level != l->last_level) write_level(l, level);
     }
     if (advance) l->tick++;

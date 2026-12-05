@@ -58,6 +58,17 @@ void venc_reset_stale_channel(void)
     uint32_t chn_id = 0;
     int ret = ioctl(fd, VENC_IOCTL_DEACTIVATE, &chn_id);
     printf("[ak_rtsp] venc_reset_stale: DEACTIVATE ret=%d errno=%d\n", ret, errno);
+#ifdef AK_BOARD_AV100
+    /* On the AV100 a channel left by a killed stock app_fast keeps encoding in the kernel (H.265, /proc/venc/stat
+     * "Active") after DEACTIVATE + close, and our CREATE_ENC then silently reuses it: the H.264 stream carries H.265.
+     * Tear it down the way the SDK's ak_venc_unbind_vi_chn + ak_venc_close do. */
+    errno = 0;
+    ret = ioctl(fd, VENC_IOCTL_UNBIND_VI_CHN, &chn_id);
+    printf("[ak_rtsp] venc_reset_stale: UNBIND_VI_CHN ret=%d errno=%d\n", ret, errno);
+    errno = 0;
+    ret = ioctl(fd, VENC_IOCTL_CLOSE_ENC, &chn_id);
+    printf("[ak_rtsp] venc_reset_stale: CLOSE_ENC ret=%d errno=%d\n", ret, errno);
+#endif
 
     close(fd);
     printf("[ak_rtsp] venc channel reset done\n");
@@ -230,7 +241,7 @@ int venc_create_encoder(void)
     req.enc.fps              = (uint16_t)video_fps();
     req.enc.goplen           = video_gop_frames();
     req.enc.max_fps          = 0;    /* stock sends 0 for both channels (isp_hook_n.log) */
-    req.enc.enc_level        = 40;   /* H.264 Level 4.0 */
+    req.enc.enc_level        = ENC_LEVEL; /* H.264 level*10: 4.0 for 1080p, 5.0 for 1440p (AV100) */
     req.enc.qp_or_kbps       = 28;   /* VBR+: minqp (stock isp_hook_n.log capture) */
     req.enc.qp2              = 43;   /* VBR+: maxqp */
     req.enc.max_kbps_vbrp    = video_kbps(); /* VBR+: max_kbps */

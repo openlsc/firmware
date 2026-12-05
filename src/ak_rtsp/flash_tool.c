@@ -21,9 +21,177 @@ void print_progress(const char *label, long long current, long long total) {
     fflush(stdout);
 }
 
+/* --- diff mode (OTA) -------------------------------------------------------------------------------------------
+ * flash_tool --diff IMAGE MTD     write only the erase blocks that differ, block 0 erased first and written last
+ * flash_tool --compare IMAGE MTD  read only: exit 0 when the partition already holds IMAGE, 3 when it differs
+ *
+ * IMAGE must be exactly the partition's size. --diff:
+ *   1. reads every erase block of the partition and compares it with the image (from the character device: the
+ *      flash itself, not the page cache);
+ *   2. if nothing differs: prints "IDENTICAL" and exits 0 without writing;
+ *   3. erases block 0 first, so from here on the partition holds no valid squashfs superblock: a write that is
+ *      interrupted leaves an APP that does not mount at all, never an old superblock over half-new data;
+ *   4. erases, writes and reads back every other block that differs (3 tries per block);
+ *   5. writes block 0 last (3 tries);
+ *   6. reads the whole partition back and compares it with the image: exit 0 only when every byte matches.
+ * Unchanged blocks are never erased, so the window in which /usr (mounted from this partition) reads back
+ * garbage covers only the blocks that really change.
+ * Lines on stdout: "diff: changed K of N blocks", "progress I/K" after each written block, then "DIFF RESULT: OK"
+ * or "DIFF RESULT: FAILED ...". Exit 1 on any failure, 2 on usage or a size mismatch (nothing written then).
+ * Test hooks (host tests only): AKAM_FLASH_FAKE_ERASESIZE=N treats a regular file as a flash of N-byte blocks
+ * (erase = fill with 0xFF); AKAM_FLASH_FAIL_AFTER=K fails after K written blocks (an interrupted write). */
+static int g_fake;          /* the target is a regular file standing in for a flash */
+static unsigned g_fake_es;
+
+static int dev_erase(int fd, long long off, unsigned len)
+{
+    if (g_fake) {
+        static char ff[65536];
+        if (len > sizeof(ff)) return -1;
+        memset(ff, 0xff, len);
+        return pwrite(fd, ff, len, off) == (ssize_t)len ? 0 : -1;
+    }
+    struct erase_info_user e;
+    e.start = (unsigned)off;
+    e.length = len;
+    return ioctl(fd, MEMERASE, &e);
+}
+
+static int dev_read(int fd, long long off, char *buf, unsigned len)
+{
+    if (lseek(fd, off, SEEK_SET) < 0) return -1;
+    unsigned got = 0;
+    while (got < len) {
+        ssize_t n = read(fd, buf + got, len - got);
+        if (n <= 0) return -1;
+        got += (unsigned)n;
+    }
+    return 0;
+}
+
+static int dev_write(int fd, long long off, const char *buf, unsigned len)
+{
+    if (lseek(fd, off, SEEK_SET) < 0) return -1;
+    return write(fd, buf, len) == (ssize_t)len ? 0 : -1;
+}
+
+/* erase (unless already erased), write and read back one block, up to 3 times */
+static int write_block(int fd, long long off, const char *want, char *tmp, unsigned es, int erased)
+{
+    for (int attempt = 1; attempt <= 3; attempt++) {
+        if (!(erased && attempt == 1) && dev_erase(fd, off, es) < 0) {
+            fprintf(stderr, "diff: erase failed at 0x%llx: %s\n", off, strerror(errno));
+            continue;
+        }
+        if (dev_write(fd, off, want, es) < 0) {
+            fprintf(stderr, "diff: write failed at 0x%llx: %s\n", off, strerror(errno));
+            continue;
+        }
+        if (dev_read(fd, off, tmp, es) == 0 && memcmp(tmp, want, es) == 0) return 0;
+        fprintf(stderr, "diff: block at 0x%llx did not verify (try %d/3)\n", off, attempt);
+    }
+    return -1;
+}
+
+static int diff_main(int compare_only, const char *image_path, const char *mtd_path)
+{
+    int in = open(image_path, O_RDONLY);
+    if (in < 0) { fprintf(stderr, "diff: cannot open %s: %s\n", image_path, strerror(errno)); return 2; }
+    struct stat st;
+    if (fstat(in, &st) < 0) { close(in); return 2; }
+    long long size = st.st_size;
+    int fd = open(mtd_path, compare_only ? O_RDONLY : O_RDWR);
+    if (fd < 0) { fprintf(stderr, "diff: cannot open %s: %s\n", mtd_path, strerror(errno)); close(in); return 2; }
+    unsigned es;
+    long long dsize;
+    struct mtd_info_user mi;
+    const char *fake = getenv("AKAM_FLASH_FAKE_ERASESIZE");
+    struct stat dst;
+    if (fake && fstat(fd, &dst) == 0 && S_ISREG(dst.st_mode)) {
+        g_fake = 1;
+        g_fake_es = (unsigned)strtoul(fake, NULL, 10);
+        es = g_fake_es;
+        dsize = dst.st_size;
+    } else if (ioctl(fd, MEMGETINFO, &mi) == 0) {
+        es = mi.erasesize;
+        dsize = mi.size;
+    } else {
+        fprintf(stderr, "diff: %s is not an MTD device: %s\n", mtd_path, strerror(errno));
+        close(in); close(fd); return 2;
+    }
+    if (es == 0 || es > 65536 || size != dsize || size % es) {
+        fprintf(stderr, "diff: image is %lld bytes, the partition %lld (erase block %u): refused, nothing written\n",
+                size, dsize, es);
+        close(in); close(fd); return 2;
+    }
+    char *img = malloc((size_t)size), *tmp = malloc(es);
+    long long n = size / es;
+    unsigned char *changed = calloc((size_t)n, 1);
+    if (!img || !tmp || !changed || dev_read(in, 0, img, (unsigned)size) < 0) {
+        fprintf(stderr, "diff: cannot read the image into RAM\n");
+        close(in); close(fd); return 1;
+    }
+    close(in);
+    long long k = 0;
+    for (long long i = 0; i < n; i++) {
+        if (dev_read(fd, i * es, tmp, es) < 0) {
+            fprintf(stderr, "diff: read failed at 0x%llx: %s\n", i * es, strerror(errno));
+            close(fd); return 1;
+        }
+        if (memcmp(tmp, img + i * es, es)) { changed[i] = 1; k++; }
+    }
+    printf("diff: changed %lld of %lld blocks (%u bytes each)\n", k, n, es);
+    fflush(stdout);
+    if (k == 0) { printf("IDENTICAL\n"); close(fd); return 0; }
+    if (compare_only) { close(fd); return 3; }
+
+    long long fail_after = getenv("AKAM_FLASH_FAIL_AFTER") ? atoll(getenv("AKAM_FLASH_FAIL_AFTER")) : -1;
+    long long done = 0;
+    /* 3. block 0 first: from now on the old superblock is gone */
+    if (dev_erase(fd, 0, es) < 0 && dev_erase(fd, 0, es) < 0) {
+        printf("DIFF RESULT: FAILED cannot erase block 0 (%s); the rest of the partition is unchanged\n", strerror(errno));
+        close(fd); return 1;
+    }
+    /* 4. every other changed block */
+    for (long long i = 1; i < n; i++) {
+        if (!changed[i]) continue;
+        if (fail_after >= 0 && done >= fail_after) {
+            printf("DIFF RESULT: FAILED interrupted (test) after %lld blocks\n", done);
+            close(fd); return 1;
+        }
+        if (write_block(fd, i * es, img + i * es, tmp, es, 0) < 0) {
+            printf("DIFF RESULT: FAILED block at 0x%llx did not verify after 3 tries; block 0 is erased: the APP "
+                   "will not boot until a write succeeds\n", i * es);
+            close(fd); return 1;
+        }
+        printf("progress %lld/%lld\n", ++done, k);
+        fflush(stdout);
+    }
+    /* 5. block 0 last (already erased: its first try writes without erasing again) */
+    if (write_block(fd, 0, img, tmp, es, 1) < 0) {
+        printf("DIFF RESULT: FAILED block 0 did not verify after 3 tries\n");
+        close(fd); return 1;
+    }
+    printf("progress %lld/%lld\n", ++done, k);
+    /* 6. the whole partition, read back */
+    for (long long i = 0; i < n; i++) {
+        if (dev_read(fd, i * es, tmp, es) < 0 || memcmp(tmp, img + i * es, es)) {
+            printf("DIFF RESULT: FAILED read-back differs at block %lld\n", i);
+            close(fd); return 1;
+        }
+    }
+    printf("DIFF RESULT: OK %lld blocks written, whole partition read back and equal to the image\n", k);
+    free(img); free(tmp); free(changed);
+    close(fd);
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
+    if (argc == 4 && (!strcmp(argv[1], "--diff") || !strcmp(argv[1], "--compare")))
+        return diff_main(!strcmp(argv[1], "--compare"), argv[2], argv[3]);
     if (argc < 3) {
-        fprintf(stderr, "Usage: %s <input_file> <mtd_device>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <input_file> <mtd_device>\n"
+                        "       %s --diff|--compare <image> <mtd_device>\n", argv[0], argv[0]);
         return 1;
     }
 

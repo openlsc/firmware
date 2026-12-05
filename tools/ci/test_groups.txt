@@ -8,6 +8,12 @@ shell akam_debug_test.sh
 shell akam_mqtt_test.sh
 shell akam_net_test.sh
 shell akam_ntp_test.sh
+shell akam_relay_test.sh
+native flash_diff_test.sh
+native akam_ota_indoor_test.sh
+native akam_fetch_test.sh
+native wifi_change_test.sh
+shell akam_wifi_apply_test.sh
 shell akam_onvif_test.sh
 native akam_talk_test.sh
 go assistant_test.sh
@@ -42,6 +48,7 @@ shell kit_test.sh
 native klog_test.sh
 native leds_test.sh
 shell lockdown_test.sh
+native md_logic_test.sh
 native mqtt_codec_test.sh
 native mqtt_ha_test.sh
 native mqtt_svc_test.sh
@@ -53,6 +60,7 @@ native onvif_svc_test.sh
 native onvif_test.sh
 native pace_compose_test.sh
 shell preflight_test.sh
+native preroll_test.sh
 shell publish_test.sh
 lint readme_links_test.sh
 shell reflash_ssh_test.sh
@@ -80,6 +88,7 @@ native time32_shim_test.sh
 shell transfer_test.sh
 native tx_pace_test.sh
 shell upgrade_from_camyn_test.sh
+native verify_test.sh
 native video_apply_test.sh
 native video_cfg_test.sh
 shell wizard_audio_test.sh

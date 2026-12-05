@@ -25,3 +25,16 @@ int ircut_ir_led_allowed(void);
 /* Ambient light probe of night.c: off=1 darkens the IR LEDs while the filter stays in the night position, off=0
  * gives them back. ircut_switch() ends any probe by itself. No effect in day mode. */
 void ircut_ir_led_probe(int off);
+
+#ifdef AK_BOARD_AV100
+/* The white floodlight of the LSC 3225730 (WLED + LED_PWM). The IR LEDs stay dark while it is on. Not saved: the
+ * light is off after every boot, and the SoC (and with it the light) loses power when the camera sleeps. */
+int  ircut_set_flood(int on);
+int  ircut_flood(void);
+/* The night light: the same white light, lit by night.c while there is motion at night (night.ir_led=auto, which
+ * means "night light on motion" on this board; off: never). It has no IR LEDs. */
+int  ircut_night_light_allowed(void);
+void ircut_set_night_light(int on);
+/* Moves only the IR-cut filter (night=0: in, colour picture), for the night light's colour picture. */
+void ircut_filter(int night);
+#endif

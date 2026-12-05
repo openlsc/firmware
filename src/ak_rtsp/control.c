@@ -18,7 +18,13 @@
 #include "night.h"
 #include "isp.h"
 #include "audio_out.h"
+#include "ota.h"
+#include "wifi_change.h"
 #include "imgq.h"
+#include "md.h"
+#include "power.h"
+#include "ptz.h"
+#include "rec.h"
 #include "isp_tune.h"
 #include "talk.h"
 #include "leds.h"
@@ -334,6 +340,11 @@ static void do_list(cli_t *c)
     ledsys_ctl_list(audio_list_emit, c);
     audio_out_ctl_list(audio_list_emit, c);
     imgq_ctl_list(audio_list_emit, c);
+    md_ctl_list(audio_list_emit, c);
+    power_ctl_list(audio_list_emit, c);
+    ptz_ctl_list(audio_list_emit, c);
+    rec_ctl_list(audio_list_emit, c);
+    ota_ctl_list(audio_list_emit, c);
     talk_ctl_list(audio_list_emit, c);
     video_ctl_list(audio_list_emit, c);
     metric_buf_t *m = malloc(sizeof(*m));   /* 2 KB: not on the 64 KB client stack */
@@ -347,6 +358,7 @@ static void do_list(cli_t *c)
     reply(c, "ctl.clients=%d", clients_connected());
     reply(c, "ctl.debug=%d",   debug_active());
     reply(c, "fw.version=%s",  firmware_version());
+    reply(c, "fw.board=%s",    firmware_board());
     {
         char hn[33];
         onvif_hostname_get(hn);
@@ -392,6 +404,7 @@ static void do_get(cli_t *c, const char *param)
     else if (!strcmp(param, "log.dropped"))           reply(c, "log.dropped=%u", (unsigned)g_log_dropped);
     /* Not secret (the ONVIF DeviceInformation answers the same): readable by remote peers, no login. */
     else if (!strcmp(param, "fw.version"))            reply(c, "fw.version=%s", firmware_version());
+    else if (!strcmp(param, "fw.board"))              reply(c, "fw.board=%s", firmware_board());
     else if (!strcmp(param, "sys.hostname")) {
         char hn[33];
         onvif_hostname_get(hn);
@@ -409,6 +422,9 @@ static void do_get(cli_t *c, const char *param)
         else mqtt_svc_test_result(ms, sizeof(ms));
         reply(c, "%s=%s", param, ms);
     }
+    else if (!strcmp(param, "md.npu_thumb")) {
+        md_npu_thumb(audio_list_emit, c); /* bench: what the person detector sees, as hex lines */
+    }
     else if (!strcmp(param, "ctl.debug_remaining")) {
         pthread_mutex_lock(&g_dbg_lock);
         int r = ctl_debug_remaining_s(&g_dbg, mono_ms());
@@ -420,6 +436,12 @@ static void do_get(cli_t *c, const char *param)
         else if (ledsys_ctl_get(param, line, sizeof(line)) == 0)    reply(c, "%s", line);
         else if (audio_out_ctl_get(param, line, sizeof(line)) == 0) reply(c, "%s", line);
         else if (imgq_ctl_get(param, line, sizeof(line)) == 0)      reply(c, "%s", line);
+        else if (md_ctl_get(param, line, sizeof(line)) == 0)        reply(c, "%s", line);
+        else if (power_ctl_get(param, line, sizeof(line)) == 0)     reply(c, "%s", line);
+        else if (ptz_ctl_get(param, line, sizeof(line)) == 0)       reply(c, "%s", line);
+        else if (rec_ctl_get(param, line, sizeof(line)) == 0)       reply(c, "%s", line);
+        else if (ota_ctl_get(param, line, sizeof(line)) == 0)       reply(c, "%s", line);
+        else if (wifi_change_get(param, line, sizeof(line)) == 0)   reply(c, "%s", line);
         else if (talk_ctl_get(param, line, sizeof(line)) == 0)      reply(c, "%s", line);
         else if (video_ctl_get(param, line, sizeof(line)) == 0)     reply(c, "%s", line);
         else if (ctl_sys_get(param, val, sizeof(val)) == 0)         reply(c, "%s=%s", param, ident_hidden(c, param) ? "hidden" : val);
@@ -551,6 +573,10 @@ static void do_set_locked(char *resp, size_t cap, const char *param, const char 
         else if (ledsys_ctl_set(param, value, msg, sizeof(msg)) >= 0)    setmsg(resp, cap, "%s", msg);
         else if (audio_out_ctl_set(param, value, msg, sizeof(msg)) >= 0) setmsg(resp, cap, "%s", msg);
         else if (imgq_ctl_set(param, value, msg, sizeof(msg)) >= 0)      setmsg(resp, cap, "%s", msg);
+        else if (md_ctl_set(param, value, msg, sizeof(msg)) >= 0)        setmsg(resp, cap, "%s", msg);
+        else if (power_ctl_set(param, value, msg, sizeof(msg)) >= 0)     setmsg(resp, cap, "%s", msg);
+        else if (ptz_ctl_set(param, value, msg, sizeof(msg)) >= 0)       setmsg(resp, cap, "%s", msg);
+        else if (rec_ctl_set(param, value, msg, sizeof(msg)) >= 0)       setmsg(resp, cap, "%s", msg);
         else if (talk_ctl_set(param, value, msg, sizeof(msg)) >= 0)      setmsg(resp, cap, "%s", msg);
         else if (video_ctl_set(param, value, msg, sizeof(msg)) >= 0)     setmsg(resp, cap, "%s", msg);
         else                                                        setmsg(resp, cap, "ERR unknown param %s", param);
@@ -575,6 +601,7 @@ int control_apply_setting(const char *key, const char *value, int persist, char 
     g_persist_isp = persist;
     night_set_persist(persist);
     imgq_set_persist(persist);
+    md_set_persist(persist);
     audio_out_set_persist(persist);
     video_ctl_set_persist(persist);
     do_set_locked(msg, cap, key, value);
@@ -611,7 +638,9 @@ int control_get_value(const char *key, char *out, size_t cap)
     if (control_get_setting(key, out, cap) == 0) return 0;
     if (!strcmp(key, "night.state")) { snprintf(out, cap, "%s", night_is_night() ? "night" : "day"); return 0; }
     if (ctl_sys_get(key, out, cap) == 0) return 0;
-    if (ledsys_ctl_get(key, line, sizeof(line)) == 0 || audio_out_ctl_get(key, line, sizeof(line)) == 0) {
+    if (ledsys_ctl_get(key, line, sizeof(line)) == 0 || audio_out_ctl_get(key, line, sizeof(line)) == 0 ||
+        power_ctl_get(key, line, sizeof(line)) == 0 || ota_ctl_get(key, line, sizeof(line)) == 0 ||
+        rec_ctl_get(key, line, sizeof(line)) == 0) {
         size_t kl = strlen(key);
         if (strncmp(line, key, kl) != 0 || line[kl] != '=') return -1;   /* "ERR unknown param ..." */
         snprintf(out, cap, "%s", line + kl + 1);
@@ -633,6 +662,21 @@ int control_persist_picture(void)
 static void do_set(cli_t *c, const char *param, const char *value)
 {
     char resp[256];
+    if (!strncmp(param, "ota.", 4)) {
+        /* Firmware update: loopback only (a management server arrives through the camera relay), never with DEBUG from the LAN.
+         * Not under g_set_lock: ota_command only forks the helper. */
+        if (!c->loopback) { reply(c, "ERR ota commands are only allowed from the camera"); return; }
+        if (ota_ctl_set(param, value, resp, sizeof(resp)) == -2) snprintf(resp, sizeof(resp), "ERR unknown param %s", param);
+        reply(c, "%s", resp);
+        return;
+    }
+    if (!strcmp(param, "net.wifi_change")) {
+        /* Wi-Fi change: loopback only, like ota (the value holds the WPA key: never logged) */
+        if (!c->loopback) { reply(c, "ERR net.wifi_change is only allowed from the camera"); return; }
+        (void)wifi_change_set(param, value, resp, sizeof(resp));
+        reply(c, "%s", resp);
+        return;
+    }
     (void)control_apply_setting(param, value, c->loopback, resp, sizeof(resp));
     reply(c, "%s", resp);
 }
@@ -686,7 +730,7 @@ static int read_line(cli_t *c, char *buf, size_t cap)
 
 static void handle_control_client(cli_t *c)
 {
-    char line[256];
+    char line[512];   /* SET ota.start URL(200) SIZE SHA512(128) */
     for (;;) {
         int n = read_line(c, line, sizeof(line));
         if (n < 0) return;
@@ -710,7 +754,10 @@ static void handle_control_client(cli_t *c)
             do_get(c, param);
         } else if (!strcasecmp(cmd, "SET")) {
             char *param = strtok_r(NULL, " ", &sp);
-            char *value = strtok_r(NULL, " ", &sp);
+            /* ota.start ("URL SIZE SHA512") and net.wifi_change ("RUNID SSIDHEX PSKHEX") take the rest of the line;
+             * every other value is one word */
+            char *value = param && (!strcmp(param, "ota.start") || !strcmp(param, "net.wifi_change"))
+                              ? strtok_r(NULL, "", &sp) : strtok_r(NULL, " ", &sp);
             if (!param || !value) { reply(c, "ERR SET requires param and value"); continue; }
             do_set(c, param, value);
         } else if (!strcasecmp(cmd, "QUIT")) {

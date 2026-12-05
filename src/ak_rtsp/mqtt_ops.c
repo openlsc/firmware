@@ -8,6 +8,7 @@
 #include <time.h>
 
 #include "version.h"
+#include "ota.h"
 
 static int ops_get(const char *key, char *out, size_t cap) { return control_get_value(key, out, cap); }
 
@@ -27,4 +28,4 @@ static int64_t ops_now_ms(void)
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-const mqtt_ops_t mqtt_ops_camera = { ops_get, ops_set, ops_hostname, ops_version, ops_now_ms };
+const mqtt_ops_t mqtt_ops_camera = { ops_get, ops_set, ops_hostname, ops_version, ops_now_ms, ota_command };

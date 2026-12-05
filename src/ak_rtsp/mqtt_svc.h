@@ -83,7 +83,10 @@ int  mqtt_svc_reload(char *state, size_t cap);
 void mqtt_svc_state(char *state, size_t cap);
 /* "published=N received=N applied=N rejected=N connects=N" (counters since the thread started). */
 void mqtt_svc_stats(char *out, size_t cap);
-/* Stop the thread: publishes "offline", sends DISCONNECT, joins. Safe when off. */
+/* Publish every state that changed since its last publish now, instead of at the next scan, and wait up to ms for
+ * it. Does nothing unless connected. For a value that must leave before the power goes (power.c). */
+void mqtt_svc_flush(unsigned ms);
+/* Stop the thread: publishes the states that changed, then "offline", sends DISCONNECT, joins. Safe when off. */
 void mqtt_svc_stop(void);
 
 /* One-shot connection test with the saved files (works while the service is off, never starts the service): a

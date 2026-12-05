@@ -17,7 +17,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef AK_BOARD_AV100
+#define MQTT_HA_MAX_ENT 36          /* + the battery camera's power entities */
+#else
 #define MQTT_HA_MAX_ENT 24
+#endif
 #define MQTT_HA_VAL_MAX 24          /* longest published state text, with the NUL */
 #define MQTT_HA_PAYLOAD_MAX 1024    /* longest discovery document the builder may produce */
 #define MQTT_HA_TOPIC_MAX 160
@@ -31,6 +35,8 @@ typedef struct {
     void        (*hostname)(char *out);       /* >= 33 bytes */
     const char *(*version)(void);
     int64_t     (*now_ms)(void);              /* monotonic milliseconds; NULL = no rate limit on saved changes */
+    /* BASE/ota/set (not retained, not an entity: mqtt_svc.c routes it before the entity table). NULL = no OTA. */
+    int         (*ota)(const char *payload, size_t len, char *msg, size_t cap);
 } mqtt_ops_t;
 
 /* Command rate limits (all token buckets, evaluated with ops->now_ms; NULL now_ms = no limits):
@@ -72,6 +78,8 @@ typedef struct {
     mqtt_ha_limits_t  own_lim;               /* used until mqtt_ha_use_limits() */
     mqtt_ha_limits_t *lim;
     int      reject_idx;                     /* entity of the last rejected command (-1 none): the caller republishes its state */
+    int      clear_retained;                 /* the last command was a retained mailbox request (a sleeping camera's
+                                              * stay-awake): the caller publishes an empty retained payload on its topic */
     unsigned invalid;                        /* rejected commands, for the stats */
     unsigned applied;
 } mqtt_ha_t;
@@ -110,5 +118,6 @@ int mqtt_ha_is_periodic(size_t i);
 /* A message received on a topic. Returns the entity index (>= 0) when a command was applied, -1 when it was
  * rejected or is not ours (invalid is counted for anything that matched a command topic), -2 when the topic is not
  * a command topic at all. retained = the broker's retain flag: such a message is never obeyed (it would replay at
- * every reconnect). */
+ * every reconnect), except by a mailbox entity (the battery camera's stay-awake), which obeys it once and sets
+ * clear_retained so the caller deletes it from the broker. */
 int mqtt_ha_command(mqtt_ha_t *h, const char *topic, size_t tlen, const uint8_t *payload, size_t plen, int retained);

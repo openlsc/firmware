@@ -9,6 +9,12 @@
 
 #include "mqtt_ha.h"
 
+#ifdef AK_BOARD_AV100
+#define TEST_MODEL "AK3918AV100 IP camera"
+#else
+#define TEST_MODEL "AK3918AV130 IP camera"
+#endif
+
 static int g_failed;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #c); g_failed++; } } while (0)
 #define CHECK_STR(got, want) do { if (strcmp((got), (want))) { \
@@ -23,6 +29,10 @@ static kv_t g_kv[] = {
     { "rtsp.clients", "0" }, { "net.wifi_rssi", "-61" }, { "sys.uptime", "1234" }, { "sys.cpu", "7" },
     { "sys.mem_free", "20480" }, { "sys.temp", "unknown" }, { "video.fps_actual", "149" }, { "video.bitrate", "1500" },
     { "net.mac", "aa:bb:cc:dd:ee:0f" },
+#ifdef AK_BOARD_AV100
+    { "power.battery", "89" }, { "power.battery_mv", "4101" }, { "power.battery_state", "5" }, { "power.rssi", "-56" },
+    { "power.wake", "timer" }, { "power.state", "online" }, { "power.stay_min", "0" }, { "power.sleep", "0" },
+#endif
 };
 #define NKV (sizeof(g_kv) / sizeof(g_kv[0]))
 
@@ -56,10 +66,10 @@ static void f_host(char *out) { strcpy(out, "akam-0f0f"); }
 static const char *f_ver(void) { return "b12-abc1234"; }
 static int64_t g_now = 1000;
 static int64_t f_now(void) { return g_now; }
-static const mqtt_ops_t g_ops = { f_get, f_set, f_host, f_ver, NULL };
-static const mqtt_ops_t g_ops_clk = { f_get, f_set, f_host, f_ver, f_now };
+static const mqtt_ops_t g_ops = { f_get, f_set, f_host, f_ver, NULL, NULL };
+static const mqtt_ops_t g_ops_clk = { f_get, f_set, f_host, f_ver, f_now, NULL };
 
-/* ------------------------------------------------------------------ strict JSON validator (objects of strings, numbers, arrays, objects) */
+/* ------------------------------------------------------------------ strict JSON validator (objects of strings, numbers, true/false, arrays, objects) */
 typedef struct { const char *p, *end; int err; int depth; } js_t;
 static void js_ws(js_t *j) { while (j->p < j->end && (*j->p == ' ' || *j->p == '\t' || *j->p == '\n' || *j->p == '\r')) j->p++; }
 static void js_value(js_t *j);
@@ -119,7 +129,9 @@ static void js_value(js_t *j)
     } else if ((*j->p >= '0' && *j->p <= '9') || *j->p == '-') {
         j->p++;
         while (j->p < j->end && *j->p >= '0' && *j->p <= '9') j->p++;
-    } else j->err = 1;
+    } else if (j->end - j->p >= 4 && !memcmp(j->p, "true", 4)) j->p += 4;
+    else if (j->end - j->p >= 5 && !memcmp(j->p, "false", 5)) j->p += 5;
+    else j->err = 1;
     j->depth--;
 }
 static int json_ok(const char *s)
@@ -201,7 +213,13 @@ static void test_discovery(void)
         CHECK(json_ok(d));
         CHECK(has(t, "homeassistant/") && has(t, "/akam_aabbccddee0f/") && has(t, "/config"));
         CHECK(has(d, "\"name\":\"") && has(d, "\"unique_id\":\"akam_aabbccddee0f_"));
-        CHECK(has(d, "\"availability_topic\":\"akam/akam-0f0f/status\""));
+        {   /* the battery camera's telemetry and its mailbox stay usable while it sleeps: no availability gate */
+            static const char *const asleep[] = { "/battery/", "/battery_mv/", "/battery_state/", "/signal/", "/wake/",
+                                                  "/power_state/", "/stay_awake/", "/ota_state/" };
+            int gated = 1;
+            for (size_t k = 0; k < sizeof(asleep) / sizeof(asleep[0]); k++) if (has(t, asleep[k])) gated = 0;
+            CHECK(has(d, "\"availability_topic\":\"akam/akam-0f0f/status\"") == gated);
+        }
         CHECK(has(d, "\"device\":{\"identifiers\":[\"akam_aabbccddee0f\"]"));
         CHECK(has(d, "\"connections\":[[\"mac\",\"aa:bb:cc:dd:ee:0f\"]]"));
         CHECK(has(d, "\"sw_version\":\"b12-abc1234\"") && has(d, "\"manufacturer\":\"Akam\""));
@@ -237,7 +255,7 @@ static void test_discovery(void)
                  "\"availability_topic\":\"akam/akam-0f0f/status\",\"state_topic\":\"akam/akam-0f0f/status_led/state\","
                  "\"command_topic\":\"akam/akam-0f0f/status_led/set\",\"options\":[\"on\",\"off\",\"auto\"],"
                  "\"device\":{\"identifiers\":[\"akam_aabbccddee0f\"],\"connections\":[[\"mac\",\"aa:bb:cc:dd:ee:0f\"]],"
-                 "\"name\":\"akam-0f0f\",\"manufacturer\":\"Akam\",\"model\":\"AK3918AV130 IP camera\","
+                 "\"name\":\"akam-0f0f\",\"manufacturer\":\"Akam\",\"model\":\"" TEST_MODEL "\","
                  "\"sw_version\":\"b12-abc1234\"}}");
     size_t vol = 3;
     CHECK_STR(mqtt_ha_entity_id(vol), "volume");
@@ -572,6 +590,44 @@ static void test_fuzz(void)
     }
 }
 
+#ifdef AK_BOARD_AV100
+/* The battery camera's stay-awake is a mailbox: Home Assistant sends it retained so a sleeping camera finds it at its
+ * next wake; the camera obeys it once and asks for it to be cleared. Every other entity still ignores retained. */
+static void test_mailbox(void)
+{
+    mqtt_ha_t h;
+    char t[MQTT_HA_TOPIC_MAX], doc[MQTT_HA_PAYLOAD_MAX];
+    mqtt_ha_init(&h, &g_ops, "", "", 1);
+    CHECK(mqtt_ha_discovery(&h, idx_of("stay_awake"), t, sizeof(t), doc, sizeof(doc)) > 0 && strstr(doc, "\"retain\":true"));
+    CHECK(mqtt_ha_discovery(&h, idx_of("volume"), t, sizeof(t), doc, sizeof(doc)) > 0 && !strstr(doc, "\"retain\""));
+    CHECK(mqtt_ha_discovery(&h, idx_of("sleep"), t, sizeof(t), doc, sizeof(doc)) > 0 && !strstr(doc, "\"retain\""));
+
+    {   /* telemetry is retained, so Home Assistant has it while the camera sleeps; live-only values are not */
+        char v[MQTT_HA_VAL_MAX];
+        int retain = -1;
+        CHECK(state_of(&h, "battery", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "89") && retain == 1);
+        CHECK(state_of(&h, "power_state", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "online") && retain == 1);
+        CHECK(state_of(&h, "wake", 1, v, sizeof(v), &retain) == 1 && retain == 1);
+        CHECK(state_of(&h, "viewers", 1, v, sizeof(v), &retain) == 1 && retain == 0);
+        CHECK(state_of(&h, "stay_awake", 1, v, sizeof(v), &retain) == 1 && retain == 0);
+    }
+    g_set_calls = 0;                                   /* retained: obeyed once, and to be cleared */
+    CHECK(cmd(&h, "stay_awake", "30", 1) == (int)idx_of("stay_awake") && h.clear_retained == 1);
+    CHECK(g_set_calls == 1 && !strcmp(g_set_key, "power.stay_min") && !strcmp(g_set_val, "30") && g_set_persist == 0);
+    g_set_calls = 0;                                   /* the same value again is a new request, not a no-op */
+    CHECK(cmd(&h, "stay_awake", "30", 0) >= 0 && g_set_calls == 1 && h.clear_retained == 0);
+    unsigned inv = h.invalid;                          /* our own clearing publish coming back: ignored, not counted */
+    g_set_calls = 0;
+    CHECK(cmd(&h, "stay_awake", "", 0) == -1 && g_set_calls == 0 && h.invalid == inv && h.clear_retained == 0);
+    CHECK(cmd(&h, "stay_awake", "", 1) == -1 && g_set_calls == 0);
+    g_set_calls = 0;                                   /* a bad retained value: refused, but still cleared */
+    CHECK(cmd(&h, "stay_awake", "999", 1) == -1 && g_set_calls == 0 && h.clear_retained == 1);
+    g_set_calls = 0;                                   /* everything else still ignores retained commands */
+    CHECK(cmd(&h, "sleep", "PRESS", 1) == -1 && g_set_calls == 0 && h.clear_retained == 0);
+    CHECK(cmd(&h, "volume", "10", 1) == -1 && g_set_calls == 0 && h.clear_retained == 0);
+}
+#endif
+
 int main(void)
 {
     test_init();
@@ -581,6 +637,9 @@ int main(void)
     test_rate_limit();
     test_flood();
     test_fuzz();
+#ifdef AK_BOARD_AV100
+    test_mailbox();
+#endif
     if (g_failed) { fprintf(stderr, "mqtt_ha_test: %d FAILED\n", g_failed); return 1; }
     printf("mqtt_ha_test: OK\n");
     return 0;

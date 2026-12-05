@@ -40,6 +40,10 @@ printf '#!/bin/sh\necho stub ak_rtsp\n' >"$S/ak_rtsp"
 printf '#!/bin/sh\necho stub flash_tool\n' >"$S/flash_tool"
 printf '#!/bin/sh\necho stub dropbearmulti\n' >"$S/db/dropbearmulti"
 printf 'Dropbear stub licence\n' >"$S/db/LICENSE.dropbear"
+mkdir -p "$S/relay"
+printf '#!/bin/sh\necho stub camera-relay\n' >"$S/relay/camera-relay"
+printf '#!/bin/sh\necho stub akam-verify\n' >"$S/akam-verify"; chmod 755 "$S/akam-verify"
+printf 'Mbed TLS stub licence\n' >"$S/relay/LICENSE.mbedtls"
 printf 'smolrtsp stub licence\n' >"$S/smol/LICENSE"
 for d in slice99 metalang99 datatype99 interface99; do
     mkdir -p "$S/smol/build/_deps/$d-src"
@@ -48,12 +52,12 @@ done
 printf 'musl stub\n' >"$S/COPYRIGHT"
 printf 'zig stub\n' >"$S/ZIGLICENSE"
 printf '#!/bin/sh\nexit 0\n' >"$S/gate_ok"
-chmod 755 "$S"/ak_rtsp "$S"/flash_tool "$S/db/dropbearmulti" "$S"/gate_ok
+chmod 755 "$S"/ak_rtsp "$S"/flash_tool "$S/db/dropbearmulti" "$S/relay/camera-relay" "$S"/gate_ok
 
 export SOURCE_DATE_EPOCH=1700000000
 export SMOLRTSP_DIR=$S/smol MUSL_COPYRIGHT=$S/COPYRIGHT ZIG_LICENSE=$S/ZIGLICENSE
 AKAM_KIT_NO_BUILD=1 AKAM_KIT_ALLOW_DIRTY=1 AKAM_KIT_VERSION=test1 AKAM_KIT_CHECK_TIME32=$S/gate_ok \
-    AK_RTSP_BIN=$S/ak_rtsp FLASH_TOOL_BIN=$S/flash_tool DROPBEAR_MULTI=$S/db/dropbearmulti \
+    AK_RTSP_BIN=$S/ak_rtsp FLASH_TOOL_BIN=$S/flash_tool DROPBEAR_MULTI=$S/db/dropbearmulti CAMERA_RELAY_BIN=$S/relay/camera-relay AKAM_VERIFY_BIN=$S/akam-verify \
     bash "$MAKE" --out "$WORK/kitout" >"$WORK/make.log" 2>&1 || { cat "$WORK/make.log"; exit 1; }
 TB=$WORK/kitout/akam-kit-lsc-indoor-1080p-ak3918-test1.tar.xz
 mkdir -p "$WORK/kx"
@@ -105,7 +109,7 @@ echo "== 1. kit mode equals source mode"
 SRCOUT=$WORK/src
 run_src() {
     mkdir -p "$SRCOUT"
-    (cd "$WORK" && env APP_EXTRACTED="$FIXTURE" FW_DIR="$SRCOUT" AK_RTSP_BIN="$S/ak_rtsp" DROPBEAR_MULTI="$S/db/dropbearmulti" \
+    (cd "$WORK" && env APP_EXTRACTED="$FIXTURE" FW_DIR="$SRCOUT" AK_RTSP_BIN="$S/ak_rtsp" DROPBEAR_MULTI="$S/db/dropbearmulti" CAMERA_RELAY_BIN="$S/relay/camera-relay" FLASH_TOOL_BIN="$S/flash_tool" AKAM_VERIFY_BIN="$S/akam-verify" \
         AKAM_ALLOW_UNCHECKED_TIME64=1 bash "$BUILD") >"$SRCOUT.log" 2>&1
 }
 check "source mode builds" run_src

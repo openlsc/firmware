@@ -59,6 +59,7 @@
 
 static volatile int g_aec_running;
 static pthread_t    g_aec_tid;
+static int g_aec_tid_started; /* set once pthread_create succeeded */
 
 static int aec_suspend_onchip_ae(int suspend)
 {
@@ -271,12 +272,15 @@ int aec_custom_start(void)
         g_aec_running = 0;
         return -1;
     }
+    g_aec_tid_started = 1;
     return 0;
 }
 
 void aec_custom_stop(void)
 {
     g_aec_running = 0;
+    if (!g_aec_tid_started) return; /* start failed or never ran (error path before it): nothing to join */
     pthread_join(g_aec_tid, NULL);
+    g_aec_tid_started = 0;
     aec_suspend_onchip_ae(0);
 }

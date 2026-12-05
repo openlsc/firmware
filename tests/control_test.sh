@@ -27,10 +27,10 @@ for _ in range(200):
 else:
     print(18091)
 ')
-"$CC" -std=gnu99 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -DCONTROL_PORT="$PORT" -DCTL_IDLE_REMOTE_S=2 -DCTL_IDLE_TICK_S=1 "-DISP_TUNE_FILE=\"$WORK/picture\"" \
+"$CC" -std=gnu99 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -DCONTROL_PORT="$PORT" -DCTL_IDLE_REMOTE_S=2 -DCTL_IDLE_TICK_S=1 "-DISP_TUNE_FILE=\"$WORK/picture\"" "-DOTA_STATE_FILE=\"$WORK/ota.state\"" "-DOTA_DOWNGRADE_FILE=\"$WORK/ota.downgrade\"" "-DWIFI_RESULT_FILE=\"$WORK/wifi_result\"" "-DWIFI_NEW_FILE=\"$WORK/wifi_new\"" \
     -I"$REPO/src/ak_rtsp" \
     -o "$WORK/control_test" \
-    "$REPO/tests/native/control_test.c" "$REPO/src/ak_rtsp/control.c" "$REPO/src/ak_rtsp/ctl_gate.c" "$REPO/src/ak_rtsp/isp_tune.c" "$REPO/src/ak_rtsp/swdog.c"
+    "$REPO/tests/native/control_test.c" "$REPO/src/ak_rtsp/control.c" "$REPO/src/ak_rtsp/power.c" "$REPO/src/ak_rtsp/power_logic.c" "$REPO/src/ak_rtsp/ota.c" "$REPO/src/ak_rtsp/wifi_change.c" "$REPO/src/ak_rtsp/ctl_gate.c" "$REPO/src/ak_rtsp/isp_tune.c" "$REPO/src/ak_rtsp/swdog.c"
 # The server tees stdout (the flood of LOG lines goes through it): keep the noise in a file.
 if "$WORK/control_test" >"$WORK/out.txt" 2>&1; then rc=0; else rc=$?; fi
 grep -E '^(FAIL|skip:|control_test:)|ERROR|runtime error' "$WORK/out.txt" || true

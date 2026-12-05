@@ -213,7 +213,11 @@ AK_SMALL static void collect_proc(int64_t t)
     collect_temp(t);
 }
 
+#ifdef AK_BOARD_AV100
+static const char *wifi_if(void) { return g_ifname[0] ? g_ifname : "iot0"; } /* LSC 3225730: the AIC8800 netdev */
+#else
 static const char *wifi_if(void) { return g_ifname[0] ? g_ifname : "wlan0"; }
+#endif
 
 /* ESSID from SIOCGIWESSID: some old WEXT drivers count the trailing NUL in the length, so stop
  * at the first NUL; control bytes become '?'. out holds at least 33 bytes. */

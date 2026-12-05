@@ -4,6 +4,7 @@
 #   - SmolRTSP checkout      -> src/smolrtsp
 #   - its 4 header-only deps -> src/smolrtsp/build/_deps/<name>-src
 #   - Dropbear archive       -> tools/.cache/ (verified; built by tools/dropbear/)
+#   - Mbed TLS archive       -> tools/.cache/ (verified; built into tools/camera_relay/)
 #   - official Go (GO_VERSION)  -> tools/.toolchain/go-<ver>-<os>-<arch>/  (project-local, never system-wide)
 #   - Go modules of tools/assistant -> tools/.toolchain/go/mod (with that Go, else a host Go >= GO_VERSION's minor)
 #   - static BusyBox (tests) -> tools/.toolchain/busybox-<ver>-x86_64/busybox (x86_64 hosts only)
@@ -99,6 +100,7 @@ if [ "$plan" = 1 ]; then
         echo "  $name:  ${!tag_v} (cache $(cache_state "$name-${!tag_v}.tar.gz" "${!sha_v}"))"
     done
     echo "  dropbear:   $DROPBEAR_VERSION (cache $(cache_state "$(basename "$DROPBEAR_URL")" "$DROPBEAR_SHA256"))"
+    echo "  mbedtls:    $MBEDTLS_VERSION (cache $(cache_state "$(basename "$MBEDTLS_URL")" "$MBEDTLS_SHA256"))"
     if [ -n "$GO_URL" ] && [ -n "$GO_SHA256" ]; then
         gstate="cache $(cache_state "$(basename "$GO_URL")" "$GO_SHA256")"
         [ -x "$go_dir/bin/go" ] && gstate=installed
@@ -248,6 +250,10 @@ done
 # --- Dropbear source archive (built by tools/dropbear/build_dropbear.sh) -----
 download "$DROPBEAR_URL" "$DROPBEAR_SHA256" "$cache/$(basename "$DROPBEAR_URL")"
 log "dropbear $DROPBEAR_VERSION archive verified"
+
+# --- Mbed TLS source archive (built by tools/camera_relay/build_camera_relay.sh) -----
+download "$MBEDTLS_URL" "$MBEDTLS_SHA256" "$cache/$(basename "$MBEDTLS_URL")"
+log "mbedtls $MBEDTLS_VERSION archive verified"
 
 # --- Static BusyBox for host-side tests (x86_64 binary: x86_64 hosts only) ---
 if [ "$arch" = x86_64 ]; then

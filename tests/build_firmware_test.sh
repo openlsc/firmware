@@ -39,7 +39,13 @@ mkdir -p "$WORK/stub"
 printf '#!/bin/sh\necho stub ak_rtsp\n' >"$WORK/stub/ak_rtsp"
 printf '#!/bin/sh\necho stub dropbearmulti\n' >"$WORK/stub/dropbearmulti"
 printf 'Dropbear stub licence\n' >"$WORK/stub/LICENSE.dropbear"
-chmod 755 "$WORK/stub/ak_rtsp" "$WORK/stub/dropbearmulti"
+mkdir -p "$WORK/stub/relay"
+printf '#!/bin/sh\necho stub camera-relay\n' >"$WORK/stub/relay/camera-relay"
+printf '#!/bin/sh\necho stub flash_tool\n' >"$WORK/stub/flash_tool"
+printf '#!/bin/sh\necho stub akam-verify\n' >"$WORK/stub/akam-verify"
+chmod 755 "$WORK/stub/flash_tool" "$WORK/stub/akam-verify"
+printf 'Mbed TLS stub licence\n' >"$WORK/stub/relay/LICENSE.mbedtls"
+chmod 755 "$WORK/stub/ak_rtsp" "$WORK/stub/dropbearmulti" "$WORK/stub/relay/camera-relay"
 # Stub licence sources (the real build copies the pinned ones).
 mkdir -p "$WORK/stub/smol/build/_deps"
 printf 'smolrtsp stub licence\n' >"$WORK/stub/smol/LICENSE"
@@ -49,7 +55,7 @@ for d in slice99 metalang99 datatype99 interface99; do
 done
 printf 'musl stub copyright\n' >"$WORK/stub/COPYRIGHT"
 printf 'zig stub licence\n' >"$WORK/stub/ZIGLICENSE"
-export AK_RTSP_BIN=$WORK/stub/ak_rtsp DROPBEAR_MULTI=$WORK/stub/dropbearmulti
+export AK_RTSP_BIN=$WORK/stub/ak_rtsp DROPBEAR_MULTI=$WORK/stub/dropbearmulti CAMERA_RELAY_BIN=$WORK/stub/relay/camera-relay FLASH_TOOL_BIN=$WORK/stub/flash_tool AKAM_VERIFY_BIN=$WORK/stub/akam-verify
 # The stubs are not ARM ELF files: skip the time64 machine code gate (section 5b tests it).
 export AKAM_ALLOW_UNCHECKED_TIME64=1
 export SMOLRTSP_DIR=$WORK/stub/smol MUSL_COPYRIGHT=$WORK/stub/COPYRIGHT ZIG_LICENSE=$WORK/stub/ZIGLICENSE
@@ -96,12 +102,20 @@ check "sbin/akam_onvif.sh 755" test "$(stat -c %a "$X/sbin/akam_onvif.sh")" = 75
 check "sbin/akam_net.sh 755" test "$(stat -c %a "$X/sbin/akam_net.sh")" = 755
 check "sbin/akam_ntp.sh 755" test "$(stat -c %a "$X/sbin/akam_ntp.sh")" = 755
 check "sbin/akam_mqtt.sh 755" test "$(stat -c %a "$X/sbin/akam_mqtt.sh")" = 755
+check "sbin/akam_relay.sh 755" test "$(stat -c %a "$X/sbin/akam_relay.sh")" = 755
+check "bin/camera-relay present, 755" test "$(stat -c %a "$X/bin/camera-relay")" = 755
+check "bin/akam-ota 755" test "$(stat -c %a "$X/bin/akam-ota")" = 755
+check "bin/flash_tool and bin/akam-verify 755" test "$(stat -c %a "$X/bin/flash_tool")$(stat -c %a "$X/bin/akam-verify")" = 755755
+check "release key at local/akam/keys/release.pub" cmp -s "$X/local/akam/keys/release.pub" "$REPO/keys/release-ed25519.pub"
+check "MANIFEST has akam_verify_sha256" grep -q '^akam_verify_sha256=' "$X/local/akam/MANIFEST.txt"
+check "MANIFEST has camera_relay_sha256" grep -q '^camera_relay_sha256=' "$X/local/akam/MANIFEST.txt"
+check "wrapper starts akam_relay.sh" grep -q 'akam_relay.sh start' "$X/sbin/ak_rtsp_wrapper.sh"
 check "drop_caches.sh slowed to 60 s, still valid, mode kept" bash -c "grep -q '^[[:space:]]*sleep 60\$' '$X/sbin/drop_caches.sh' && ! grep -q 'sleep 5\$' '$X/sbin/drop_caches.sh' && sh -n '$X/sbin/drop_caches.sh' && test \"\$(stat -c %a '$X/sbin/drop_caches.sh')\" = 755"
 check "main.sh runs the kernel log filter with klogd as fallback, still valid, mode kept" bash -c "grep -q '^{ _k=0; while .*/usr/bin/ak_rtsp klog; .*-ge 128.*klogd -n; } & #' '$X/sbin/main.sh' && ! grep -q '^klogd -n &' '$X/sbin/main.sh' && grep -q '^syslogd ' '$X/sbin/main.sh' && sh -n '$X/sbin/main.sh' && test \"\$(stat -c %a '$X/sbin/main.sh')\" = 755"
 check "ethernet.sh: DHCP hostname patched, valid shell" bash -c "grep -q 'akam_hostname.sh show' '$X/sbin/ethernet.sh' && ! grep -q IPCamera '$X/sbin/ethernet.sh' && sh -n '$X/sbin/ethernet.sh'"
 check "sbin/ak_rtsp_wrapper.sh 755" test "$(stat -c %a "$X/sbin/ak_rtsp_wrapper.sh")" = 755
 check "LICENSE.dropbear shipped" test -s "$X/local/akam/LICENSE.dropbear"
-for l in musl smolrtsp slice99 metalang99 datatype99 interface99; do
+for l in mbedtls musl smolrtsp slice99 metalang99 datatype99 interface99; do
     check "LICENSE.$l shipped, 644, listed in MANIFEST" bash -c "[ -s '$X/local/akam/LICENSE.$l' ] && [ \$(stat -c %a '$X/local/akam/LICENSE.$l') = 644 ] && grep -q '^licence: LICENSE.$l ' '$X/local/akam/MANIFEST.txt'"
 done
 check "LICENSE.zig shipped, 644, listed in MANIFEST" bash -c "[ -s '$X/local/akam/LICENSE.zig' ] && [ \$(stat -c %a '$X/local/akam/LICENSE.zig') = 644 ] && grep -q '^licence: LICENSE.zig ' '$X/local/akam/MANIFEST.txt'"
@@ -117,6 +131,10 @@ check "service.sh: no active telnetd/ftpd launch" bash -c "! grep -v '^[[:space:
 check "service.sh: disabled markers present" grep -q 'AKAM-DISABLED:' "$X/sbin/service.sh"
 check "service.sh: valid shell" sh -n "$X/sbin/service.sh"
 check "service.sh: SD hook guarded" grep -q 'AKAM_MAINTENANCE' "$X/sbin/service.sh"
+check "service.sh: card hook intact" sh "$REPO/tools/firmware_patch_templates/check_card_hook.sh" "$X"
+check "report: card hook" grep -q '^card hook: *intact' "$O/build_report.txt"
+check "report: unsigned" grep -q '^signature: *none' "$O/build_report.txt"
+check "signature trailer area is erased" bash -c "[ \"\$(tail -c 4096 '$IMG' | LC_ALL=C tr -d '\\377' | wc -c)\" -eq 0 ]"
 check "no private key / host key in image" bash -c "! grep -rlE 'PRIVATE KEY' '$X' && [ -z \"\$(find '$X' -name '*_host_key*' -o -name 'authorized_keys*')\" ]"
 check "fixture tree not modified" test ! -e "$FIXTURE/sbin/akam_ssh.sh"
 check "no temp dirs left in /tmp by the build" bash -c "! ls /tmp/rt_check >/dev/null 2>&1"
@@ -138,6 +156,7 @@ cp -a "$FIXTURE" "$WORK/big"
 head -c 5500000 /dev/urandom >"$WORK/big/lib/blob.bin"
 if APP=$WORK/big run_build "$WORK/o4"; then ko "oversize image refused"; else ok "oversize image refused"; fi
 check "oversize: message" grep -q 'larger than' "$WORK/o4.log"
+check "oversize: counts the signature trailer" grep -q 'signature trailer' "$WORK/o4.log"
 check "oversize: no padded image written" test -z "$(find "$WORK/o4" -name 'ak_rtsp_firmware_*' | head -1)"
 head -c 5150000 /dev/urandom >"$WORK/big/lib/blob.bin"
 if APP=$WORK/big run_build "$WORK/o4b"; then ko "tight image (< 1 block free) refused"; else ok "tight image (< 1 block free) refused"; fi
@@ -181,8 +200,43 @@ mkdir -p "$WORK/nosvc"
 cp -a "$FIXTURE/." "$WORK/nosvc/"
 printf '#!/bin/sh\necho nothing to see\n' >"$WORK/nosvc/sbin/service.sh"
 if APP=$WORK/nosvc run_build "$WORK/o6a"; then ko "unpatchable service.sh is fatal"; else ok "unpatchable service.sh is fatal"; fi
-check "unpatchable build with override" with_app "$WORK/nosvc" "$WORK/o6b" AKAM_ALLOW_UNPATCHED_SERVICE=1
-check "override: loud warning in report" grep -q 'service.sh NOT patched' "$WORK/o6b/build_report.txt"
+# The override skips the lock-down patch, never the card hook: a service.sh without the hook is still refused.
+if with_app "$WORK/nosvc" "$WORK/o6b" AKAM_ALLOW_UNPATCHED_SERVICE=1; then ko "override does not skip the card hook"; else ok "override does not skip the card hook"; fi
+check "override: card hook message" grep -q 'lost the SD card hook' "$WORK/o6b.log"
+mkdir -p "$WORK/nosvc2"
+cp -a "$FIXTURE/." "$WORK/nosvc2/"
+printf '#!/bin/sh\nif [ -f /mnt/AKAM_MAINTENANCE ] && [ -f /mnt/_ht_ap_mode.conf ]; then /mnt/hostapd; fi\n' >"$WORK/nosvc2/sbin/service.sh"
+check "unpatchable build with override" with_app "$WORK/nosvc2" "$WORK/o6c" AKAM_ALLOW_UNPATCHED_SERVICE=1
+check "override: loud warning in report" grep -q 'service.sh NOT patched' "$WORK/o6c/build_report.txt"
+
+echo "== 6b. card hook guard"
+H=$REPO/tools/firmware_patch_templates/check_card_hook.sh
+hook_tree() {   # hook_tree DIR SERVICE_SH_TEXT
+    mkdir -p "$1/sbin"
+    printf '%s\n' "$2" >"$1/sbin/service.sh"
+}
+G='{ [ -f /mnt/AKAM_MAINTENANCE ] || [ -f /mnt/CAMYN_MAINTENANCE ]; } &&'
+hook_tree "$WORK/h1" "AP_MODE_FILE=_ht_ap_mode.conf
+$G dd if=\"/mnt/\${AP_MODE_FILE}\" of=\"/tmp/\${AP_MODE_FILE}\" bs=1024 count=1
+$G cp /mnt/hostapd /tmp/"
+check "hook: stock layout (AP_MODE_FILE variable) accepted" sh "$H" "$WORK/h1"
+hook_tree "$WORK/h2" "$G dd if=/mnt/_ht_ap_mode.conf of=/tmp/x
+: # AKAM-DISABLED: $G cp /mnt/hostapd /tmp/"
+if sh "$H" "$WORK/h2" >"$WORK/h2.out"; then ko "hook: disabled hostapd line refused"; else ok "hook: disabled hostapd line refused"; fi
+check "hook: says hostapd" grep -q '/mnt/hostapd' "$WORK/h2.out"
+hook_tree "$WORK/h3" "dd if=/mnt/_ht_ap_mode.conf of=/tmp/x
+$G cp /mnt/hostapd /tmp/"
+if sh "$H" "$WORK/h3" >/dev/null; then ko "hook: unguarded config read refused"; else ok "hook: unguarded config read refused"; fi
+hook_tree "$WORK/h4" "$G dd if=\"/mnt/\${AP_MODE_FILE}\" of=/tmp/x
+$G cp /mnt/hostapd /tmp/"
+if sh "$H" "$WORK/h4" >/dev/null; then ko "hook: AP_MODE_FILE without its value refused"; else ok "hook: AP_MODE_FILE without its value refused"; fi
+hook_tree "$WORK/h5" "# $G cp /mnt/_ht_ap_mode.conf /tmp
+# $G cp /mnt/hostapd /tmp/"
+if sh "$H" "$WORK/h5" >/dev/null; then ko "hook: commented-out hook refused"; else ok "hook: commented-out hook refused"; fi
+hook_tree "$WORK/h6" "$G cp /mnt/_ht_ap_mode.conf /tmp
+$G cp /mnt/hostapd /tmp/
+if then"
+if sh "$H" "$WORK/h6" >/dev/null; then ko "hook: invalid shell refused"; else ok "hook: invalid shell refused"; fi
 
 echo "== 7. stale app_patched/ is not reused by default"
 mkdir -p "$WORK/o7/app_patched/sbin"

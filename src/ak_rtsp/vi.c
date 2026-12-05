@@ -53,7 +53,16 @@
 #define TD_HEIGHT   180
 
 /* Page-aligned NV12 frame sizes (confirmed from strace QUERYBUF output) */
+#ifdef AK_BOARD_AV100
+#define MAIN_BUF_SIZE  ((ENC_WIDTH * ENC_HEIGHT * 3 / 2 + 4095) / 4096 * 4096)
+/* The AV100 VI driver (camera_calc_block_num) divides one frame (W*H*3/2, whatever buffer size is set)
+ * into slice_num slices and fails STREAMON with EINVAL ("buf too small") when block_num > that count.
+ * Seen on hardware 2026-11-27 with block_num 4 and a 4/3-frame buffer. So block_num = slice_num here. */
+#define MAIN_BLOCK_NUM 3
+#else
 #define MAIN_BUF_SIZE  3112960
+#define MAIN_BLOCK_NUM 4
+#endif
 #define SUB_BUF_SIZE   348160
 #define TD_BUF_SIZE    90112
 
@@ -110,9 +119,9 @@ static int setup_channel_attrs(int fd, int is_main)
         }
 
         memset(&cmd, 0, sizeof(cmd));
-        cmd.flag = 1; cmd.inner_cmd = VI_INNER_BLOCK_NUM; cmd.value = 4;
+        cmd.flag = 1; cmd.inner_cmd = VI_INNER_BLOCK_NUM; cmd.value = MAIN_BLOCK_NUM;
         if (ioctl(fd, VI_IOCTL_TUNNEL, &cmd) < 0) {
-            perror("VI block_num=4"); return -1;
+            perror("VI block_num"); return -1;
         }
 
         /* One more CROPCAP query, then S_CROP full sensor, S_FMT output res */
@@ -140,8 +149,8 @@ static int setup_channel_attrs(int fd, int is_main)
             perror("VI buf_size (main)"); return -1;
         }
 
-        printf("[ak_rtsp] VI main: mode=SLICE s=3 b=4 crop=1920x1080 fmt=1920x1080 buf=%u\n",
-               MAIN_BUF_SIZE);
+        printf("[ak_rtsp] VI main: mode=SLICE s=3 b=%d crop=%ux%u fmt=%ux%u buf=%u\n", MAIN_BLOCK_NUM,
+               ENC_WIDTH, ENC_HEIGHT, ENC_WIDTH, ENC_HEIGHT, (unsigned)MAIN_BUF_SIZE);
 
     } else if (fd == g_vid_sub) {
         /* --- Sub channel: done_mode=FRAME, CROPCAP, S_CROP full, S_FMT 640x360 --- */
@@ -173,8 +182,8 @@ static int setup_channel_attrs(int fd, int is_main)
             perror("VI buf_size (sub)"); return -1;
         }
 
-        printf("[ak_rtsp] VI sub:  mode=FRAME crop=1920x1080 fmt=%ux%u buf=%u\n",
-               SUB_WIDTH, SUB_HEIGHT, SUB_BUF_SIZE);
+        printf("[ak_rtsp] VI sub:  mode=FRAME crop=%ux%u fmt=%ux%u buf=%u\n",
+               ENC_WIDTH, ENC_HEIGHT, SUB_WIDTH, SUB_HEIGHT, SUB_BUF_SIZE);
 
     } else {
         /* --- TD channel: done_mode=FRAME, CROPCAP, S_CROP full, S_FMT 320x180 --- */
@@ -206,8 +215,8 @@ static int setup_channel_attrs(int fd, int is_main)
             perror("VI buf_size (TD)"); return -1;
         }
 
-        printf("[ak_rtsp] VI TD:   mode=FRAME crop=1920x1080 fmt=%ux%u buf=%u\n",
-               TD_WIDTH, TD_HEIGHT, TD_BUF_SIZE);
+        printf("[ak_rtsp] VI TD:   mode=FRAME crop=%ux%u fmt=%ux%u buf=%u\n",
+               ENC_WIDTH, ENC_HEIGHT, TD_WIDTH, TD_HEIGHT, TD_BUF_SIZE);
     }
 
     return 0;

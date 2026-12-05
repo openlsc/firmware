@@ -60,7 +60,8 @@ files and starts, stops or restarts the thread; `MQTT test` makes one short-live
   until it is, retried automatically), `config` (the topics or the password file are unusable), `subscribe` (the broker refused the command subscription), `refused_protocol`,
   `refused_id`, `refused_unavailable`, `refused_credentials`, `refused_not_authorized`, `refused`.
 - `GET mqtt.stats`: `published=N received=N applied=N rejected=N connects=N`.
-- At stop the client publishes `offline`, sends DISCONNECT and joins the thread.
+- At stop the client publishes the states that changed since the last scan, then `offline`, sends DISCONNECT and joins
+  the thread.
 
 ## 4. Topics
 
@@ -69,7 +70,7 @@ files and starts, stops or restarts the thread; `MQTT test` makes one short-live
 | Topic | Content |
 |---|---|
 | `BASE/status` | `online` (retained) while connected; `offline` (retained), also the will |
-| `BASE/<entity>/state` | State of the entity. Controls are retained (Home Assistant restores them); sensors are not |
+| `BASE/<entity>/state` | State of the entity. Controls are retained (Home Assistant restores them); sensors are not, except the battery camera's (AV100) power telemetry: it is retained and has no availability topic, so its last report stays visible while the camera sleeps |
 | `BASE/<entity>/set` | Command topic (select, number, switch, button only) |
 | `PREFIX/<component>/NODE/<entity>/config` | Retained discovery document |
 

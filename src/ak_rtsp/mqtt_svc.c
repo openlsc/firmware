@@ -213,6 +213,7 @@ static pthread_t g_tid;
 static int g_running;
 static int g_wake[2] = { -1, -1 };
 static volatile int g_stop;
+static volatile int g_kick;   /* mqtt_svc_flush is waiting for the changed states to go out */
 static mqtt_cfg_t g_cfg;
 static char g_pass[MQTT_PASS_MAX + 1];
 static mqtt_ha_t g_ha;
@@ -274,7 +275,8 @@ typedef struct {
     int64_t last_rx, last_tx;      /* last byte received / last packet fully sent (keepalive drivers) */
 } conn_t;
 
-/* Wait for events on fd (and the wake pipe): 1 ready, 0 timeout, -1 error, -2 stop requested. */
+/* Wait for events on fd (and the wake pipe): 1 ready, 0 timeout, -1 error, -2 stop requested, -3 flush requested
+ * (mqtt_svc_flush; its byte is taken from the pipe, so it is reported once). */
 static int wait_fd(int fd, short ev, int timeout_ms, int wake)
 {
     struct pollfd p[2];
@@ -291,7 +293,11 @@ static int wait_fd(int fd, short ev, int timeout_ms, int wake)
             return -1;
         }
         if (r == 0) return 0;
-        if (n == 2 && p[1].revents) return -2;           /* data, hangup or error on the wake pipe: stop */
+        if (n == 2 && p[1].revents) {                    /* data, hangup or error on the wake pipe */
+            char b = 0;
+            if (!g_stop && read(wake, &b, 1) == 1 && b == 'k' && !g_stop) return -3;
+            return -2;                                   /* stop */
+        }
         if (p[0].revents & (ev | POLLERR | POLLHUP | POLLNVAL)) return 1;
     }
 }
@@ -600,6 +606,41 @@ static int announce(conn_t *c)
     return 0;
 }
 
+/* BASE/ota/set: the firmware update command (ota.h). Not an entity, so it is matched before the entity table. */
+static int is_ota_topic(const mqtt_pub_t *m)
+{
+    size_t bl = strlen(g_ha.base);
+    return m->tlen == bl + 8 && memcmp(m->topic, g_ha.base, bl) == 0 && memcmp(m->topic + bl, "/ota/set", 8) == 0;
+}
+
+/* Only a live command: a retained one would start an update again at every reconnect, so it is refused and deleted
+ * from the broker (our own empty publish then comes back with plen 0 and is ignored). The answer goes to the log;
+ * the result shows in ota.state. */
+static int ota_publish(conn_t *c, const mqtt_pub_t *m)
+{
+    char pl[400], msg[320];   /* URL (200) + size + SHA-512 hex (128) */
+    if (m->plen == 0) return 0;
+    if (m->retain) {
+        char t[MQTT_HA_TOPIC_MAX];
+        printf("[ota] retained command refused and cleared\n");
+        if (m->tlen < sizeof(t)) {
+            memcpy(t, m->topic, m->tlen);
+            t[m->tlen] = '\0';
+            if (pub(c, t, "", 1) != 0) return -1;
+        }
+        return 0;
+    }
+    if (!g_ha.ops->ota || m->plen >= sizeof(pl)) {
+        printf("[ota] command ignored (%s)\n", g_ha.ops->ota ? "too long" : "no OTA in this build");
+        return 0;
+    }
+    memcpy(pl, m->payload, m->plen);
+    pl[m->plen] = '\0';
+    g_ha.ops->ota(pl, m->plen, msg, sizeof(msg));
+    printf("[ota] %s\n", msg);
+    return 0;
+}
+
 static int handle_packet(conn_t *c, const mqtt_pkt_t *p)
 {
     switch (p->type) {
@@ -614,8 +655,17 @@ static int handle_packet(conn_t *c, const mqtt_pkt_t *p)
             if (mqtt_enc_puback(ack, sizeof(ack), m.pid) < 0 || send_all(c, ack, 4) != 0) return -1;
         }
         if (m.qos == 2) return 0;                     /* never requested */
+        if (is_ota_topic(&m)) return ota_publish(c, &m);
         int idx = mqtt_ha_command(&g_ha, m.topic, m.tlen, m.payload, m.plen, m.retain);
         sync_counters();
+        if (g_ha.clear_retained) {                    /* a sleeping camera's request, now taken: delete it from the broker */
+            char t[MQTT_HA_TOPIC_MAX];
+            if (m.tlen < sizeof(t)) {
+                memcpy(t, m.topic, m.tlen);
+                t[m.tlen] = '\0';
+                if (pub(c, t, "", 1) != 0) return -1;
+            }
+        }
         if (idx >= 0 && pub_state(c, (size_t)idx, 1) != 0) return -1;
         if (idx < 0 && g_ha.reject_idx >= 0 && pub_state(c, (size_t)g_ha.reject_idx, 1) != 0) return -1;   /* HA shows the real value */
         return 0;
@@ -714,6 +764,12 @@ static int session(const mqtt_cfg_t *cfg, const char *pass, char *reason, size_t
         now = now_ms();
         int wait = wake_at > now ? (int)(wake_at - now) : 0;
         int r = pump(c, wait);
+        if (r == -3) {                                /* mqtt_svc_flush: what changed goes out now */
+            for (size_t i = 0; i < n; i++)
+                if (pub_state(c, i, 0) != 0) goto out;
+            g_kick = 0;
+            continue;
+        }
         if (r == -2) { why = ""; break; }
         if (r < 0) goto out;
         if (r > 0) ping_sent = 0;                     /* anything from the broker proves it is alive */
@@ -746,6 +802,8 @@ static int session(const mqtt_cfg_t *cfg, const char *pass, char *reason, size_t
         }
     }
     why = "";
+    for (size_t i = 0; i < n; i++)                    /* the last values, e.g. the reason for going */
+        if (pub_state(c, i, 0) != 0) goto out;
     say_bye(c);
 out:
     snprintf(reason, rcap, "%s", why);
@@ -847,6 +905,25 @@ int mqtt_svc_reload(char *state, size_t cap)
     if (state && cap) mqtt_svc_state(state, cap);
     pthread_mutex_unlock(&g_lock);
     return rc;
+}
+
+void mqtt_svc_flush(unsigned ms)
+{
+    int asked = 0;
+    pthread_mutex_lock(&g_lock);
+    pthread_mutex_lock(&g_st);
+    int connected = !strcmp(g_state, "connected");
+    pthread_mutex_unlock(&g_st);
+    if (g_running && connected && !g_stop) {
+        g_kick = 1;
+        asked = write(g_wake[1], "k", 1) == 1;
+        if (!asked) g_kick = 0;
+    }
+    pthread_mutex_unlock(&g_lock);
+    if (!asked) return;
+    int64_t end = now_ms() + ms;
+    while (g_kick && now_ms() < end) usleep(5000);
+    g_kick = 0;
 }
 
 void mqtt_svc_stop(void)

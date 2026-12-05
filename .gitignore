@@ -33,6 +33,7 @@
 *.squashfs
 *.bin
 /src/ak_rtsp/ak_rtsp
+/src/ak_rtsp/ak_rtsp-av100
 /src/ak_rtsp/flash_tool
 /src/ak_rtsp/isp_dump
 /src/ak_rtsp/patch_div0
@@ -86,3 +87,9 @@ Thumbs.db
 # Synthetic test fixtures must stay tracked despite the bin/, *.bin and
 # *.squashfs rules above (keep this negation last).
 !/tests/fixtures/**
+
+# akam_verify build outputs; release secret keys never belong in the tree
+/src/akam_verify/akam-verify
+/src/akam_verify/akam-sign
+/src/akam_verify/akam-verify-host
+*release-ed25519.key*

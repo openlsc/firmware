@@ -62,6 +62,13 @@ repository's own MIT licence, covering `ak_rtsp`), plus this file as
 copied unmodified from the pinned sources by `build_firmware.sh`, which fails
 if one is missing, and are listed with their SHA-256 in `MANIFEST.txt`.
 
+## Mbed TLS (Apache-2.0)
+
+The camera relay client built by `tools/camera_relay/build_camera_relay.sh` links Mbed TLS 3.6.8
+(`tools/build/deps.lock`), configured by `tools/camera_relay/relay_mbedtls_config.h`; the library sources are
+unmodified. Copyright The Mbed TLS Contributors, licensed under the Apache License 2.0. The licence text ships in the
+image as `local/akam/LICENSE.mbedtls` (from the pinned release tarball).
+
 ## SmolRTSP and its dependencies (all MIT)
 
 Linked into `ak_rtsp` (SmolRTSP) or used as headers at compile time (the
@@ -74,6 +81,14 @@ other four). Each project's own `LICENSE` file carries the full text.
 | metalang99 | v1.13.5 | (c) 2020-2025 hirrolot | https://github.com/hirrolot/metalang99 |
 | datatype99 | v1.6.5 | (c) 2020-2025 hirrolot | https://github.com/hirrolot/datatype99 |
 | interface99 | v1.0.2 | (c) 2021-2025 hirrolot | https://github.com/hirrolot/interface99 |
+
+## Monocypher (BSD-2-Clause or CC0)
+
+Version 4.0.3, https://monocypher.org, copied unmodified to `src/akam_verify/monocypher/` (provenance and
+checksum in its README.md). Linked into `akam-verify` (camera) and `akam-sign` (build machine) for ed25519 and
+SHA-512. Copyright (c) 2017-2023 Loup Vaillant, (c) 2017-2019 Michael Savage, (c) 2017-2023 Fabio Scotoni; used
+under the 2-clause BSD licence, full text in `src/akam_verify/monocypher/LICENCE.md`. Images that ship
+`akam-verify` must also ship that licence file.
 
 ## Zig (MIT) - build tool only
 

@@ -5,6 +5,8 @@
 #include <pthread.h>
 #include <unistd.h>
 #include <errno.h>
+#include <time.h>
+#include <fcntl.h>
 
 #include "ak_ioctls.h"
 #include "isp.h"
@@ -12,8 +14,11 @@
 #include "ae.h"
 #include "night.h"
 #include "night_logic.h"
+#include "orient.h"
+#include "md.h"
 #include "imgq.h"
 #include "video_cfg.h"
+#include "leds.h"
 
 /* -------------------------------------------------------------------------
  * Auto day/night mode.
@@ -47,6 +52,7 @@
 
 static volatile int g_night_running;
 static pthread_t    g_night_tid;
+static int g_night_tid_started; /* set once pthread_create succeeded */
 
 /* Live-tunable thresholds + manual override, exposed for control.c.
  * Guarded by g_night_lock below (unlike ae.c's g_tuning, which stays
@@ -129,8 +135,14 @@ static void set_frame_rate(int fps, int vts)
     ae_set_tuning(&t);
 }
 
+
+/* How long motion detection looks away (md.h): for a whole switch, and for the exposure to settle after the
+ * picture changed (a switch finished, a probe ended). */
+#define MD_PAUSE_SWITCH_MS 10000
+#define MD_PAUSE_SETTLE_MS 8000
 static void switch_to_night_locked(void)
 {
+    md_pause(MD_PAUSE_SWITCH_MS); /* the filter, the LEDs and the ISP reload: none of it is movement */
     ircut_switch(1);
     set_frame_rate(NIGHT_FPS, NIGHT_VTS);
     /* Full night ISP calibration (2026-07-05) — replaces the old
@@ -164,10 +176,13 @@ static void switch_to_night_locked(void)
         ae_set_tuning(&t);
     }
     imgq_after_mode_switch(1);
+    orient_after_mode_switch();
+    md_pause(MD_PAUSE_SETTLE_MS);
 }
 
 static void switch_to_day_locked(void)
 {
+    md_pause(MD_PAUSE_SWITCH_MS); /* the filter, the LEDs and the ISP reload: none of it is movement */
     ircut_switch(0);
     set_frame_rate(video_fps(), video_day_vts());
     /* Restore the day ISP calibration (see switch_to_night()'s comment) —
@@ -186,6 +201,8 @@ static void switch_to_day_locked(void)
     }
     /* The day reload sent the file's WB block; img.wb=manual puts its own back. */
     imgq_after_mode_switch(0);
+    orient_after_mode_switch();
+    md_pause(MD_PAUSE_SETTLE_MS);
 }
 
 /* The whole switch runs under the ISP configuration lock, and g_is_night changes before it is released, so an
@@ -196,14 +213,90 @@ static void switch_to_night(void)
     switch_to_night_locked();
     g_is_night = 1;
     isp_cfg_unlock();
+    ledsys_night(1);
 }
+
+#ifdef AK_BOARD_AV100
+/* Night light (LSC 3225730: no IR LEDs, a white light, "full colour" night vision). At night the white light comes on
+ * while there is motion and stays NIGHT_LIGHT_HOLD_MS after the last of it (motion detection pauses around the
+ * switch and drops md.state meanwhile, so the hold bridges the pause). While lit, the picture is the day one: filter
+ * in, day ISP calibration, in colour. The night logic skips the samples while lit and NIGHT_LIGHT_SETTLE_MS after,
+ * because its own light would read as daylight. */
+#define NIGHT_LIGHT_HOLD_MS   30000
+#define NIGHT_LIGHT_SETTLE_MS 15000
+/* A cap: steady motion (branches, insects the light itself draws) would otherwise keep the light on, and the camera
+ * awake, all night on a 1-2 W lamp. At most 2 minutes on, then at least 5 off (motion is still recorded, unlit). */
+#define NIGHT_LIGHT_MAX_MS    120000
+#define NIGHT_LIGHT_REST_MS   300000
+static int     g_lit;
+static int64_t g_lit_until, g_lit_settle, g_lit_since, g_lit_rest;
+
+static int64_t mono_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static void reapply_ae(void)
+{
+    ae_tuning_t t;
+    ae_get_tuning(&t);
+    ae_set_tuning(&t);
+}
+
+/* Under isp_cfg_lock. */
+static void night_light_locked(int on)
+{
+    md_pause(MD_PAUSE_SWITCH_MS); /* the light and the ISP reload: not movement */
+    if (on) {
+        ircut_set_night_light(1);
+        ircut_filter(0);
+        if (isp_pipeline_init() == 0) isp_reset_picture_baselines();
+    } else {
+        ircut_set_night_light(0);
+        ircut_filter(1);
+        if (isp_pipeline_init_night() == 0) isp_reset_picture_baselines();
+    }
+    reapply_ae();
+    imgq_after_mode_switch(!on);
+    md_pause(MD_PAUSE_SETTLE_MS);
+    g_lit = on;
+}
+
+/* Called by the monitor every poll. Returns 1 while the night logic must not use the exposure. */
+static int night_light_step(void)
+{
+    int64_t now = mono_ms();
+    int allowed = g_is_night && ircut_night_light_allowed();
+    if (allowed && md_motion()) g_lit_until = now + NIGHT_LIGHT_HOLD_MS;
+    if (g_lit && now - g_lit_since >= NIGHT_LIGHT_MAX_MS) {
+        g_lit_rest = now + NIGHT_LIGHT_REST_MS;
+        printf("[night] night light on for %d s: resting %d s\n", NIGHT_LIGHT_MAX_MS / 1000, NIGHT_LIGHT_REST_MS / 1000);
+    }
+    int want = allowed && now < g_lit_until && now >= g_lit_rest;
+    if (want != g_lit) {
+        if (want) g_lit_since = now;
+        isp_cfg_lock();
+        night_light_locked(want);
+        isp_cfg_unlock();
+        g_lit_settle = now + NIGHT_LIGHT_SETTLE_MS;
+        printf("[night] night light %s\n", want ? "on (motion): colour picture" : "off: night picture");
+    }
+    return g_lit || now < g_lit_settle;
+}
+#endif
 
 static void switch_to_day(void)
 {
     isp_cfg_lock();
+#ifdef AK_BOARD_AV100
+    if (g_lit) { ircut_set_night_light(0); g_lit = 0; } /* the day switch below sets filter and ISP itself */
+#endif
     switch_to_day_locked();
     g_is_night = 0;
     isp_cfg_unlock();
+    ledsys_night(0);
 }
 
 static void publish_status(const nl_state_t *nl, const night_tuning_t *t)
@@ -215,8 +308,17 @@ static void publish_status(const nl_state_t *nl, const night_tuning_t *t)
     pthread_mutex_unlock(&g_night_lock);
 }
 
+/* The light sensor (night.adc, defined with the 8091 keys below). */
+#define ADC_CONFIRM_NIGHT 3   /* polls (100 ms): fast, so a PIR wake in the dark lights up at once */
+#define ADC_CONFIRM_DAY   30  /* 3 s */
+static int read_adc(int ch);
+static int g_adc_dark, g_adc_day;
+
 static void *night_loop(void *arg)
 {
+#ifdef AK_BOARD_AV100
+    int adc_n = 0, adc_d = 0;
+#endif
     (void)arg;
     nl_state_t nl;
     unsigned   seen_mode_generation = 0;
@@ -256,8 +358,44 @@ static void *night_loop(void *arg)
         if (t.override == NIGHT_MODE_FORCE_NIGHT) {
             if (!g_is_night)
                 switch_to_night();
+#ifdef AK_BOARD_AV100
+            night_light_step();
+#endif
             continue;
         }
+
+#ifdef AK_BOARD_AV100
+        if (night_light_step()) {
+            adc_n = adc_d = 0;
+            if ((++n % 5) == 0) publish_status(&nl, &t);
+            continue;
+        }
+        /* The light sensor decides when it can be read; the exposure logic below is the fallback. */
+        int adc = read_adc(1);
+        if (adc >= 0) {
+            if (!g_is_night && adc <= g_adc_dark) {
+                adc_d = 0;
+                if (++adc_n >= ADC_CONFIRM_NIGHT) {
+                    printf("[night] switching to NIGHT mode: light sensor %d (<= %d)\n", adc, g_adc_dark);
+                    switch_to_night();
+                    adc_n = 0;
+                    nl_reset(&nl, &t, g_is_night);
+                }
+            } else if (g_is_night && adc >= g_adc_day) {
+                adc_n = 0;
+                if (++adc_d >= ADC_CONFIRM_DAY) {
+                    printf("[night] switching to DAY mode: light sensor %d (>= %d)\n", adc, g_adc_day);
+                    switch_to_day();
+                    adc_d = 0;
+                    nl_reset(&nl, &t, g_is_night);
+                }
+            } else {
+                adc_n = adc_d = 0;
+            }
+            if ((++n % 5) == 0) publish_status(&nl, &t);
+            continue;
+        }
+#endif
 
         nl_sample_t s;
         nl_limits_t lim;
@@ -288,11 +426,13 @@ static void *night_loop(void *arg)
             break;
         case NL_PROBE_START:
             printf("[night] ambient light probe: %s\n", why);
+            md_pause(2 * t.probe_settle_ms + MD_PAUSE_SETTLE_MS); /* dark for the probe, then IR back on */
             ircut_ir_led_probe(1);
             break;
         case NL_PROBE_END:
             printf("[night] %s\n", why);
             ircut_ir_led_probe(0);
+            md_pause(MD_PAUSE_SETTLE_MS);
             break;
         default:
             break;
@@ -324,13 +464,16 @@ int night_start(void)
         g_night_running = 0;
         return -1;
     }
+    g_night_tid_started = 1;
     return 0;
 }
 
 void night_stop(void)
 {
     g_night_running = 0;
+    if (!g_night_tid_started) return; /* start failed or never ran (error path before it): nothing to join */
     pthread_join(g_night_tid, NULL);
+    g_night_tid_started = 0;
 }
 
 /* ---- 8091 keys (see night.h) ---- */
@@ -338,11 +481,34 @@ void night_stop(void)
 static int is_ours(const char *key)
 {
     static const char *const keys[] = { "night.gain_pct", "night.day_confirm_samples", "night.min_night_ms",
-                                        "night.probe_ms", "night.probe_settle_ms", "night.ae", "night.logic" };
+                                        "night.probe_ms", "night.probe_settle_ms", "night.ae", "night.logic",
+                                        "night.adc", "night.adc_dark", "night.adc_day" };
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
         if (!strcmp(key, keys[i])) return 1;
     return 0;
 }
+
+/* night.adc: the light sensor stock reads to decide day and night (app_boot's night_mode_adc / daynight_adc_diff,
+ * "BLACK night(adc=...), force light" on a PIR wake): /sys/bus/iio/devices/iio:device0/in_voltage1_raw. Read live, for
+ * calibration; the other channels are listed too, in case the board wires it elsewhere. -1: not readable. */
+static int read_adc(int ch)
+{
+    char path[64], buf[16];
+    snprintf(path, sizeof(path), "/sys/bus/iio/devices/iio:device0/in_voltage%d_raw", ch);
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return -1;
+    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return -1;
+    buf[n] = 0;
+    return atoi(buf);
+}
+
+/* Day and night from the light sensor, as stock does: night at or below g_adc_dark, day at or above g_adc_day (the gap
+ * keeps dusk from flapping). 2026-12-04: 0 in the dark, 172 with our own white light on, which is why the reading is
+ * ignored while the night light is lit and for a while after (night_light_step). Not saved: tune over 8091 for now.
+ * The exposure logic below stays as the fallback when the sensor cannot be read. */
+static int g_adc_dark = 5, g_adc_day = 30;
 
 static void q8(char *out, size_t cap, uint32_t v)
 {
@@ -359,6 +525,10 @@ int night_ctl_get(const char *key, char *out, size_t cap)
     else if (!strcmp(key, "night.min_night_ms"))        snprintf(out, cap, "night.min_night_ms=%d", t.min_night_ms);
     else if (!strcmp(key, "night.probe_ms"))            snprintf(out, cap, "night.probe_ms=%d", t.probe_ms);
     else if (!strcmp(key, "night.probe_settle_ms"))     snprintf(out, cap, "night.probe_settle_ms=%d", t.probe_settle_ms);
+    else if (!strcmp(key, "night.adc_dark")) snprintf(out, cap, "night.adc_dark=%d", g_adc_dark);
+    else if (!strcmp(key, "night.adc_day"))  snprintf(out, cap, "night.adc_day=%d", g_adc_day);
+    else if (!strcmp(key, "night.adc"))
+        snprintf(out, cap, "night.adc=%d (ch0=%d ch2=%d ch3=%d, read-only)", read_adc(1), read_adc(0), read_adc(2), read_adc(3));
     else if (!strcmp(key, "night.logic")) {
         pthread_mutex_lock(&g_night_lock);
         snprintf(out, cap, "night.logic=%s (read-only)", g_logic_status);
@@ -388,7 +558,8 @@ int night_ctl_get(const char *key, char *out, size_t cap)
 void night_ctl_list(void (*emit)(void *arg, const char *line), void *arg)
 {
     static const char *const keys[] = { "night.gain_pct", "night.day_confirm_samples", "night.min_night_ms",
-                                        "night.probe_ms", "night.probe_settle_ms", "night.ae", "night.logic" };
+                                        "night.probe_ms", "night.probe_settle_ms", "night.ae", "night.logic",
+                                        "night.adc", "night.adc_dark", "night.adc_day" };
     char line[320];
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
         if (night_ctl_get(keys[i], line, sizeof(line)) == 0) emit(arg, line);
@@ -406,9 +577,20 @@ static int parse_range(const char *val, long lo, long hi, long *out)
 int night_ctl_set(const char *key, const char *val, char *msg, size_t cap)
 {
     if (!is_ours(key)) return -1;
-    if (!strcmp(key, "night.ae") || !strcmp(key, "night.logic")) {
+    if (!strcmp(key, "night.ae") || !strcmp(key, "night.logic") || !strcmp(key, "night.adc")) {
         snprintf(msg, cap, "ERR %s is read-only", key);
         return 1;
+    }
+    if (!strcmp(key, "night.adc_dark") || !strcmp(key, "night.adc_day")) {
+        long a;
+        if (parse_range(val, 0, 4095, &a) != 0) {
+            snprintf(msg, cap, "ERR invalid %s value %s (want an integer in [0,4095])", key, val);
+            return 1;
+        }
+        if (!strcmp(key, "night.adc_dark")) g_adc_dark = (int)a;
+        else g_adc_day = (int)a;
+        snprintf(msg, cap, "OK %s=%ld", key, a);
+        return 0;
     }
     long lo = 0, hi = 0;
     if (!strcmp(key, "night.gain_pct"))                 { lo = 1;    hi = 100; }

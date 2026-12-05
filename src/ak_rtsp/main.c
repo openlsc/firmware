@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
@@ -32,11 +33,17 @@
 #include "rtsp.h"
 #include "cred.h"
 #include "onvif_cfg.h"
+#include "rec.h"
 #include "mqtt_svc.h"
 #include "mqtt_ops.h"
+#include "orient.h"
+#include "md.h"
 #include "swdog.h"
 #include "klog.h"
 #include "version.h"
+#include "oslink.h"
+#include "power.h"
+#include "ptz.h"
 
 /* -------------------------------------------------------------------------
  * Frame grab — triggered by SIGUSR1
@@ -206,6 +213,40 @@ static void close_devices(void)
 /* Idle wait between ring drains while no RTSP client is connected. */
 #define IDLE_DRAIN_POLL_MS 20
 
+#ifdef AK_BOARD_AV100
+#include <ucontext.h>
+/* Crash note for the battery camera, where there is no core dump or debugger: the faulting address and the
+ * registers that locate the code (pc, lr) go to stderr, then the default action ends the process as before.
+ * Only write(2) inside, which is async-signal safe. */
+static void crash_hex(char *p, unsigned long v) { for (int i = 7; i >= 0; i--, v >>= 4) p[i] = "0123456789abcdef"[v & 15]; }
+static void crash_note(int sig, siginfo_t *si, void *ctx)
+{
+    ucontext_t *uc = ctx;
+    char m[] = "\n[crash] signal xx addr ________ pc ________ lr ________ sp ________\n";
+    /* offsets into the template above: "\n[crash] signal " is 16 bytes, each field is " name " + 8 hex digits */
+    m[16] = '0' + sig / 10; m[17] = '0' + sig % 10;
+    crash_hex(m + 24, (unsigned long)si->si_addr);
+    crash_hex(m + 36, uc->uc_mcontext.arm_pc);
+    crash_hex(m + 48, uc->uc_mcontext.arm_lr);
+    crash_hex(m + 60, uc->uc_mcontext.arm_sp);
+    ssize_t w = write(2, m, sizeof(m) - 1);
+    (void)w;
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+static void crash_note_install(void)
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = crash_note;
+    sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGBUS, &sa, NULL);
+    sigaction(SIGILL, &sa, NULL);
+    sigaction(SIGFPE, &sa, NULL);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc >= 2 && strcmp(argv[1], "klog") == 0)
@@ -223,6 +264,19 @@ int main(int argc, char **argv)
      * own printf calls). See control.c for why this is a stdout tee rather
      * than per-callsite logging changes. */
     control_start();
+#ifdef AK_BOARD_AV100
+    crash_note_install();
+    {
+        struct timespec t0;
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        printf("[ak_rtsp] board AV100 (LSC 3225730): %dx%d level %d, RTSP port %d, IR-cut/IR LED on 65/66 + 2/48, speaker amp GPIO 37/98; "
+               "started at uptime %ld.%03ld s\n", ENC_WIDTH, ENC_HEIGHT, ENC_LEVEL, RTSP_SERVER_PORT,
+               (long)t0.tv_sec, t0.tv_nsec / 1000000);
+    }
+    /* The AIC resets the SoC ~5 s after the last OSLINK heartbeat: start the link before anything can block. A timer
+     * wake needs no video: report and sleep again (power_timer_wake returns only when asked to stay awake). */
+    if (power_init() == 0 && power_wake() == OSL_WAKE_TIMER) power_timer_wake();
+#endif
 
     const char *grab_then_exit    = NULL;
     int i;
@@ -246,11 +300,18 @@ int main(int argc, char **argv)
     /* A respawn after a stall exit can block for ever in a driver call here; the kernel ends it instead, swdog_start()
      * cancels the alarm once the stream is up. */
     swdog_init_deadline(SWDOG_INIT_DEADLINE_S);
+#ifdef AK_BOARD_AV100
+    /* Step 1 first: the ISP/VI devices are exclusive, so a second ak_rtsp stops here (EBUSY) instead of resetting
+     * the running instance's encoder below (seen live: the first one then starved and exited after 30 s). */
+    if (open_isp_vi_devices()    < 0) goto err;
+    venc_reset_stale_channel();
+#else
     venc_reset_stale_channel();
 
     /* Step 1: Open and configure the ISP and Video Input (VI) devices.
      * Starts capturing so the ISP-side bridge is initialized cleanly. */
     if (open_isp_vi_devices()    < 0) goto err;
+#endif
 
     if (isp_load_sensor_conf()   < 0) goto err;
     if (isp_pipeline_init()      < 0) goto err;
@@ -293,6 +354,12 @@ int main(int argc, char **argv)
     if (venc_activate()          < 0) goto err;
 
     night_start();  /* needs AE samples flowing, so start after ae_start() */
+#ifdef AK_BOARD_AV100
+    if (osl_wake_pir(power_wake())) md_pir_wake();
+#endif
+    md_start();     /* reads the 320x180 channel, which is streaming by now */
+    orient_set(video_cfg_active()->flip, video_cfg_active()->mirror);
+    orient_ready(); /* the ISP is up: turn the picture if the saved settings say so */
     control_apply_saved_isp();  /* saved picture settings; the ISP and AE run now */
 
     /* Non-fatal: video streaming must keep working even if mic capture
@@ -360,6 +427,11 @@ int main(int argc, char **argv)
         mqtt_svc_reload(mstate, sizeof(mstate));
         printf("[ak_rtsp] mqtt.state=%s\n", mstate);
     }
+#ifdef AK_BOARD_AV100
+    ptz_init();           /* restores the saved pan/tilt position; never moves the motors by itself */
+    rec_start();          /* event clips on the SD card; a missing or broken card never stops the stream */
+    power_start_policy(); /* the stream is up: from now on deep-sleep when nothing needs the camera */
+#endif
 
     for (;;) {
         swdog_beat(SWDOG_BEAT_MAIN);

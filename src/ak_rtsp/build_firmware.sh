@@ -11,7 +11,8 @@
 #   1. copy APP_EXTRACTED to $FW_DIR/app_patched/ (always from scratch, unless
 #      KEEP_PATCHED=1; the Akam install/patch steps below run in both cases)
 #   2. de-Tuyafication: remove anyka_ipc, install ak_rtsp + wrapper + ini
-#   3. Akam: install dropbearmulti (+ dropbear/dropbearkey symlinks),
+#   3. Akam: install dropbearmulti (+ dropbear/dropbearkey symlinks), camera-relay, akam_relay.sh,
+#      flash_tool + akam-verify + akam-ota + local/akam/keys/release.pub (signed OTA of the APP),
 #      akam_ssh.sh, akam_lockdown.sh, akam_rtsp_auth.sh, akam_hostname.sh, akam_debug.sh, akam_onvif.sh, akam_net.sh, akam_ntp.sh, akam_mqtt.sh, LICENSE.dropbear, MANIFEST.txt;
 #      patch sbin/service.sh (telnet/ftp off)
 #   4. safety checks (modes, no private key), mksquashfs, round-trip verify,
@@ -58,6 +59,10 @@
 #   ZIG_LICENSE     Zig LICENSE (compiler-rt is linked in; default: pinned Zig tarball)
 #   DROPBEAR_MULTI  prebuilt dropbearmulti (default: dist/dropbear/dropbearmulti,
 #                   built with tools/dropbear/build_dropbear.sh if missing)
+#   CAMERA_RELAY_BIN  prebuilt camera relay client, LICENSE.mbedtls next to it (default:
+#                   dist/camera-relay/camera-relay, built with tools/camera_relay/build_camera_relay.sh if missing)
+#   FLASH_TOOL_BIN  flash_tool (default: ./flash_tool next to this script, built with make if missing)
+#   AKAM_VERIFY_BIN akam-verify (default: src/akam_verify/akam-verify, built with make if missing)
 #   AKAM_SQUASHFS_COMP  xz | gzip (same as --comp). Default: follow the stock APP, else xz
 #                   (stock is xz, no BCJ, 128 KiB blocks)
 #   AKAM_ALLOW_UNPATCHED_SERVICE=1  continue when service.sh could not be patched
@@ -190,8 +195,11 @@ if [ -n "$KIT_ARG" ]; then
     KIT_GRADE="$(kit_key kit_grade)"
     BINARY="$KIT/bin/ak_rtsp"
     DROPBEAR_MULTI="$KIT/bin/dropbearmulti"
+    CAMERA_RELAY_BIN="$KIT/bin/camera-relay"
+    FLASH_TOOL_BIN="$KIT/bin/flash_tool"
+    AKAM_VERIFY_BIN="$KIT/bin/akam-verify"
     SUPPORTED_HW="$KIT/supported_hardware.txt"
-    for n in LICENSE.akam THIRD_PARTY_NOTICES.md LICENSE.dropbear LICENSE.musl LICENSE.zig LICENSE.smolrtsp \
+    for n in LICENSE.akam THIRD_PARTY_NOTICES.md LICENSE.dropbear LICENSE.mbedtls LICENSE.musl LICENSE.zig LICENSE.smolrtsp \
         LICENSE.slice99 LICENSE.metalang99 LICENSE.datatype99 LICENSE.interface99; do
         [ -s "$KIT/licenses/$n" ] || die "kit has no licenses/$n"
         LICS+=("$n:$KIT/licenses/$n")
@@ -215,6 +223,22 @@ else
     DROPBEAR_DIR="$(dirname "$DROPBEAR_MULTI")"
     DROPBEAR_LICENSE="${DROPBEAR_LICENSE:-$DROPBEAR_DIR/LICENSE.dropbear}"
     [ -f "$DROPBEAR_LICENSE" ] || die "LICENSE.dropbear not found at $DROPBEAR_LICENSE (the licence must ship with the binary)"
+    # Camera relay client: prebuilt, or build it with the pinned toolchain.
+    CAMERA_RELAY_BIN="${CAMERA_RELAY_BIN:-$ROOT/dist/camera-relay/camera-relay}"
+    if [ ! -f "$CAMERA_RELAY_BIN" ]; then
+        echo "camera-relay not found, building it..."
+        bash "$ROOT/tools/camera_relay/build_camera_relay.sh"
+    fi
+    [ -f "$CAMERA_RELAY_BIN" ] || die "camera-relay not found at $CAMERA_RELAY_BIN"
+    MBEDTLS_LICENSE="${MBEDTLS_LICENSE:-$(dirname "$CAMERA_RELAY_BIN")/LICENSE.mbedtls}"
+    [ -f "$MBEDTLS_LICENSE" ] || die "LICENSE.mbedtls not found at $MBEDTLS_LICENSE (the licence must ship with the binary)"
+    # OTA writer and signature check (indoor akam-ota runs both from RAM)
+    FLASH_TOOL_BIN="${FLASH_TOOL_BIN:-$SCRIPT_DIR/flash_tool}"
+    [ -f "$FLASH_TOOL_BIN" ] || make -C "$SCRIPT_DIR" flash_tool >/dev/null
+    [ -f "$FLASH_TOOL_BIN" ] || die "flash_tool not found at $FLASH_TOOL_BIN"
+    AKAM_VERIFY_BIN="${AKAM_VERIFY_BIN:-$ROOT/src/akam_verify/akam-verify}"
+    [ -f "$AKAM_VERIFY_BIN" ] || make -C "$ROOT/src/akam_verify" akam-verify >/dev/null
+    [ -f "$AKAM_VERIFY_BIN" ] || die "akam-verify not found at $AKAM_VERIFY_BIN"
     # Licence texts of statically linked / macro-expanded third-party code, copied
     # from the pinned sources (never hand-written). Missing = fatal.
     SMOLRTSP_DIR="${SMOLRTSP_DIR:-$ROOT/src/smolrtsp}"
@@ -235,7 +259,7 @@ else
     # Akam's own notices (ak_rtsp is FluxAlchemist/LSC_AK3918AV130_cam_custom_firmware MIT code; the ported flasher fixes carry their own MIT notice).
     { [ -s "$ROOT/LICENSE" ] && [ -s "$ROOT/THIRD_PARTY_NOTICES.md" ]; } || die "LICENSE or THIRD_PARTY_NOTICES.md missing in $ROOT"
     LICS=("LICENSE.akam:$ROOT/LICENSE" "THIRD_PARTY_NOTICES.md:$ROOT/THIRD_PARTY_NOTICES.md"
-        "LICENSE.dropbear:$DROPBEAR_LICENSE" "LICENSE.musl:$MUSL_COPYRIGHT" "LICENSE.zig:$ZIG_LICENSE"
+        "LICENSE.dropbear:$DROPBEAR_LICENSE" "LICENSE.mbedtls:$MBEDTLS_LICENSE" "LICENSE.musl:$MUSL_COPYRIGHT" "LICENSE.zig:$ZIG_LICENSE"
         "LICENSE.smolrtsp:$SMOLRTSP_DIR/LICENSE")
     for d in slice99 metalang99 datatype99 interface99; do
         LICS+=("LICENSE.$d:$SMOLRTSP_DIR/build/_deps/$d-src/LICENSE")
@@ -467,9 +491,13 @@ fi
 echo "Applying de-Tuyafication patch..."
 rm -f "$PATCHED/bin/anyka_ipc"
 echo "Installing Akam components ($MODE mode)..."
-rm -f "$PATCHED/bin/ak_rtsp" "$PATCHED/bin/dropbearmulti" "$PATCHED/bin/dropbear" "$PATCHED/bin/dropbearkey"
+rm -f "$PATCHED/bin/ak_rtsp" "$PATCHED/bin/dropbearmulti" "$PATCHED/bin/dropbear" "$PATCHED/bin/dropbearkey" "$PATCHED/bin/camera-relay" \
+    "$PATCHED/bin/flash_tool" "$PATCHED/bin/akam-verify"
 install_stripped "$BINARY" "$PATCHED/bin/ak_rtsp"
 install_stripped "$DROPBEAR_MULTI" "$PATCHED/bin/dropbearmulti"
+install_stripped "$CAMERA_RELAY_BIN" "$PATCHED/bin/camera-relay"
+install_stripped "$FLASH_TOOL_BIN" "$PATCHED/bin/flash_tool"
+install_stripped "$AKAM_VERIFY_BIN" "$PATCHED/bin/akam-verify"
 # Overlay files and links: exactly the entries of tools/release/image_files.txt.
 while read -r kind a b c d; do
     case "$kind" in
@@ -506,6 +534,10 @@ case "$SVC_RC" in
         ;;
     *) die "patch_service_sh.sh failed (exit $SVC_RC)" ;;
 esac
+# The SD card rescue route (installer reinstall) must survive the patch: no override, an image without it can
+# only be recovered over UART once SSH is gone.
+HOOK_MSG="$(sh "$ROOT/tools/firmware_patch_templates/check_card_hook.sh" "$PATCHED")" ||
+    die "patched sbin/service.sh lost the SD card hook: $HOOK_MSG"
 
 echo "Patching sbin/ethernet.sh (DHCP hostname from akam_hostname.sh)..."
 bash "$PATCH_ETH" "$PATCHED" || die "patch_ethernet_hostname.sh failed: the DHCP hostname of ethernet.sh would stay hard-coded"
@@ -559,6 +591,9 @@ fi
 
 SHA_AK="$(sha256sum "$PATCHED/bin/ak_rtsp" | cut -d' ' -f1)"
 SHA_DB="$(sha256sum "$PATCHED/bin/dropbearmulti" | cut -d' ' -f1)"
+SHA_RL="$(sha256sum "$PATCHED/bin/camera-relay" | cut -d' ' -f1)"
+SHA_FT="$(sha256sum "$PATCHED/bin/flash_tool" | cut -d' ' -f1)"
+SHA_AV="$(sha256sum "$PATCHED/bin/akam-verify" | cut -d' ' -f1)"
 if [ "$MODE" = kit ]; then
     GIT_DESC="$KIT_VERSION"
     cp "$KIT/MANIFEST.txt" "$PATCHED/local/akam/MANIFEST.txt" # the kit's own manifest travels with the image
@@ -569,6 +604,9 @@ else
         echo "build_date=$(date -u -d "@$EPOCH" '+%Y-%m-%dT%H:%M:%SZ')"
         echo "ak_rtsp_sha256=$SHA_AK"
         echo "dropbearmulti_sha256=$SHA_DB"
+        echo "camera_relay_sha256=$SHA_RL"
+        echo "flash_tool_sha256=$SHA_FT"
+        echo "akam_verify_sha256=$SHA_AV"
         for l in "$PATCHED"/local/akam/LICENSE.*; do
             echo "licence: $(basename "$l") sha256=$(sha256sum "$l" | cut -d' ' -f1)"
         done
@@ -600,7 +638,7 @@ elif [ "$MODE" = source ] && [ "${AKAM_ALLOW_UNCHECKED_TIME64:-0}" = 1 ]; then
     TIME64_NOTE="SKIPPED (AKAM_ALLOW_UNCHECKED_TIME64=1)"
     warn "*** time64 machine code check SKIPPED (AKAM_ALLOW_UNCHECKED_TIME64=1): clocks may not work on the camera. ***"
 else
-    bash "$ROOT/tools/build/check_time32.sh" --require-263 "$PATCHED/bin/ak_rtsp" "$PATCHED/bin/dropbearmulti" \
+    bash "$ROOT/tools/build/check_time32.sh" --require-263 "$PATCHED/bin/ak_rtsp" "$PATCHED/bin/dropbearmulti" "$PATCHED/bin/camera-relay" \
         || die "time64 check failed on the installed binaries (see above; missing gdb also lands here)"
     TIME64_NOTE="replayed on the installed binaries: ok"
 fi
@@ -610,12 +648,12 @@ BADKEYS="$( (grep -rIlE -e 'BEGIN [A-Z0-9 ]*PRIVATE KEY' "$PATCHED" 2>/dev/null 
     find "$PATCHED" \( -name '*_host_key*' -o -name 'id_rsa*' -o -name 'id_ed25519*' \) ) | sort -u)"
 [ -z "$BADKEYS" ] || die "private key material found in the image tree (O-5: none allowed):
 $BADKEYS"
-for f in bin/ak_rtsp bin/dropbearmulti sbin/ak_rtsp_wrapper.sh sbin/akam_ssh.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_onvif.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh; do
+for f in bin/ak_rtsp bin/dropbearmulti bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_ssh.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_onvif.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh; do
     [ "$(stat -c %a "$PATCHED/$f")" = 755 ] || die "$f is not mode 755"
 done
 BADW="$(find "$PATCHED/local/akam" \( -type f -o -type d \) -perm /022 2>/dev/null)"
 [ -z "$BADW" ] || die "group/other-writable files in local/akam: $BADW"
-for f in bin/ak_rtsp bin/dropbearmulti sbin/ak_rtsp_wrapper.sh sbin/akam_ssh.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_onvif.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/service.sh; do
+for f in bin/ak_rtsp bin/dropbearmulti bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_ssh.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_onvif.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh sbin/service.sh; do
     if [ ! -e "$PATCHED/$f" ] || [ -n "$(find "$PATCHED/$f" -perm /022)" ]; then
         die "$f is group/other-writable or missing"
     fi
@@ -656,10 +694,14 @@ fi
 echo "Round-trip verify OK ($(wc -l <"$TMP/sig.src") signature lines)."
 
 # --- 7. size guard (before padding) --------------------------------------------------------
+# The last 4096 bytes of the partition hold the release signature trailer (src/akam_verify/trailer.h), so the
+# squashfs must end before them; the padding there stays 0xFF until tools/release/sign_image.sh fills it.
+SIGN_TRAILER=4096
+CONTENT_MAX=$((PARTITION - SIGN_TRAILER))
 SQ_SIZE="$(stat -c %s "$SQ")"
-FREE=$((PARTITION - SQ_SIZE))
-if [ "$SQ_SIZE" -gt "$PARTITION" ]; then
-    die "squashfs is $SQ_SIZE bytes, larger than the $PARTITION byte APP partition (over by $((-FREE))). Nothing padded."
+FREE=$((CONTENT_MAX - SQ_SIZE))
+if [ "$SQ_SIZE" -gt "$CONTENT_MAX" ]; then
+    die "squashfs is $SQ_SIZE bytes, larger than the $CONTENT_MAX bytes available ($PARTITION byte APP partition less the $SIGN_TRAILER byte signature trailer; over by $((-FREE))). Nothing padded."
 fi
 if [ "$FREE" -lt "$BLOCK" ]; then
     if [ "${AKAM_ALLOW_TIGHT:-0}" = 1 ]; then
@@ -675,7 +717,7 @@ OUT="$(find "$FW_DIR" -maxdepth 1 -name 'ak_rtsp_firmware_*.squashfs' | LC_ALL=C
 [ -n "$OUT" ] || die "padded image not found in $FW_DIR"
 [ "$(stat -c %s "$OUT")" -eq "$PARTITION" ] || die "padded image is not exactly $PARTITION bytes"
 cmp -n "$SQ_SIZE" "$SQ" "$OUT" || die "padded image does not start with the squashfs"
-[ "$(tail -c +"$((SQ_SIZE + 1))" "$OUT" | tr -d '\377' | wc -c)" -eq 0 ] || die "padding is not all 0xFF"
+[ "$(tail -c +"$((SQ_SIZE + 1))" "$OUT" | LC_ALL=C tr -d '\377' | wc -c)" -eq 0 ] || die "padding is not all 0xFF"
 SHA_OUT="$(cd "$FW_DIR" && sha256sum "$(basename "$OUT")" | tee "$(basename "$OUT").sha256" | cut -d' ' -f1)"
 
 # --- 9. report -----------------------------------------------------------------------------------
@@ -685,6 +727,8 @@ REPORT="$FW_DIR/build_report.txt"
     echo "image:              $(basename "$OUT")"
     echo "image sha256:       $SHA_OUT"
     echo "squashfs sha256:    $(sha256sum "$SQ" | cut -d' ' -f1)  (content, before padding)"
+    echo "signature:          none (trailer area left erased; sign with tools/release/sign_image.sh --board av130)"
+    echo "card hook:          intact (tools/firmware_patch_templates/check_card_hook.sh)"
     echo "compression:        $COMP, block $BLOCK, bcj $BCJ"
     echo "build mode:         $MODE"
     echo "time64 gate:        $TIME64_NOTE"
@@ -708,11 +752,12 @@ REPORT="$FW_DIR/build_report.txt"
     echo "squashfs size:      $SQ_SIZE bytes"
     echo "free in mtd7:       $FREE bytes ($((FREE * 100 / PARTITION))% of $PARTITION)"
     echo "added components (uncompressed file size):"
-    for f in bin/ak_rtsp bin/dropbearmulti sbin/ak_rtsp_wrapper.sh sbin/akam_ssh.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_onvif.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh local/akam/LICENSE.dropbear local/akam/LICENSE.musl local/akam/LICENSE.smolrtsp local/akam/MANIFEST.txt; do
+    for f in bin/ak_rtsp bin/dropbearmulti bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_ssh.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_onvif.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh local/akam/LICENSE.dropbear local/akam/LICENSE.mbedtls local/akam/LICENSE.musl local/akam/LICENSE.smolrtsp local/akam/MANIFEST.txt; do
         printf '  %-36s %9s bytes\n' "$f" "$(stat -c %s "$PATCHED/$f")"
     done
     echo "ak_rtsp sha256:     $SHA_AK"
     echo "dropbearmulti sha256: $SHA_DB"
+    echo "camera-relay sha256: $SHA_RL"
     echo "10 largest files in the image:"
     (cd "$PATCHED" && find . -type f -printf '%s %p\n' | sort -rn | head -10 | sed 's/^/  /')
     [ -z "$AUDIT_OUT" ] || echo "remote-services audit: $AUDIT_OUT"

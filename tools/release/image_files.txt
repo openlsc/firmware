@@ -3,7 +3,7 @@
 # make_kit.sh reads this list to build the kit's overlay/ and patches/; tests/kit_test.sh
 # builds an image with src/ak_rtsp/build_firmware.sh and fails when the image and this
 # list disagree (paths, modes, links), so the two code paths cannot drift apart.
-# Binaries (bin/ak_rtsp, bin/dropbearmulti) and licences (local/akam/LICENSE.*) are
+# Binaries (bin/ak_rtsp, bin/dropbearmulti, bin/camera-relay, bin/flash_tool, bin/akam-verify) and licences (local/akam/LICENSE.*) are
 # built from variables in both scripts and are covered by the same test.
 #
 # Format, fields separated by one space:
@@ -19,6 +19,10 @@ file 755 overlay/sbin/akam_onvif.sh sbin/akam_onvif.sh tools/firmware_patch_temp
 file 755 overlay/sbin/akam_net.sh sbin/akam_net.sh tools/firmware_patch_templates/akam_net.sh
 file 755 overlay/sbin/akam_ntp.sh sbin/akam_ntp.sh tools/firmware_patch_templates/akam_ntp.sh
 file 755 overlay/sbin/akam_mqtt.sh sbin/akam_mqtt.sh tools/firmware_patch_templates/akam_mqtt.sh
+file 755 overlay/sbin/akam_relay.sh sbin/akam_relay.sh tools/firmware_patch_templates/akam_relay.sh
+file 755 overlay/sbin/akam_wifi_apply.sh sbin/akam_wifi_apply.sh tools/firmware_patch_templates/akam_wifi_apply.sh
+file 755 overlay/bin/akam-ota bin/akam-ota tools/firmware_patch_templates/akam-ota
+file 644 overlay/local/akam/keys/release.pub local/akam/keys/release.pub keys/release-ed25519.pub
 file 644 overlay/local/_ht_process.ini local/_ht_process.ini tools/firmware_patch_templates/_ht_process.ini
 file 755 patches/patch_service_sh.sh - tools/firmware_patch_templates/patch_service_sh.sh
 file 755 patches/patch_ethernet_hostname.sh - tools/firmware_patch_templates/patch_ethernet_hostname.sh

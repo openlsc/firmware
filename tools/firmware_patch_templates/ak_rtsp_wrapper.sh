@@ -96,6 +96,12 @@ if [ -x /usr/sbin/akam_net.sh ]; then
     ( /usr/sbin/akam_net.sh start </dev/null >/dev/null 2>&1 & )
 fi
 
+# Camera relay (optional remote access, tools/camera_relay). Starts the client only when the camera has an identity
+# and a relay address in /etc/config/akam/relay; until then it only looks again every minute. Detached like the others.
+if [ -x /usr/sbin/akam_relay.sh ]; then
+    ( /usr/sbin/akam_relay.sh start </dev/null >/dev/null 2>&1 & )
+fi
+
 # Time sync (G08), OFF by default: the helper starts only when the user saved a server with ./akam ntp set
 # (/etc/config/akam/ntp exists). Detached like the others; it syncs once the network is up, then every 6 hours.
 if [ -f "$AKAM_ROOT/etc/config/akam/ntp" ] && [ -x /usr/sbin/akam_ntp.sh ]; then

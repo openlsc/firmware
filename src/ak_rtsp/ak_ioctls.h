@@ -39,6 +39,8 @@
 #define ISP_INNER_GET_3D_NR_STAT   0x80044970  /* AK_ISP_get_3d_nr_stat_info 0x608 B      */
 #define ISP_INNER_GET_AE_STAT      0x80044991  /* AK_ISP_get_ae_stat_info  0xc0 B         */
 
+#define ISP_INNER_FLIP_MIRROR       0x40044979  /* Ak_ISP_Set_Flip_Mirror {s32 flip, s32 mirror} */
+
 /* 3D NR reference frame dimensions */
 #define ISP_INNER_3D_NR_REF        0x40044967  /* AK_ISP_set_3d_nr_ref_attr {w,h}         */
 
@@ -51,16 +53,29 @@
 #define ISP_INNER_SET_BLC          0x40044902  /* AK_ISP_set_blc_attr   */
 
 /* /dev/venc — control device (shared) */
+/* AK_BOARD_AV100 (LSC 3225730: AK3918AV100N, kernel 4.4.282, AnyCloud39AV100 SDK V1.08): the VENC
+ * request structs are 4 bytes shorter (92 instead of 96 bytes), so the ioctl numbers that carry their size
+ * change too. Read from the stock app_media of that camera (docs/av100/media.md). */
+#ifdef AK_BOARD_AV100
+#define VENC_IOCTL_QUERY_CHN    0x405c56ce  /* _IOW('V',0xce,92) query chn by name (AV100) */
+#else
 #define VENC_IOCTL_QUERY_CHN    0x406056ce  /* _IOWR('V',0xce,...) query chn by name */
+#endif
 #define VENC_IOCTL_QUERY_DMA    0x805456ec  /* _IOWR('V',0xec,...) DMA block reqs    */
 
 /* /dev/venc-chnN — per-channel device */
 #define VENC_IOCTL_CREATE_POOL    0x402056ed  /* _IOW('V',0xed, venc_dma_pool_desc) */
 #define VENC_IOCTL_DELETE_POOL    0x402056ee  /* _IOW('V',0xee, venc_dma_pool_desc) */
+#ifdef AK_BOARD_AV100
+#define VENC_IOCTL_CREATE_ENC     0x405c56e0  /* _IOW('V',0xe0, venc_create_enc_req[92]) (AV100) */
+#else
 #define VENC_IOCTL_CREATE_ENC     0x406056e0  /* _IOWR('V',0xe0, venc_create_enc_req[96]) */
+#endif
 #define VENC_IOCTL_BIND_VI_CHN    0x401456e1  /* _IOW('V',0xe1, venc_bind_vi_req[20]) */
 #define VENC_IOCTL_ACTIVATE       0x400456e2  /* _IOW('V',0xe2, uint32) start encoder */
 #define VENC_IOCTL_DEACTIVATE     0x400456f5  /* _IOW('V',0xf5, uint32) stop  encoder */
+#define VENC_IOCTL_UNBIND_VI_CHN  0x400456f4  /* _IOW('V',0xf4, uint32) ak_venc_unbind_vi_chn (AV130 SDK lib symbols) */
+#define VENC_IOCTL_CLOSE_ENC      0x400456eb  /* _IOW('V',0xeb, uint32) ak_venc_close: destroy the encoder */
 #define VENC_IOCTL_GET_STREAM     0x402056ea  /* _IOW('V',0xea, venc_stream_req[32]) */
 #define VENC_IOCTL_RELEASE_STREAM 0x402056ff  /* _IOW('V',0xff, venc_stream_req[32]) */
 
@@ -142,7 +157,11 @@ struct vi_fmt_wrapper {
  * Step 1: ioctl(video_fd, VI_IOCTL_G_CROP_CAP, vi_crop_cap[11])
  *   buf[0] = 1, rest zeroed; output: crop capability rectangle
  * Step 2: ioctl(video_fd, VI_IOCTL_S_CROP, &vi_crop_req)              */
+#ifdef AK_BOARD_AV100
+#define VI_IOCTL_G_CROP_CAP 0xc02c563a  /* _IOWR('V',58,44)   — VIDIOC_CROPCAP (the AV100 kernel knows only this form) */
+#else
 #define VI_IOCTL_G_CROP_CAP 0x802c563a  /* _IOR('V',58,44)    — VIDIOC_CROPCAP */
+#endif
 #define VI_IOCTL_S_CROP     0x4014563c  /* _IOW('V',0x3c,20)  — SET_CROP       */
 
 struct vi_crop_req {       /* 20 bytes — VI_IOCTL_S_CROP */
@@ -243,7 +262,9 @@ struct venc_enc_cfg {
     uint16_t qp2;            /* +0x26 AVBR: unused; CBR: initqp; VBR+: maxqp */
     uint16_t max_kbps_vbrp;  /* +0x28 VBR+ only: max_kbps */
     uint16_t initqp_vbrp;    /* +0x2a VBR+ only: initqp */
-    uint8_t  _gap1[4];       /* +0x2c..+0x2f */
+#ifndef AK_BOARD_AV100
+    uint8_t  _gap1[4];       /* +0x2c..+0x2f; absent on the AV100 (44-byte enc config) */
+#endif
 };
 
 /* Smart-encoding params, 8 bytes (struct offset +0x34..+0x3b) */
@@ -276,7 +297,13 @@ struct venc_create_enc_req {
     struct venc_smart_cfg smart; /* +0x34 (8 bytes) */
     int32_t         rc_flag;   /* +0x3c 0=no RC, 1=use RC */
     struct venc_rc_cfg  rc;    /* +0x40 (32 bytes) */
-};  /* total: 4+48+8+4+32 = 96 = 0x60 bytes */
+};  /* total: 4+48+8+4+32 = 96 = 0x60 bytes.
+     * AV100: 4+44+8+4+32 = 92 = 0x5c (smart +0x30, rc_flag +0x38, rc +0x3c), as stock ak_venc_open_ex builds it. */
+#ifdef AK_BOARD_AV100
+_Static_assert(sizeof(struct venc_create_enc_req) == 92, "AV100 CREATE_ENC request must be 92 bytes");
+#else
+_Static_assert(sizeof(struct venc_create_enc_req) == 96, "CREATE_ENC request must be 96 bytes");
+#endif
 
 /* Helper: compute max_fps for venc_enc_cfg from resolution (H264) */
 static inline uint32_t venc_max_fps(int width, int height)

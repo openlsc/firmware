@@ -63,10 +63,16 @@ void night_ctl_list(void (*e)(void *, const char *), void *a) { e(a, "night.stub
 int  audio_out_ctl_get(const char *k, char *o, size_t c) { (void)k; (void)o; (void)c; return -1; }
 int  audio_out_ctl_set(const char *k, const char *v, char *m, size_t c) { (void)k; (void)v; (void)m; (void)c; return -1; }
 void audio_out_set_persist(int p) { (void)p; }
+void audio_out_clear_guard(void) {}
 void audio_out_ctl_list(void (*e)(void *, const char *), void *a) { e(a, "audio.out_stub=2"); }
 int  imgq_ctl_get(const char *k, char *o, size_t c) { (void)k; (void)o; (void)c; return -1; }
 int  imgq_ctl_set(const char *k, const char *v, char *m, size_t c) { (void)k; (void)v; (void)m; (void)c; return -1; }
 void imgq_ctl_list(void (*e)(void *, const char *), void *a) { e(a, "imgq.stub=3"); }
+int  g_md_persist = -1;
+void md_set_persist(int on) { g_md_persist = on; }
+int  md_ctl_get(const char *k, char *o, size_t c) { (void)k; (void)o; (void)c; return -1; }
+int  md_ctl_set(const char *k, const char *v, char *m, size_t c) { (void)k; (void)v; (void)m; (void)c; return -1; }
+void md_ctl_list(void (*e)(void *, const char *), void *a) { e(a, "md.stub=7"); }
 int  talk_ctl_get(const char *k, char *o, size_t c) { (void)k; (void)o; (void)c; return -1; }
 int  talk_ctl_set(const char *k, const char *v, char *m, size_t c) { (void)k; (void)v; (void)m; (void)c; return -1; }
 void talk_ctl_list(void (*e)(void *, const char *), void *a) { e(a, "talk.stub=4"); }
@@ -74,6 +80,14 @@ int  video_ctl_get(const char *k, char *o, size_t c) { (void)k; (void)o; (void)c
 int  video_ctl_set(const char *k, const char *v, char *m, size_t c) { (void)k; (void)v; (void)m; (void)c; return -1; }
 void video_ctl_list(void (*e)(void *, const char *), void *a) { e(a, "video.stub=5"); }
 void video_ctl_set_persist(int on) { (void)on; }
+void ledsys_before_sleep(void) {}
+int  ptz_ctl_get(const char *k, char *o, size_t c) { (void)k; (void)o; (void)c; return -1; }
+int  ptz_ctl_set(const char *k, const char *v, char *m, size_t c) { (void)k; (void)v; (void)m; (void)c; return -1; }
+void ptz_ctl_list(void (*e)(void *, const char *), void *a) { (void)e; (void)a; }
+void md_npu_thumb(void (*e)(void *, const char *), void *a) { (void)e; (void)a; }
+int  rec_ctl_get(const char *k, char *o, size_t c) { (void)k; (void)o; (void)c; return -1; }
+int  rec_ctl_set(const char *k, const char *v, char *m, size_t c) { (void)k; (void)v; (void)m; (void)c; return -1; }
+void rec_ctl_list(void (*e)(void *, const char *), void *a) { (void)e; (void)a; }
 int  ledsys_ctl_get(const char *k, char *o, size_t c)
 {
     if (strcmp(k, "led.stub")) return -1;
@@ -110,7 +124,9 @@ void mqtt_svc_stats(char *s, size_t c) { snprintf(s, c, "published=1 received=2 
 void mqtt_svc_test_result(char *s, size_t c) { snprintf(s, c, "%s", g_mqtt_tests ? "running" : "idle"); }
 int  mqtt_svc_test_start(void) { g_mqtt_tests++; return 0; }
 void mqtt_svc_stop(void) {}
+void mqtt_svc_flush(unsigned ms) { (void)ms; }
 const char *firmware_version(void) { return "b1-test"; }
+const char *firmware_board(void) { return "av130"; }
 void onvif_hostname_get(char *out) { strcpy(out, "akam-test"); }
 
 /* ctl_sys stub: two metrics, one of them hostile (an SSID with a quote, '=', a space and CR/LF). */
@@ -358,8 +374,8 @@ static void test_server(void)
         "night.confirm_samples=0\nnight.lock_ms=0\n"
         "isp.saturation=0\nisp.contrast=0\nisp.brightness=0\nisp.sharpness=0\n"
         "venc.minqp=28 (read-only)\nvenc.maxqp=43 (read-only)\n"
-        "night.stub=1\nled.stub=5\naudio.out_stub=2\nimgq.stub=3\ntalk.stub=4\nvideo.stub=5\n"
-        "sys.stub=6\nnet.ssid=my \"net\"=x??y\nctl.clients=1\nctl.debug=0\nfw.version=b1-test\nsys.hostname=akam-test\nonvif.state=off\nmqtt.state=off\n.\n");
+        "night.stub=1\nled.stub=5\naudio.out_stub=2\nimgq.stub=3\nmd.stub=7\nota.state=idle\ntalk.stub=4\nvideo.stub=5\n"
+        "sys.stub=6\nnet.ssid=my \"net\"=x??y\nctl.clients=1\nctl.debug=0\nfw.version=b1-test\nfw.board=av130\nsys.hostname=akam-test\nonvif.state=off\nmqtt.state=off\n.\n");
     ask(c, "GET sys.stub", out, sizeof(out));
     CHECK_STR(out, "sys.stub=6\n");
     ask(c, "GET net.ssid", out, sizeof(out));      /* CR/LF in a value never splits the reply */
@@ -368,6 +384,8 @@ static void test_server(void)
     CHECK_STR(out, "ctl.clients=1\n");
     ask(c, "GET fw.version", out, sizeof(out));
     CHECK_STR(out, "fw.version=b1-test\n");
+    ask(c, "GET fw.board", out, sizeof(out));
+    CHECK_STR(out, "fw.board=av130\n");
     ask(c, "GET sys.hostname", out, sizeof(out));
     CHECK_STR(out, "sys.hostname=akam-test\n");
     ask(c, "GET ae.speed", out, sizeof(out));
@@ -477,13 +495,30 @@ static void test_server(void)
     /* night.mode / img.wb are saved by their modules: a loopback SET allows it, and a failure is reported */
     ask(c, "SET night.mode day", out, sizeof(out));
     CHECK_STR(out, "OK night.mode=day\n");
-    CHECK(g_night_persist == 1 && g_imgq_persist == 1);
+    CHECK(g_night_persist == 1 && g_imgq_persist == 1 && g_md_persist == 1);
     g_night_err = ENOSPC;
     ask(c, "SET night.mode night", out, sizeof(out));
     CHECK(!strncmp(out, "OK night.mode=night (not saved: ", 32));
     g_night_err = 0;
     ask(c, "SET night.mode auto", out, sizeof(out));
     CHECK_STR(out, "OK night.mode=auto\n");
+    /* ota.*: loopback SETs; ota.start takes the rest of the line */
+    ask(c, "SET ota.allow_downgrade 1", out, sizeof(out));
+    CHECK(!strncmp(out, "OK ota.allow_downgrade=1", 24));
+    ask(c, "SET ota.allow_downgrade 0", out, sizeof(out));
+    CHECK_STR(out, "OK ota.allow_downgrade=0\n");
+    ask(c, "SET ota.start http://h/a 4374528 nothex", out, sizeof(out));
+    CHECK_STR(out, "ERR ota: bad hash\n");
+    ask(c, "SET ota.nope 1", out, sizeof(out));
+    CHECK_STR(out, "ERR unknown param ota.nope\n");
+    unlink(OTA_STATE_FILE);   /* the refusal above wrote it; LIST and the rerun expect ota.state=idle */
+    /* net.wifi_change: loopback SET, the rest of the line; its refusal names the field, never echoes the key */
+    ask(c, "SET net.wifi_change r1 4d22 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", out, sizeof(out));
+    CHECK_STR(out, "ERR net.wifi_change: bad ssid\n");
+    ask(c, "SET net.wifi_change r1 4d79", out, sizeof(out));
+    CHECK_STR(out, "ERR net.wifi_change: want RUNID SSIDHEX PSKHEX\n");
+    ask(c, "GET net.wifi_change_result", out, sizeof(out));
+    CHECK_STR(out, "net.wifi_change_result=none\n");
     ask(c, "SET venc.minqp 1", out, sizeof(out));
     CHECK(!strncmp(out, "ERR venc.minqp is read-only in this version", 43));
 
@@ -631,12 +666,19 @@ static void test_server(void)
             CHECK_STR(out, "OK ae.speed=9\n");
             ask(c, "GET ae.speed", out, sizeof(out));
             CHECK_STR(out, "ae.speed=9\n");
+            /* firmware update stays loopback-only even with DEBUG on */
+            ask(r, "SET ota.allow_downgrade 1", out, sizeof(out));
+            CHECK_STR(out, "ERR ota commands are only allowed from the camera\n");
+            ask(r, "SET ota.start http://h/a 1 x", out, sizeof(out));
+            CHECK_STR(out, "ERR ota commands are only allowed from the camera\n");
+            ask(r, "SET net.wifi_change r1 4d79 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", out, sizeof(out));
+            CHECK_STR(out, "ERR net.wifi_change is only allowed from the camera\n");
             /* a picture value set from the network (DEBUG) is applied but never written to flash */
             ask(r, "SET isp.sharpness 5", out, sizeof(out));
             CHECK_STR(out, "OK isp.sharpness=5\n");
             CHECK(access(ISP_TUNE_FILE, F_OK) != 0);
             ask(r, "SET night.mode day", out, sizeof(out));
-            CHECK(g_night_persist == 0 && g_imgq_persist == 0);   /* RAM only from the network */
+            CHECK(g_night_persist == 0 && g_imgq_persist == 0 && g_md_persist == 0);   /* RAM only from the network */
             ask(r, "SET night.mode auto", out, sizeof(out));
             ask(r, "SET isp.sharpness 0", out, sizeof(out));
             ask(c, "SET ae.speed 7", out, sizeof(out));

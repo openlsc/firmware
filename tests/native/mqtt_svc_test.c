@@ -81,7 +81,19 @@ static int f_set(const char *key, const char *value, int persist, char *msg, siz
 static void f_host(char *out) { strcpy(out, "akam-0f0f"); }
 static const char *f_ver(void) { return "b1-test"; }
 static int64_t f_now(void);
-static const mqtt_ops_t g_ops = { f_get, f_set, f_host, f_ver, f_now };
+static int  g_ota_calls;
+static char g_ota_pl[256];
+static int f_ota(const char *payload, size_t len, char *msg, size_t cap)
+{
+    pthread_mutex_lock(&g_cam_mu);
+    g_ota_calls++;
+    snprintf(g_ota_pl, sizeof(g_ota_pl), "%.*s", (int)len, payload);
+    pthread_mutex_unlock(&g_cam_mu);
+    snprintf(msg, cap, "OK ota: started");
+    return 0;
+}
+static int ota_calls(void) { pthread_mutex_lock(&g_cam_mu); int n = g_ota_calls; pthread_mutex_unlock(&g_cam_mu); return n; }
+static const mqtt_ops_t g_ops = { f_get, f_set, f_host, f_ver, f_now, f_ota };
 static int set_calls(void) { pthread_mutex_lock(&g_cam_mu); int n = g_set_calls; pthread_mutex_unlock(&g_cam_mu); return n; }
 
 static int64_t f_now(void) { return now_ms(); }
@@ -570,6 +582,24 @@ static void test_session(void)
     CHECK(!strcmp(v, "42") && retain == 1);
     CHECK(set_calls() == calls + 1 && !strcmp(g_set_key, "audio.out_volume") && !strcmp(g_set_val, "42"));
 
+    /* the firmware update command goes to ops->ota as it came, outside the entity table and its counters; a retained
+     * one is refused and deleted from the broker (an empty retained publish) */
+    {
+        static const char cmd[] = "http://10.0.0.5:8765/app2.bin 4374528 0123456789abcdef0123456789abcdef";
+        int b2 = BGET(npub), sc = set_calls();
+        broker_publish("akam/akam-0f0f/ota/set", cmd, sizeof(cmd) - 1, 0, 0);
+        CHECK(WAIT_FOR(ota_calls() == 1, 5000));
+        pthread_mutex_lock(&g_cam_mu);
+        CHECK_STR(g_ota_pl, cmd);
+        pthread_mutex_unlock(&g_cam_mu);
+        broker_publish("akam/akam-0f0f/ota/set", cmd, sizeof(cmd) - 1, 1, 0);
+        char o_[40] = "x";
+        int r_ = -1;
+        CHECK(WAIT_FOR(pub_find(b2, "akam/akam-0f0f/ota/set", o_, sizeof(o_), &r_) >= 0, 5000));
+        CHECK(o_[0] == '\0' && r_ == 1);
+        CHECK(ota_calls() == 1 && set_calls() == sc);
+    }
+
     /* invalid, hostile and out-of-allow-list commands: nothing happens, the connection stays up */
     base = BGET(npub);
     calls = set_calls();
@@ -739,10 +769,24 @@ static void test_session(void)
     /* sensors come back on the interval (10 s is the minimum, so only check the scan did not republish them) */
     CHECK(BGET(protocol_errors) == 0);
 
-    /* clean stop: offline (retained) and DISCONNECT, then thread and socket are gone */
+    /* flush: a changed state is on the wire when the call returns, on the same session (a battery camera sends its
+     * last values before its power is cut) */
+    base = BGET(npub);
+    c0 = BGET(connects);
+    kv_set("night.state", "flushed");
+    mqtt_svc_flush(2000);
+    CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/night_state/state", v, sizeof(v), NULL) >= 0, 300) && !strcmp(v, "flushed"));
+    mqtt_svc_flush(2000);                                       /* nothing changed: nothing sent, still connected */
+    mqtt_svc_state(st, sizeof(st));
+    CHECK_STR(st, "connected");
+    CHECK(BGET(connects) == c0 && BGET(protocol_errors) == 0);
+
+    /* clean stop: what changed last, then offline (retained) and DISCONNECT, then thread and socket are gone */
     base = BGET(npub);
     int d0 = BGET(disconnects);
+    kv_set("night.state", "last");
     mqtt_svc_stop();
+    CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/night_state/state", v, sizeof(v), NULL) >= 0, 10000) && !strcmp(v, "last"));
     mqtt_svc_state(st, sizeof(st));
     CHECK_STR(st, "off");
     CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/status", v, sizeof(v), &retain) >= 0, 10000));
@@ -751,7 +795,7 @@ static void test_session(void)
     CHECK(WAIT_FOR(tasks() == t0 && broker_idle() && fds() == f0, 10000));
     int calls_after = set_calls();
     usleep(200000);
-    CHECK(BGET(npub) == base + 1 || BGET(npub) == base);        /* nothing is published once off */
+    CHECK(BGET(npub) <= base + 2);                              /* nothing is published once off */
     CHECK(set_calls() == calls_after);
     mqtt_svc_stop();                                            /* safe when off */
     CHECK(WAIT_FOR(tasks() == t0 && broker_idle() && fds() == f0, 10000));

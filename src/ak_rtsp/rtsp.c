@@ -27,6 +27,9 @@
 #include "rtsp.h"
 #include "h264_params.h"
 #include "rtp_clock.h"
+#include "md.h"
+#include "preroll.h"
+#include "rec.h"
 #include "net_tx.h"
 #include "tx_pace.h"
 #include "rtsp_in.h"
@@ -74,6 +77,35 @@ static int64_t video_capture_time_us(void)
 
 #define VIDEO_CLOCK_RATE 90000
 
+/* Lead-in buffer (preroll.h): filled by drain_venc_ring() while nobody plays, sent to a client that starts
+ * playing during motion. Main thread only. The arena is sized for 15 s at the highest bitrate setting plus the
+ * keyframes; with less in it the oldest frames simply leave earlier. */
+#define PREROLL_ARENA_BYTES  (4 * 1024 * 1024)
+#define PREROLL_BURST_FRAMES 12       /* frames sent per loop pass, so the encoder is still fetched in time */
+#define PREROLL_GIVE_UP_US   30000000 /* a link that has not caught up by then gets the live picture instead */
+static pr_t g_pr;
+static int  g_pr_seconds = -1; /* -1: not set up yet */
+
+static pr_t *preroll_ring(void)
+{
+    /* Off (the default) costs nothing; it is asked again about once a second, so switching motion detection on
+     * needs no restart. */
+    static unsigned asked;
+    if (g_pr_seconds == 0 && (++asked & 15) == 0) g_pr_seconds = -1;
+    if (g_pr_seconds < 0) {
+        g_pr_seconds = md_preroll_seconds();
+        uint8_t *arena = g_pr_seconds > 0 ? malloc(PREROLL_ARENA_BYTES) : NULL;
+        if (g_pr_seconds > 0 && !arena) {
+            printf("[ak_rtsp] no memory for the lead-in buffer: off\n");
+            g_pr_seconds = 0;
+        }
+        /* one group of pictures more than asked, so the playout can start on a keyframe that old */
+        pr_init(&g_pr, arena, arena ? PREROLL_ARENA_BYTES : 0, (int64_t)(g_pr_seconds + 3) * 1000000);
+        if (arena) printf("[ak_rtsp] lead-in buffer: %d s\n", g_pr_seconds);
+    }
+    return g_pr.arena ? &g_pr : NULL;
+}
+
 /* 64 random bits for the RTP timestamp origins (RFC 3550 section 5.1);
  * rand() may be only 15 bits wide, so draw until 64 are filled. */
 static uint64_t rand_u64(void)
@@ -91,7 +123,13 @@ static uint64_t rand_u64(void)
  * (the encoder is 1080p and its ring is 777600 bytes; a keyframe is about 130 KB) that does not fit the
  * socket, plus a little audio and RTCP. A frame that does not fit the room left is dropped (the room is given
  * to tx_pace_decide), never torn: net_tx queues a packet completely or not at all. */
+#ifdef AK_BOARD_AV100
+/* A 1440p frame can exceed both the indoor queue and the kernel send room.
+ * Reserve room for a whole ring-sized frame, RTP framing and cached SPS/PPS. */
+#define TX_QUEUE_BYTES (ENC_VENC_SIZE + ENC_VENC_SIZE / 64 + 1024)
+#else
 #define TX_QUEUE_BYTES (256 * 1024)
+#endif
 
 typedef struct {
     int socket_fd;
@@ -136,6 +174,12 @@ typedef struct {
     SmolRTSP_RtpTransport *audio_rtp_transport;
     int audio_rtp_udp_fd;
     int audio_rtcp_udp_fd;
+
+    /* Set by PLAY when the lead-in buffer is being sent first (preroll.h): live frames go to the end of that
+     * buffer instead of the socket until it is empty. */
+    bool preroll;
+    int64_t preroll_start_us;
+    unsigned preroll_sent;
 
     /* Set by PLAY: video is held back until the next IDR frame so the
      * decoder starts on a keyframe (see send_video_frame()). */
@@ -415,9 +459,22 @@ static bool request_requires_backchannel(const SmolRTSP_Request *req) {
 }
 
 /* Talk is offered only with the RTSP password on (Digest, valid credentials):
- * there is no open talk mode. The speaker side must be usable as well. */
-static bool backchannel_available(void) {
-    return rtsp_auth_db_mode(&g_auth) == RTSP_AUTH_ON && audio_out_talk_available();
+ * there is no open talk mode. On the AV100 a loopback client also may: that is
+ * the camera relay (mTLS to the owner's server), the same rule that lets its control writes
+ * in; LAN clients still need the password. The speaker must be usable as well. */
+static bool talk_allowed(const Client *c) {
+    if (rtsp_auth_db_mode(&g_auth) == RTSP_AUTH_ON) return true;
+#ifdef AK_BOARD_AV100
+    return c->addr.ss_family == AF_INET &&
+           (ntohl(((const struct sockaddr_in *)&c->addr)->sin_addr.s_addr) >> 24) == 127;
+#else
+    (void)c;
+    return false;
+#endif
+}
+
+static bool backchannel_available(const Client *c) {
+    return talk_allowed(c) && audio_out_talk_available();
 }
 
 /* 551 (RFC 2326 section 11.3.12): the option the client requires is not
@@ -483,7 +540,7 @@ static int setup_bc_udp(Client *self, SmolRTSP_Context *ctx, uint16_t cl_rtp, ui
 }
 
 static int setup_backchannel(Client *self, SmolRTSP_Context *ctx, const SmolRTSP_Request *req) {
-    if (!backchannel_available()) {
+    if (!backchannel_available(self)) {
         if (request_requires_backchannel(req)) respond_backchannel_unsupported(ctx);
         else smolrtsp_respond(ctx, SMOLRTSP_STATUS_NOT_FOUND, "Not Found");
         return -1;
@@ -551,11 +608,17 @@ static void bc_udp_receive(Client *client, rtsp_idle_t *idle) {
 
 static void Client_describe(VSelf, SmolRTSP_Context *ctx, const SmolRTSP_Request *req) {
     VSELF(Client);
-    (void)self;
     /* ONVIF backchannel: only for a client that asks for it (Require header). */
     rtsp_bc_decision_t bc = rtsp_backchannel_decide(request_requires_backchannel(req),
-                                                    rtsp_auth_db_mode(&g_auth) == RTSP_AUTH_ON,
+                                                    talk_allowed(self),
                                                     audio_out_talk_available());
+#ifdef AK_BOARD_AV100
+    /* The AV100 is reached through the camera relay, which carries one RTSP connection. go2rtc answers a 551
+     * by retrying on the same connection; that ends in EOF and go2rtc keeps the dead connection, so the relay
+     * stays busy and the camera has no video until go2rtc restarts. Serve the stream without the talk track
+     * instead (talk off, speaker unavailable): video and sound keep working, only talk is missing. */
+    if (bc == RTSP_BC_REFUSE) bc = RTSP_BC_NOT_REQUESTED;
+#endif
     if (bc == RTSP_BC_REFUSE) {
         respond_backchannel_unsupported(ctx);
         return;
@@ -640,7 +703,7 @@ static void Client_play(VSelf, SmolRTSP_Context *ctx, const SmolRTSP_Request *re
     }
     if (self->bc_setup && !self->bc_playing) {
         char ip[INET6_ADDRSTRLEN];
-        if (backchannel_available() &&
+        if (backchannel_available(self) &&
             talk_begin(talk_global(), client_ip(self, ip, sizeof(ip))) == 0) {
             self->bc_playing = true;
         } else {
@@ -660,6 +723,24 @@ static void Client_play(VSelf, SmolRTSP_Context *ctx, const SmolRTSP_Request *re
             self->need_idr = true;
             self->idr_wait_frames = 0;
             rtp_astart_arm(&self->audio_start); /* released at the first sent frame */
+            pr_t *pr = preroll_ring();
+            self->preroll = false;
+            if (pr) {
+                unsigned n = 0;
+                if (self->is_tcp && net_tx_queue_cap(&self->tx) && md_preroll_wanted())
+                    n = pr_begin(pr, rtp_mono_us(), (int64_t)g_pr_seconds * 1000000);
+                if (n) {
+                    const pr_frame_t *f = pr_peek(pr);
+                    printf("[ak_rtsp] lead-in: sending %u buffered frames (%.1f s) first\n", n,
+                           (double)(rtp_mono_us() - f->capture_us) / 1e6);
+                    self->preroll = true;
+                    self->preroll_start_us = rtp_mono_us();
+                    self->preroll_sent = 0;
+                    self->need_idr = false; /* the buffer starts on a keyframe */
+                } else {
+                    pr_clear(pr); /* this client gets the live picture: what was buffered is of no use after it */
+                }
+            }
         } else {
             rtp_astart_release(&self->audio_start, rtp_mono_us());
         }
@@ -861,6 +942,19 @@ static int send_frame_nalus(Client *client, uint8_t *data, size_t len,
  * in poll() between calls instead of spinning. */
 #define DRAIN_MAX_FRAMES 16
 
+/* Log the first frame the encoder hands out, with the system uptime, once per process: the wake-to-first-frame
+ * figure for the battery camera (CLOCK_MONOTONIC counts from kernel start, like /proc/uptime). */
+static void note_first_frame(int key)
+{
+    static int done;
+    if (done) return;
+    done = 1;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    printf("[ak_rtsp] first encoded frame at uptime %ld.%03ld s (%s)\n", (long)ts.tv_sec, ts.tv_nsec / 1000000,
+           key ? "I" : "P");
+}
+
 void drain_venc_ring(void)
 {
     for (int n = 0; n < DRAIN_MAX_FRAMES; n++) {
@@ -871,8 +965,23 @@ void drain_venc_ring(void)
 
         if (ioctl(g_chn0_fd, VENC_IOCTL_GET_STREAM, &req) != 0)
             return; /* nothing ready (EAGAIN) or transient error: wait again */
+        note_first_frame(req.frame_type_raw == FRAME_TYPE_I);
         swdog_frame();
-        (void)video_capture_time_us(); /* keep the capture clock locked */
+        int64_t capture_us = video_capture_time_us(); /* also keeps the capture clock locked */
+        pr_t *pr = preroll_ring();
+        if (pr && req.len > 0) {
+            uint32_t poff = req.frame_offset - g_venc_phys;
+            if (poff < ENC_VENC_SIZE && (size_t)req.len <= ENC_VENC_SIZE - poff) {
+                pr_push(pr, (const uint8_t *)g_venc_virt + poff, (size_t)req.len, capture_us,
+                        req.frame_type_raw == FRAME_TYPE_I);
+                rec_video(pr, NULL, (size_t)req.len, capture_us, req.frame_type_raw == FRAME_TYPE_I, 1);
+            }
+        } else if (req.len > 0) {
+            uint32_t poff = req.frame_offset - g_venc_phys;
+            if (poff < ENC_VENC_SIZE && (size_t)req.len <= ENC_VENC_SIZE - poff)
+                rec_video(NULL, (const uint8_t *)g_venc_virt + poff, (size_t)req.len, capture_us,
+                          req.frame_type_raw == FRAME_TYPE_I, 0);
+        }
         /* Keep the SPS/PPS cache current for DESCRIBE (sprop-parameter-sets).
          * This is the only place the idle path dereferences the ring, so the
          * driver-supplied offset/length are range-checked first: a bad value
@@ -912,6 +1021,7 @@ static int send_video_frame(Client *client)
         return -1;
     }
 
+    note_first_frame(req.frame_type_raw == FRAME_TYPE_I);
     swdog_frame();
     swdog_mode(SWDOG_SEND); /* a blocked client write is not an encoder stall; the next loop pass resets this */
     void *data = (char *)g_venc_virt + (req.frame_offset - g_venc_phys);
@@ -921,6 +1031,21 @@ static int send_video_frame(Client *client)
     uint64_t ms_ts = (uint64_t)(capture_us / 1000);
     uint32_t rtp_ts = rtp_ticks_from_us(capture_us, client->video_ts_base_us,
                                         VIDEO_CLOCK_RATE);
+
+    if (client->preroll) {
+        /* The lead-in is still going out: this frame waits its turn behind it (preroll_playout()). */
+        pr_push(&g_pr, (const uint8_t *)data, (size_t)req.len, capture_us, req.frame_type_raw == FRAME_TYPE_I);
+        rec_video(&g_pr, NULL, (size_t)req.len, capture_us, req.frame_type_raw == FRAME_TYPE_I, 1);
+        if (ioctl(g_chn0_fd, VENC_IOCTL_RELEASE_STREAM, &req) < 0) {
+            perror("VENC_IOCTL_RELEASE_STREAM");
+            return -1;
+        }
+        return 1;
+    }
+
+    /* SD clip (rec.h): the lead-in ring is only followed while it exists. */
+    rec_video(g_pr.arena ? &g_pr : NULL, (const uint8_t *)data, (size_t)req.len, capture_us,
+              req.frame_type_raw == FRAME_TYPE_I, 0);
 
     static int frame_count = 0;
     /* Per-frame lines only while the 8091 DEBUG mode is on (about 2 lines per 2 s otherwise, for ever):
@@ -1009,16 +1134,22 @@ static int send_video_frame(Client *client)
         pace_backlog = backlog;
         /* The loop pumped the queue just before this frame: bytes still pending mean the socket refused them
          * a moment ago, so what the counters call free kernel space is not (writes go behind the queue). */
+#ifndef AK_BOARD_AV100
         size_t kfree = pending ? 0 : (kcap > kq ? kcap - kq : 0);
+#endif
         tx_pace_cfg_t pcfg = {
             .base = tx_pace_base(video_kbps()),
             .cap = kcap ? kcap + qcap : 0, /* the queue extends the kernel buffer */
             .stall_ms = TX_PACE_STALL_MS,
             .max_skip_ms = tx_pace_max_skip_ms(video_gop_frames() / (video_fps() ? video_fps() : 1)),
         };
-        /* Room for this frame: never start one that cannot be queued completely (a part would tear the
-         * interleaved stream). Without a queue the writer blocks instead and there is no limit to give. */
+        /* AV100 frames can exhaust the kernel buffer before its byte counters predict it.
+         * Admit a complete picture against private queue space alone on that board. */
+#ifdef AK_BOARD_AV100
+        size_t room = qcap ? net_tx_room(&client->tx) : SIZE_MAX;
+#else
         size_t room = qcap ? net_tx_room(&client->tx) + kfree : SIZE_MAX;
+#endif
         tx_pace_verdict_t pv = tx_pace_decide(&client->pace, &pcfg, backlog, (size_t)req.len, room,
                                               req.frame_type_raw == FRAME_TYPE_I, ms_ts_now(), &ev);
         if (pv != TX_PACE_SEND && ev.no_room && qcap) {
@@ -1092,6 +1223,55 @@ static int send_video_frame(Client *client)
         return -1;
     }
     return 1;
+}
+
+/* Sends buffered frames (the lead-in, then the live frames that queued up behind it) as fast as the client's
+ * send queue takes them, each with the RTP time it was captured at, so the receiver sees one continuous stream
+ * that begins in the past. Ends when the buffer is empty and the link has drained: the next frame then goes
+ * out directly again. */
+static void preroll_playout(Client *client)
+{
+    for (int n = 0; n < PREROLL_BURST_FRAMES && !client->tx_fail; n++) {
+        const pr_frame_t *f = pr_peek(&g_pr);
+        if (!f) break;
+        if (net_tx_room(&client->tx) < tx_pace_wire_len(f->len)) break; /* later, when the queue has drained */
+        const uint8_t *data = g_pr.arena + f->off;
+        uint32_t ts = rtp_ticks_from_us(f->capture_us, client->video_ts_base_us, VIDEO_CLOCK_RATE);
+        if (f->key) {
+            int in_band = h264_params_scan(&g_params, data, f->len, PARAMS_SCAN_BYTES);
+            if (in_band != (H264_FOUND_SPS | H264_FOUND_PPS) && h264_params_ready(&g_params)) {
+                if (send_one_nalu(client, g_params.sps, g_params.sps_len, ts, false) == SEND_OK)
+                    (void)send_one_nalu(client, g_params.pps, g_params.pps_len, ts, false);
+            }
+        }
+        if (rtp_astart_holding(&client->audio_start)) rtp_astart_release(&client->audio_start, f->capture_us);
+        int r = send_frame_nalus(client, (uint8_t *)data, f->len, ts);
+        size_t len = f->len;
+        pr_pop(&g_pr);
+        if (r == SEND_FAIL) return;
+        if (r == SEND_NOBUFS) { /* torn picture: go on from the next keyframe */
+            g_pr.need_key = 1;
+            ctl_sys_note_video_skipped();
+            break;
+        }
+        ctl_sys_note_video_frame(len);
+        client->preroll_sent++;
+    }
+    int64_t took_us = rtp_mono_us() - client->preroll_start_us;
+    if (!pr_peek(&g_pr) && net_tx_pending(&client->tx) == 0 &&
+        tx_pace_backlog(client->tx.fd) <= tx_pace_base(video_kbps()) / 2) {
+        printf("[ak_rtsp] lead-in: done, %u frames in %.1f s, live from here\n", client->preroll_sent,
+               (double)took_us / 1e6);
+        client->preroll = false;
+        pr_clear(&g_pr);
+    } else if (took_us > PREROLL_GIVE_UP_US) {
+        printf("[ak_rtsp] lead-in: link too slow (%u frames in %.1f s), switching to the live picture\n",
+               client->preroll_sent, (double)took_us / 1e6);
+        client->preroll = false;
+        pr_clear(&g_pr);
+        client->need_idr = true;
+        client->idr_wait_frames = 0;
+    }
 }
 
 /* -------------------------------------------------------------------------
@@ -1669,13 +1849,14 @@ void handle_client(int client_fd, struct sockaddr_storage *client_addr,
         if (client.is_playing || client.bc_playing) {
             /* Authentication switched on, or other credentials: a stream that
              * started before must log in again (it reconnects and is asked).
-             * Talk needs the password on, so switching it off ends it too. */
+             * Talk needs the password on (or, on the AV100, the relay's loopback
+             * connection), so losing that ends it too. */
             int64_t now_us = rtp_mono_us();
             if (now_us >= next_auth_check_us) {
                 next_auth_check_us = now_us + 1000000;
                 ctl_sys_note_rtsp_auth((int)rtsp_auth_db_mode(&g_auth));
                 if (!rtsp_auth_session_ok(&g_auth, &client.auth) ||
-                    (client.bc_playing && rtsp_auth_db_mode(&g_auth) != RTSP_AUTH_ON)) {
+                    (client.bc_playing && !talk_allowed(&client))) {
                     client.drop_reason = "RTSP credentials changed or authentication enabled";
                     break;
                 }
@@ -1704,6 +1885,7 @@ void handle_client(int client_fd, struct sockaddr_storage *client_addr,
             int vret;
             if (client.nal_transport) {
                 vret = send_video_frame(&client);
+                if (client.preroll && vret >= 0) preroll_playout(&client);
             } else {
                 drain_venc_ring();
                 vret = 0;
@@ -1720,7 +1902,9 @@ void handle_client(int client_fd, struct sockaddr_storage *client_addr,
             if (stall_ms >= TX_RESYNC_STALL_MS && client.is_tcp) {
                 printf("[ak_rtsp] client slow: TCP write stalled %d ms, "
                        "resuming video at the next keyframe\n", stall_ms);
-                if (client.nal_transport) {
+                if (client.nal_transport && client.preroll) {
+                    g_pr.need_key = 1; /* the buffered frames resume on a keyframe too */
+                } else if (client.nal_transport) {
                     client.need_idr = true;
                     client.idr_wait_frames = 0;
                     rtp_astart_arm(&client.audio_start);

@@ -171,6 +171,7 @@ for n in slice99 metalang99 datatype99 interface99; do
     tar -czf "$FAKE/files/$n.tar.gz" -C "$WORK/art" "$n-1"
 done
 echo dropbear >"$FAKE/files/dropbear.tar.bz2"
+echo mbedtls >"$FAKE/files/mbedtls.tar.bz2"
 # A fake official Go archive: top-level go/, bin/go answers `env GOVERSION` and records `mod download`.
 mkdir -p "$WORK/art/go/bin"
 cat >"$WORK/art/go/bin/go" <<'GOEOF'
@@ -217,6 +218,9 @@ INTERFACE99_SHA256=$(sha "$FAKE/files/interface99.tar.gz")
 DROPBEAR_VERSION=1
 DROPBEAR_URL=https://fake.invalid/dropbear.tar.bz2
 DROPBEAR_SHA256=$(sha "$FAKE/files/dropbear.tar.bz2")
+MBEDTLS_VERSION=1
+MBEDTLS_URL=https://fake.invalid/mbedtls.tar.bz2
+MBEDTLS_SHA256=$(sha "$FAKE/files/mbedtls.tar.bz2")
 BUSYBOX_VERSION=1
 BUSYBOX_URL=https://fake.invalid/busybox
 BUSYBOX_SHA256=$(sha "$FAKE/files/busybox")

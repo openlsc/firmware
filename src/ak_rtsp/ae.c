@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include "ak_ioctls.h"
+#include "ak_rtsp.h"   /* ENC_WIDTH / ENC_HEIGHT */
 #include "isp.h"
 #include "ae.h"
 #include "control.h"
@@ -55,6 +56,7 @@
 
 static volatile int g_ae_running;
 static pthread_t    g_ae_tid;
+static int g_ae_tid_started; /* set once pthread_create succeeded */
 
 /* Latest AE sample, updated every tick — read by night.c's day/night monitor
  * so it doesn't need its own ISP polling loop. -1 lum = no sample yet. */
@@ -244,7 +246,7 @@ int ae_init_isp_params(void)
     isp_reapply_awb_ex();
 
     /* 3D NR reference frame dimensions */
-    uint32_t nr_ref[2] = {1920, 1080};
+    uint32_t nr_ref[2] = {ENC_WIDTH, ENC_HEIGHT};
     if (isp_tunnel(ISP_INNER_3D_NR_REF, nr_ref) == 0)
         printf("[ae] 3D_NR_REF OK\n");
 
@@ -371,11 +373,14 @@ int ae_start(void)
         g_ae_running = 0;
         return -1;
     }
+    g_ae_tid_started = 1;
     return 0;
 }
 
 void ae_stop(void)
 {
     g_ae_running = 0;
+    if (!g_ae_tid_started) return; /* start failed or never ran (error path before it): nothing to join */
     pthread_join(g_ae_tid, NULL);
+    g_ae_tid_started = 0;
 }

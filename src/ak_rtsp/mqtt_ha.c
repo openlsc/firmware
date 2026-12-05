@@ -15,7 +15,13 @@ enum {
     F_TENTHS  = 8,   /* the camera reports tenths: 199 is published as 19.9 */
     F_BOOL    = 16,  /* "1"/"0" is published as ON/OFF */
     F_DIAG    = 32,  /* entity_category diagnostic */
-    F_MEASURE = 64   /* state_class measurement */
+    F_MEASURE = 64,  /* state_class measurement */
+    F_MAILBOX = 128, /* a sleeping camera's request: Home Assistant sends it retained (discovery "retain":true), the
+                      * broker keeps it until the camera next wakes, and the camera obeys it once and clears it with an
+                      * empty retained publish, so it never replays. The only entities that obey a retained command. */
+    F_ASLEEP  = 256  /* a battery camera is offline most of the time: this value stays readable while it sleeps. The
+                      * state is retained and the entity has no availability topic, so Home Assistant keeps showing the
+                      * last report instead of "unavailable". A mailbox is usable while asleep for the same reason. */
 };
 
 typedef struct {
@@ -34,7 +40,7 @@ typedef struct {
 static const ent_t g_ent[] = {
     /* controls: the allow-list (decision U9) */
     { "status_led",   "Status LED",      "select", "led.status",      "on,off,auto",  0, 0,    NULL, NULL, CTL | F_PERSIST },
-    { "ir_led",       "IR LEDs",         "select", "night.ir_led",    "auto,off",     0, 0,    NULL, NULL, CTL | F_PERSIST },
+    { "ir_led",       "IR LEDs / night light", "select", "night.ir_led",    "auto,off",     0, 0,    NULL, NULL, CTL | F_PERSIST },
     { "night_mode",   "Day/night mode",  "select", "night.mode",      "auto,day,night", 0, 0,  NULL, NULL, CTL | F_PERSIST },
     { "volume",       "Speaker volume",  "number", "audio.out_volume", NULL,          0, 100,  "%", NULL, CTL },
     { "brightness",   "Brightness",      "number", "isp.brightness",  NULL,         -50, 50,  NULL, NULL, CTL },
@@ -54,6 +60,25 @@ static const ent_t g_ent[] = {
     { "temperature",  "Temperature",     "sensor", "sys.temp",        NULL,           0, 0,   "\\u00b0C", "temperature", F_OPT | F_MEASURE | F_DIAG },
     { "fps",          "Frame rate",      "sensor", "video.fps_actual", NULL,          0, 0,   "fps", NULL, F_TENTHS | F_MEASURE },
     { "bitrate",      "Video bitrate",   "sensor", "video.bitrate",   NULL,           0, 0,   "kbit/s", "data_rate", F_MEASURE },
+#ifdef AK_BOARD_AV100
+    /* LSC 3225730 battery camera (power.h): telemetry, plus staying awake and sleeping now */
+    { "battery",      "Battery",         "sensor", "power.battery",   NULL,           0, 0,   "%", "battery", F_MEASURE | F_ASLEEP },
+    { "battery_mv",   "Battery voltage", "sensor", "power.battery_mv", NULL,          0, 0,   "mV", "voltage", F_MEASURE | F_DIAG | F_ASLEEP },
+    { "battery_state","Battery state",   "sensor", "power.battery_state", NULL,       0, 0,   NULL, NULL, F_DIAG | F_ASLEEP },
+    { "signal",       "Signal",          "sensor", "power.rssi",      NULL,           0, 0,   "dBm", "signal_strength", F_MEASURE | F_DIAG | F_ASLEEP },
+    { "wake",         "Wake reason",     "sensor", "power.wake",      NULL,           0, 0,   NULL, NULL, F_DIAG | F_ASLEEP },
+    { "power_state",  "Power state",     "sensor", "power.state",     NULL,           0, 0,   NULL, NULL, F_SCAN | F_ASLEEP },
+    { "stay_awake",   "Stay awake",      "number", "power.stay_min",  NULL,           0, 120, "min", NULL, F_MAILBOX },
+    { "sleep",        "Sleep now",       "button", "power.sleep",     NULL,           0, 0,   NULL, NULL, 0 },
+    /* firmware update (ota.h): the command is BASE/ota/set, outside this table; this shows its progress */
+    { "ota_state",    "Firmware update", "sensor", "ota.state",       NULL,           0, 0,   NULL, NULL, F_SCAN | F_DIAG | F_ASLEEP },
+    /* the AV100 helper reports boxes from 400 up; the indoor helper cuts at 700 itself, so only here it matters */
+    { "person_threshold", "Person threshold", "number", "md.person_threshold", NULL, 400, 1000, NULL, NULL, CTL | F_PERSIST },
+    /* event clips on the SD card (rec.h) */
+    { "sd_card",      "SD card",         "sensor", "rec.card",        NULL,           0, 0,   NULL, NULL, F_SCAN | F_DIAG },
+    { "sd_pending",   "Clips not uploaded", "sensor", "rec.pending",  NULL,           0, 0,   NULL, NULL, F_MEASURE },
+    { "sd_free",      "SD card free",    "sensor", "rec.free_mb",     NULL,           0, 0,   "MB", "data_size", F_MEASURE | F_DIAG },
+#endif
 };
 #define N_ENT (sizeof(g_ent) / sizeof(g_ent[0]))
 
@@ -237,8 +262,10 @@ int mqtt_ha_discovery(const mqtt_ha_t *h, size_t i, char *topic, size_t tcap, ch
 
     jb_raw(&j, "{\"name\":"); jb_str(&j, e->name);
     jb_kv(&j, "unique_id", uid);
-    snprintf(t, sizeof(t), "%s/status", h->base);
-    jb_kv(&j, "availability_topic", t);
+    if (!(e->flags & (F_ASLEEP | F_MAILBOX))) {
+        snprintf(t, sizeof(t), "%s/status", h->base);
+        jb_kv(&j, "availability_topic", t);
+    }
     if (has_state(e)) jb_topic(&j, "state_topic", h, e, "state");
     if (is_cmd(e)) jb_topic(&j, "command_topic", h, e, "set");
     if (!strcmp(e->comp, "select")) {
@@ -259,6 +286,7 @@ int mqtt_ha_discovery(const mqtt_ha_t *h, size_t i, char *topic, size_t tcap, ch
         snprintf(n, sizeof(n), ",\"min\":%d,\"max\":%d,\"step\":1,\"mode\":\"slider\"", e->min, e->max);
         jb_raw(&j, n);
     }
+    if (e->flags & F_MAILBOX) jb_raw(&j, ",\"retain\":true");   /* the broker holds it until the camera wakes */
     if (e->unit) { jb_raw(&j, ",\"unit_of_measurement\":"); jb_lit(&j, e->unit); }
     if (e->dclass) jb_kv(&j, "device_class", e->dclass);
     if (e->flags & F_MEASURE) jb_kv(&j, "state_class", "measurement");
@@ -267,7 +295,11 @@ int mqtt_ha_discovery(const mqtt_ha_t *h, size_t i, char *topic, size_t tcap, ch
     if (h->mac[0]) { jb_raw(&j, ",\"connections\":[[\"mac\","); jb_str(&j, h->mac); jb_raw(&j, "]]"); }
     jb_raw(&j, ",\"name\":"); jb_str(&j, h->host);
     jb_kv(&j, "manufacturer", "Akam");
+#ifdef AK_BOARD_AV100
+    jb_kv(&j, "model", "AK3918AV100 IP camera");
+#else
     jb_kv(&j, "model", "AK3918AV130 IP camera");
+#endif
     if (h->version[0]) jb_kv(&j, "sw_version", h->version);
     jb_raw(&j, "}}");
     if (j.bad) return -1;
@@ -307,7 +339,7 @@ int mqtt_ha_state(mqtt_ha_t *h, size_t i, int force, char *topic, size_t tcap, c
     if (snprintf(topic, tcap, "%s/%s/state", h->base, e->id) >= (int)tcap) return 0;
     snprintf(h->last[i], sizeof(h->last[i]), "%s", val);
     h->have[i] = 1;
-    *retain = (e->flags & F_SCAN) && is_cmd(e);   /* controls are retained so HA restores them */
+    *retain = ((e->flags & F_SCAN) && is_cmd(e)) || (e->flags & F_ASLEEP);   /* controls: HA restores them */
     return 1;
 }
 
@@ -385,6 +417,7 @@ int mqtt_ha_command(mqtt_ha_t *h, const char *topic, size_t tlen, const uint8_t 
     const char *rest;
     size_t rl, il;
     h->reject_idx = -1;
+    h->clear_retained = 0;
     /* not ours: BASE/<id>/set only */
     if (tlen <= bl + 5 || memcmp(topic, h->base, bl) != 0 || topic[bl] != '/') return -2;
     if (memcmp(topic + tlen - 4, "/set", 4) != 0) return -2;
@@ -398,13 +431,16 @@ int mqtt_ha_command(mqtt_ha_t *h, const char *topic, size_t tlen, const uint8_t 
     for (size_t i = 0; i < N_ENT; i++)
         if (is_cmd(&g_ent[i]) && !strcmp(g_ent[i].id, id)) { idx = i; break; }
     if (idx == N_ENT || !h->present[idx]) { h->invalid++; return -1; }
+    int mailbox = (g_ent[idx].flags & F_MAILBOX) != 0;
+    if (mailbox && retained) h->clear_retained = 1;  /* consumed whatever happens next: it must not replay */
+    if (mailbox && plen == 0) return -1;              /* our own clearing publish coming back: not a command */
     if (h->ops->now_ms &&
         !bucket_take(&h->lim->cmd_milli, &h->lim->cmd_ms, h->ops->now_ms(), MQTT_HA_CMD_BURST, MQTT_HA_CMD_PER_S)) {
         h->invalid++;                            /* flood: dropped, not answered */
         return -1;
     }
     h->reject_idx = (int)idx;                    /* until the command is applied */
-    if (retained) { h->invalid++; return -1; }   /* a retained command would replay at every reconnect */
+    if (retained && !mailbox) { h->invalid++; return -1; }   /* a retained command would replay at every reconnect */
     if (plen == 0 || plen >= sizeof(pl)) { h->invalid++; return -1; }
     for (size_t i = 0; i < plen; i++)
         if (payload[i] < 0x20 || payload[i] > 0x7e) { h->invalid++; return -1; }
@@ -417,7 +453,7 @@ int mqtt_ha_command(mqtt_ha_t *h, const char *topic, size_t tlen, const uint8_t 
     int64_t now = h->ops->now_ms ? h->ops->now_ms() : 0;
     int limited = h->ops->now_ms != NULL;
     /* the same value as now: nothing to apply, nothing to write, no token */
-    if (!button && h->ops->get(g_ent[idx].key, cur, sizeof(cur)) == 0 && !strcmp(cur, val)) {
+    if (!button && !mailbox && h->ops->get(g_ent[idx].key, cur, sizeof(cur)) == 0 && !strcmp(cur, val)) {
         h->reject_idx = -1;
         h->applied++;
         return (int)idx;

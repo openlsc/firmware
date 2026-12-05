@@ -11,6 +11,7 @@
 #include "ak_rtsp.h"
 #include "ak_ioctls.h"
 #include "audio.h"
+#include "rec.h"
 #include "audio_out.h"
 #include "rtp_clock.h"
 
@@ -432,6 +433,7 @@ static void *audio_capture_loop(void *arg)
         slot->first_sample = g_samples_total;
         slot->t_end_us = rtp_mono_us();
         g_samples_total += slot->n_samples;
+        rec_audio(slot->samples, slot->n_samples, slot->t_end_us); /* SD clip (rec.h): a copy into RAM, never waits */
         /* Publish: the slot contents are written before the new count. */
         RING_BARRIER();
         g_ring_write = g_ring_write + 1;

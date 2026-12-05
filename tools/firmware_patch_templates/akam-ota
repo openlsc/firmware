@@ -1,0 +1,157 @@
+#!/bin/sh
+# akam-ota URL SIZE SHA512 -- over-the-air update of the APP partition (mtd7) of the LSC 3215672 (board av130) with a
+# signed image. Started by ak_rtsp (ota.c) for a loopback "SET ota.start URL SIZE SHA512" (a management
+# server sends it through the camera relay and serves the image at URL). Installed as /usr/bin/akam-ota.
+#
+# /usr is the APP squashfs itself, so the update runs from RAM: this script first copies itself, BusyBox,
+# akam-verify, flash_tool and the release keys to /tmp/akam_ota and runs again from there, in its own session
+# (setsid), so nothing it needs is read from the partition it writes. Then, in order:
+#   1. downloads the whole image into RAM with akam-verify --fetch (plain HTTP: the indoor camera's stock BusyBox has no
+#      wget; the URL may redirect to another http:// URL but not to https);
+#   2. checks its size (5242880 bytes) and its signature trailer with akam-verify against the release keys
+#      (/usr/local/akam/keys/release.pub and release.next.pub): board av130, release counter not below the
+#      installed image's (unless /tmp/ota.allow_downgrade exists, set by "SET ota.allow_downgrade 1"), and SHA512
+#      must be the hash akam-verify reports;
+#   3. if the partition already holds that image byte for byte: "current", nothing written;
+#   4. writes with "flash_tool --diff": only the 4 KiB blocks that differ, block 0 erased first and written last,
+#      every block read back, then the whole partition read back and compared with the image;
+#   5. reboots, only after that read-back matched.
+# Progress: /tmp/ota.state (one line of at most 23 characters, published by ak_rtsp as ota.state: downloading,
+# verifying, writing I/K, rebooting, current, error: ...) and /tmp/akam_ota.log.
+#
+# Risk that remains (docs/manual/flash-and-restore.md, "Reflashing over SSH, without UART"): during step 4 the
+# blocks being rewritten read back as erased or new data, and the stock /usr/bin/watchdog, which feeds the
+# hardware watchdog, runs from /usr. Its pages are touched every second and stay cached, which is why live flashes
+# have survived; a fault there would reset the camera mid-write, and a half-written APP needs UART. The diff write
+# keeps that window to the blocks that change. A failed write is reported ("error: write failed") and the camera
+# keeps running from RAM: send the update again, without powering it off.
+#
+# POSIX sh for the camera's BusyBox 1.30.1. Test hooks (tests/akam_ota_indoor_test.sh; unset on the camera):
+# AKAM_TEST_TMP, AKAM_TEST_MTD, AKAM_TEST_DEV, AKAM_TEST_KEYS, AKAM_TEST_BIN, AKAM_TEST_BUSYBOX, AKAM_TEST_REBOOT.
+
+BOARD=av130
+APP_SIZE=00500000
+SIZE=5242880
+MIN_FREE_KB=12288
+T=${AKAM_TEST_TMP:-/tmp}
+MTD=${AKAM_TEST_MTD:-/proc/mtd}
+DEV=${AKAM_TEST_DEV:-/dev/mtd7}
+KEYS=${AKAM_TEST_KEYS:-/usr/local/akam/keys}
+BIN=${AKAM_TEST_BIN:-/usr/bin}
+BB=${AKAM_TEST_BUSYBOX:-/bin/busybox}
+W=$T/akam_ota
+APPLETS="sh rm mv cp tail grep df chmod cat wc mkdir sleep sync ln"
+S=$T/ota.state
+L=$T/akam_ota.log
+F=$W/image
+
+up() { _u=0; read -r _u _ </proc/uptime 2>/dev/null; echo "$_u"; }
+# state SHORT [DETAIL]: SHORT to the state file (what ak_rtsp publishes), both to the log
+state() {
+    echo "$1" >"$S.new" && mv -f "$S.new" "$S"
+    echo "[$(up)] ota: $1${2:+ ($2)}" >>"$L"
+}
+unlock() { rm -rf "$T/ota.lock"; }
+fail() { rm -f "$F"; state "error: $1" "${2:-}"; unlock; exit 1; }
+
+stage1() {
+    url=$1 size=$2 want=$3
+    mkdir "$T/ota.lock" 2>/dev/null || { echo "[$(up)] ota: already running, ignored" >>"$L"; exit 1; }
+    if [ -f "$L" ] && [ "$(wc -c <"$L")" -gt 65536 ] 2>/dev/null; then
+        tail -c 32768 "$L" >"$L.tmp" 2>/dev/null && mv -f "$L.tmp" "$L"
+    fi
+    case "$url" in http://?* | https://?*) ;; *) fail "bad url" "$url" ;; esac
+    case "$size" in '' | *[!0-9]*) fail "bad size" ;; esac
+    [ "$size" = "$SIZE" ] || fail "bad size" "$size is not the APP size $SIZE"
+    case "$want" in '' | *[!0-9a-f]*) fail "bad hash" ;; esac
+    [ ${#want} -eq 128 ] || fail "bad hash"
+    grep -q "^mtd7: $APP_SIZE [0-9a-f]* \"APP\"" "$MTD" 2>/dev/null || fail "no APP" "mtd7 is not the 5 MiB APP partition"
+    [ -e "$DEV" ] || mknod "$DEV" c 90 14 2>/dev/null || fail "no APP" "no $DEV"
+    [ -f "$KEYS/release.pub" ] || fail "no release key" "no $KEYS/release.pub in this image"
+    for b in akam-verify flash_tool; do [ -x "$BIN/$b" ] || fail "no $b"; done
+    [ -x "$BB" ] || fail "no busybox"
+    rm -rf "$W"
+    mkdir -p "$W/keys" || fail "no RAM" "cannot create $W"
+    # free space in /tmp (tmpfs): the image, the tools and flash_tool's copy of the image
+    # shellcheck disable=SC2046 # split df's last line into fields
+    set -- $(df -k "$T" 2>/dev/null | tail -n 1)
+    if [ "$#" -ge 6 ]; then free=$4; else free=${3:-0}; fi
+    case "$free" in '' | *[!0-9]*) free=0 ;; esac
+    [ "$free" -ge "$MIN_FREE_KB" ] || fail "low RAM" "$free kB free in $T, need $MIN_FREE_KB"
+    if ! { cp "$0" "$W/akam-ota" && cp "$BB" "$W/busybox" && cp "$BIN/akam-verify" "$BIN/flash_tool" "$W/" &&
+        cp "$KEYS/release.pub" "$W/keys/"; }; then fail "no RAM" "staging in $W failed"; fi
+    [ ! -f "$KEYS/release.next.pub" ] || cp "$KEYS/release.next.pub" "$W/keys/"
+    chmod 755 "$W/akam-ota" "$W/busybox" "$W/akam-verify" "$W/flash_tool"
+    # the applets the RAM stage runs, linked to the RAM BusyBox: on the camera the usual links may live in /usr
+    mkdir -p "$W/bin" || fail "no RAM" "cannot create $W/bin"
+    for a in $APPLETS; do ln -sf ../busybox "$W/bin/$a" || fail "no RAM" "cannot link $a"; done
+    echo "[$(up)] ota: staged in $W, continuing from RAM" >>"$L"
+    PATH=$W/bin
+    export PATH
+    # From here on nothing is read from /usr. setsid: own session, so ak_rtsp's end cannot signal the update.
+    if "$W/busybox" setsid true 2>/dev/null; then
+        exec "$W/busybox" setsid "$W/busybox" sh "$W/akam-ota" __ram "$url" "$size" "$want" </dev/null >>"$L" 2>&1
+    fi
+    exec "$W/busybox" sh "$W/akam-ota" __ram "$url" "$size" "$want" </dev/null >>"$L" 2>&1
+}
+
+stage2() {
+    url=$1 size=$2 want=$3
+    WB="$W/busybox"
+    pubs="--pub $W/keys/release.pub"
+    [ ! -f "$W/keys/release.next.pub" ] || pubs="$pubs --pub $W/keys/release.next.pub"
+    state "downloading" "$url"
+    rm -f "$F"
+    "$W/akam-verify" --fetch "$url" "$F" "$size" 2>>"$L" || fail "download" "$url"
+    got=$("$WB" wc -c <"$F")
+    got=${got##* }
+    [ "$got" = "$size" ] || fail "size mismatch" "downloaded $got bytes, expected $size"
+    state "verifying"
+    # downgrade guard: the installed image's counter (its trailer, unverified: it is what runs); unsigned: 0
+    min=0
+    if [ -f "$T/ota.allow_downgrade" ]; then
+        rm -f "$T/ota.allow_downgrade"
+        echo "[$(up)] ota: downgrade allowed for this run" >>"$L"
+    else
+        inst=$("$W/akam-verify" --board $BOARD --info "$DEV" 2>/dev/null)
+        case "$inst" in board=$BOARD\ *counter=*) min=${inst#*counter=}; min=${min%% *} ;; esac
+        case "$min" in '' | *[!0-9]*) min=0 ;; esac
+    fi
+    # shellcheck disable=SC2086 # pubs is a word list
+    v=$("$W/akam-verify" --board $BOARD $pubs --min-counter "$min" "$F" 2>&1)
+    case "$v" in
+        ok\ *) ;;
+        *downgrade*) fail "downgrade" "$v" ;;
+        *) fail "signature" "$v" ;;
+    esac
+    case " $v " in *" sha512=$want "*) ;; *) fail "hash mismatch" "the command's SHA512 is not the signed image's ($v)" ;; esac
+    echo "[$(up)] ota: $v" >>"$L"
+    "$W/flash_tool" --compare "$F" "$DEV" >>"$L" 2>&1
+    case $? in
+        0) rm -f "$F"; state "current" "the APP already holds $want"; unlock; exit 0 ;;
+        3) ;;
+        *) fail "flash read" "cannot read $DEV" ;;
+    esac
+    state "writing"
+    "$W/flash_tool" --diff "$F" "$DEV" 2>>"$L" | while read -r w1 w2 _; do
+        case "$w1" in progress) state "writing $w2" ;; esac
+        echo "$w1 $w2 $_" >>"$L"
+    done
+    "$WB" sync
+    # the pipe hides flash_tool's status: the final, independent check is a second read-only compare
+    if "$W/flash_tool" --compare "$F" "$DEV" >>"$L" 2>&1; then
+        rm -f "$F"
+        state "rebooting" "the APP holds $want, read back from $DEV"
+        "$WB" sleep 10 # ak_rtsp publishes it and a client can read it before the reboot
+        "$WB" sync
+        unlock
+        if [ -n "${AKAM_TEST_REBOOT:-}" ]; then exec "$AKAM_TEST_REBOOT"; fi
+        exec "$WB" reboot
+    fi
+    fail "write failed" "the APP does not hold the image: it may not boot; keep the camera powered and send the update again"
+}
+
+case "${1:-}" in
+    __ram) shift; stage2 "$@" ;;
+    *) [ "$#" -eq 3 ] || { echo "usage: akam-ota URL SIZE SHA512" >&2; exit 2; }; stage1 "$@" ;;
+esac

@@ -62,6 +62,12 @@ DROPBEAR_SHA256=e098034a843699200c8c977a991fff73159735bf795d5f72ef672c41a6b1ae81
 # Release signing key (https://matt.ucc.asn.au/dropbear/releases/dropbear-key-2015.asc)
 DROPBEAR_SIGNING_FPR=F7347EF2EE2E07A267628CA944931494F29C6773
 
+# Mbed TLS (Apache-2.0), linked into the camera relay client (tools/camera_relay). Release tarball from the
+# Mbed-TLS GitHub release; hash as pinned by the client's first build.
+MBEDTLS_VERSION=3.6.8
+MBEDTLS_URL=https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
+MBEDTLS_SHA256=bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+
 # Static x86_64 musl BusyBox, host-side ash tests only (never installed system-wide).
 # Upstream publishes no checksum/signature for it; the hash was computed on download.
 BUSYBOX_VERSION=1.35.0

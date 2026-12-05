@@ -12,6 +12,14 @@ CFLAGS  = -std=gnu99 -mfloat-abi=soft -O2 -Wall -Wformat -Wformat-security -g \
 LDFLAGS = -pthread -static -Wl,--gc-sections
 # make EXTRA_CFLAGS=-DMQTT_NO_DNS: the MQTT broker must then be an IPv4 address (saves about 14 KB, see mqtt_svc.c)
 CFLAGS += $(EXTRA_CFLAGS)
+# BOARD picks the camera: av130 (LSC 3215672 indoor, the default) or av100 (LSC 3225730 solar). Objects differ per
+# board: run "make clean" when switching (the av100 target does).
+BOARD ?= av130
+ifeq ($(BOARD),av100)
+CFLAGS += -DAK_BOARD_AV100
+else ifneq ($(BOARD),av130)
+$(error BOARD must be av130 or av100, not "$(BOARD)")
+endif
 
 # ONVIF is off the video path and opt-in: size over speed for its files only.
 ONVIF_OBJS = http_srv.o soap.o onvif.o onvif_cfg.o onvif_device.o onvif_media.o onvif_imaging.o wsd.o cred.o
@@ -61,9 +69,10 @@ ASM_SRCS = arm_atomics.S
 SRCS    = main.c \
           isp.c \
           isp_blocks.c \
-          imgq.c \
+          imgq.c md.c md_logic.c preroll.c orient.c npu.c rec.c rec_logic.c \
           vi.c \
           venc.c \
+          oslink.c aic_mqtt.c power.c power_logic.c ota.c wifi_change.c timesync.c ptz.c ptz_logic.c \
           audio.c \
           audio_out.c \
           rtsp.c \
@@ -136,6 +145,18 @@ all: $(TARGET) $(TARGET_DBG) $(TARGET_HOOK) $(TARGET_STOCK) $(TARGET_TOOL) $(TAR
 debug-dump:
 	"$(MAKE)" clean
 	"$(MAKE)" $(TARGET) $(TARGET_DBG) $(TARGET_HOOK) CFLAGS="$(CFLAGS) -DDEBUG_IOCTL_DUMP"
+
+# -----------------------------------------------------------------------
+# av100 — ak_rtsp for the LSC 3225730 solar PTZ (AK3918AV100N, SC431AI 2560x1440, kernel 4.4.282):
+# 92-byte VENC requests, CROPCAP RW form, 1440p, RTSP on 8554, IR-cut GPIO and speaker ioctl disabled.
+# Builds ak_rtsp only, written as ak_rtsp-av100: the other tools are indoor-only (patch_div0 patches a
+# fixed address of the AV130 kernel and must never run on the AV100).
+# -----------------------------------------------------------------------
+.PHONY: av100
+av100:
+	"$(MAKE)" clean
+	"$(MAKE)" $(TARGET) BOARD=av100
+	cp $(TARGET) $(TARGET)-av100
 
 # -----------------------------------------------------------------------
 # aec-custom — builds ak_rtsp with AEC_CUSTOM defined, swapping ae.c's

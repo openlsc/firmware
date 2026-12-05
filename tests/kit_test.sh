@@ -53,6 +53,10 @@ printf '#!/bin/sh\necho stub ak_rtsp\n' >"$S/ak_rtsp"
 printf '#!/bin/sh\necho stub flash_tool\n' >"$S/flash_tool"
 printf '#!/bin/sh\necho stub dropbearmulti\n' >"$S/db/dropbearmulti"
 printf 'Dropbear stub licence\n' >"$S/db/LICENSE.dropbear"
+mkdir -p "$S/relay"
+printf '#!/bin/sh\necho stub camera-relay\n' >"$S/relay/camera-relay"
+printf '#!/bin/sh\necho stub akam-verify\n' >"$S/akam-verify"; chmod 755 "$S/akam-verify"
+printf 'Mbed TLS stub licence\n' >"$S/relay/LICENSE.mbedtls"
 printf 'smolrtsp stub licence\n' >"$S/smol/LICENSE"
 for d in slice99 metalang99 datatype99 interface99; do
     mkdir -p "$S/smol/build/_deps/$d-src"
@@ -62,11 +66,11 @@ printf 'musl stub\n' >"$S/COPYRIGHT"
 printf 'zig stub\n' >"$S/ZIGLICENSE"
 printf '#!/bin/sh\nexit 0\n' >"$S/gate_ok"
 printf '#!/bin/sh\necho "forbidden syscall 403" >&2\nexit 1\n' >"$S/gate_bad"
-chmod 755 "$S"/ak_rtsp "$S"/flash_tool "$S/db/dropbearmulti" "$S"/gate_ok "$S"/gate_bad
+chmod 755 "$S"/ak_rtsp "$S"/flash_tool "$S/db/dropbearmulti" "$S/relay/camera-relay" "$S"/gate_ok "$S"/gate_bad
 
 MODEL=lsc-indoor-1080p-ak3918
 export AKAM_KIT_NO_BUILD=1 AKAM_KIT_ALLOW_DIRTY=1 AKAM_KIT_VERSION=test1
-export AK_RTSP_BIN=$S/ak_rtsp FLASH_TOOL_BIN=$S/flash_tool DROPBEAR_MULTI=$S/db/dropbearmulti
+export AK_RTSP_BIN=$S/ak_rtsp FLASH_TOOL_BIN=$S/flash_tool DROPBEAR_MULTI=$S/db/dropbearmulti CAMERA_RELAY_BIN=$S/relay/camera-relay AKAM_VERIFY_BIN=$S/akam-verify
 export SMOLRTSP_DIR=$S/smol MUSL_COPYRIGHT=$S/COPYRIGHT ZIG_LICENSE=$S/ZIGLICENSE
 export AKAM_KIT_CHECK_TIME32=$S/gate_ok
 export SOURCE_DATE_EPOCH=1700000000
@@ -338,7 +342,7 @@ drift_check() {
         esac
     done <"$REPO/tools/release/image_files.txt"
     # binaries and licences: built from variables, compared by name
-    for f in bin/ak_rtsp bin/dropbearmulti; do
+    for f in bin/ak_rtsp bin/dropbearmulti bin/camera-relay bin/flash_tool bin/akam-verify; do
         echo "$f" >>"$want"
         { cmp -s "$P/$f" "$K/$f" && [ "$(stat -c %a "$P/$f")" = "$(stat -c %a "$K/$f")" ]; } || { echo "$f differs between image and kit"; rc=1; }
     done

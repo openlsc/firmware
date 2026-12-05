@@ -82,3 +82,9 @@ native video_apply_test.sh
 native video_cfg_test.sh
 shell wrapper_backoff_test.sh
 native wsd_test.sh
+native aic_mqtt_test.sh
+native ota_test.sh
+native power_logic_test.sh
+native ptz_logic_test.sh
+native rec_logic_test.sh
+native timesync_test.sh

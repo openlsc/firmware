@@ -7,8 +7,17 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "orient.h"
 #include "video_cfg.h"
 #include "video_ctl.h"
+
+/* orient.c drives the ISP and cannot run on the host: video_ctl.c only needs the call to succeed. */
+int orient_set(int flip, int mirror)
+{
+    (void)flip;
+    (void)mirror;
+    return 0;
+}
 
 static int fails;
 #define CHECK(cond, msg) do { if (cond) printf("  ok   - %s\n", msg); \
@@ -143,7 +152,7 @@ int main(int argc, char **argv)
     {
         char all[300] = "";
         video_ctl_list(emit, all);
-        CHECK(!strcmp(all, "video.bitrate_cfg=800|video.fps_cfg=10|video.gop_cfg=3|video.cfg_pending=1|"), "LIST has the four keys");
+        CHECK(!strcmp(all, "video.bitrate_cfg=800|video.fps_cfg=10|video.gop_cfg=3|video.cfg_pending=1|video.flip=0|video.mirror=0|"), "LIST has the six keys");
     }
 
     printf("apply at start\n");

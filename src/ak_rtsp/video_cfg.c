@@ -9,7 +9,7 @@
 
 #include "video_cfg.h"
 
-static video_cfg_t g_active = { ENC_KBPS, ENC_FPS, VIDEO_GOP_S_DEF };
+static video_cfg_t g_active = { .bitrate = ENC_KBPS, .fps = ENC_FPS, .gop_s = VIDEO_GOP_S_DEF, .flip = 0, .mirror = 0 };
 static int g_loaded;
 
 void video_cfg_defaults(video_cfg_t *c)

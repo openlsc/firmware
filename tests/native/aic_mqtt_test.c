@@ -7,7 +7,10 @@
 #include "oslink.h"
 
 #ifdef __linux__
-/* Exercise the real transition without starting the network or policy threads. */
+/* Exercise the real transition without starting the network or policy threads. The stock app_boot is looked for
+ * at a path of the test's own (created for the stock case, absent for the flashed image). */
+static char test_app_boot[512] = "/nonexistent/app_boot";
+#define APP_BOOT_PATH test_app_boot
 #include "power.c"
 static int standby_calls, deep_calls, stopped, flushed, flushed_sleeping, disconnects;
 int osl_aic_mqtt_disconnect(void) { ++disconnects; return 0; }
@@ -109,7 +112,10 @@ int main(int argc, char **argv)
     go_to_sleep("idle");
     assert(!standby_calls && !disconnects && !deep_calls && !stopped && !flushed && !guards_cleared);
     ota_running = 0;
-    /* an AIC that has not booted since standby (a Wi-Fi wake) must not enter standby again: deep sleep instead */
+    /* on stock (app_boot present, it starts BLE at every host boot), an AIC that has not booted since standby (a
+     * Wi-Fi wake) must not enter standby again: deep sleep instead */
+    snprintf(test_app_boot, sizeof test_app_boot, "%s.app_boot", path);
+    populate(test_app_boot, "", 0600);
     go_to_sleep("idle");
     assert(!standby_calls && disconnects == 1 && deep_calls == 1 && stopped == 1 && !flushed);
     assert(guards_cleared == 1);     /* the speaker crash guard is cleared before the power cut */
@@ -126,6 +132,14 @@ int main(int argc, char **argv)
     /* "sleeping" is published before the standby request, on the session a failed request leaves running */
     assert(flushed == 1 && flushed_sleeping == 1);
     assert(!strcmp(g_state, "online") && !strcmp(g_standby, "error:sleep"));
+    /* the flashed image has no app_boot: nothing spoils the next standby, so a Wi-Fi wake uses standby too, with no
+     * AIC reboot (that reboot let the AIC sleep on its timer, unreachable over MQTT) */
+    assert(unlink(test_app_boot) == 0);
+    standby_calls = disconnects = deep_calls = stopped = flushed = flushed_sleeping = 0;
+    g_standby = "ready";
+    g_wake = OSL_WAKE_WIFI;
+    go_to_sleep("idle");
+    assert(standby_calls == 1 && !disconnects && !deep_calls && !stopped && flushed == 1 && flushed_sleeping == 1);
 #endif
     puts("AIC MQTT tests passed");
 }

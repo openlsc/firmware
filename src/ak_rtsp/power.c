@@ -342,7 +342,10 @@ static int aic_fresh(int wake)
  * has no app_boot: nothing starts BLE, and the AIC takes standby again after any wake. There the AIC reboot below
  * did harm: the AIC accepted the deep-sleep request and slept on its timer (300 or 900 s), unreachable over MQTT,
  * instead of rebooting 15 s later (seen 2026-12-03). */
-static int stock_app_boot(void) { return access("/bin/app_boot", F_OK) == 0; }
+#ifndef APP_BOOT_PATH
+#define APP_BOOT_PATH "/bin/app_boot" /* the host test points it at a file of its own */
+#endif
+static int stock_app_boot(void) { return access(APP_BOOT_PATH, F_OK) == 0; }
 
 #ifndef AIC_SETTLE_MS
 #define AIC_SETTLE_MS 1500

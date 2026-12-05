@@ -12,6 +12,9 @@ This page separates three levels of evidence, so you know what to trust:
 
 ## Summary of the hardware results
 
+This page covers the indoor camera. The solar camera's tests are in
+[firmware/board/av100/TESTING.md](../firmware/board/av100/TESTING.md) and its pages under [av100/](av100/README.md).
+
 Two cameras (LSC Smart Indoor 1080p `3215672.3`) were flashed with a recent image and ran continuously with a home
 server pulling RTSP.
 
@@ -33,36 +36,33 @@ server pulling RTSP.
 | RTSP Digest authentication | auth and credential tests | Yes, two cameras | Off by default |
 | One RTSP client, 503 for a second | `rtsp_busy_test.sh` | Yes | Use go2rtc in front for several viewers |
 | Talk through the speaker (RTSP audio backchannel, ONVIF Streaming Specification Require header) | backchannel, talk, G.711, VAD tests | Yes, two cameras | Needs the video password |
-| Microphone off with the speaker on | `audio_sup_test.sh`, `wizard_audio_test.sh` | Not yet | |
-| Status LED, IR LEDs | `leds_test.sh`, `wizard_led_test.sh` | Yes: status on, off, auto; IR auto | |
+| Microphone off with the speaker on | `audio_sup_test.sh` | Not yet | |
+| Status LED, IR LEDs | `leds_test.sh` | Yes: status on, off, auto; IR auto | |
 | Automatic day/night switching | night logic and ISP tests | Yes, including the night probe | Long runs across dusk and dawn: not yet |
 | Picture settings (brightness, contrast, saturation, sharpness) | `isp_tune_test.sh`, `imgq_test.sh` | In RAM on one camera | Not yet on the final image |
 | Frame rate 10, 15, 20, 25 | `video_cfg_test.sh`, `video_apply_test.sh` | 15 and 25 yes; 20 in RAM only | |
 | Bitrate and key-frame interval | same | Not yet exercised | Applied at the next video restart |
 | Control port 8091, read-only from the network | `control_test.sh`, `ctl_sys_test.sh` | Yes: reads work, `SET` refused remotely | |
 | Strict `SET` ranges (`ae.*`, `night.*`, `isp.*`) | `control_test.sh` | Not yet | |
-| Debug mode (`./openlsc debug on`) | `openlsc_debug_test.sh` | Not yet on the final image | |
+| Debug mode (`openlsc_debug.sh on`) | `openlsc_debug_test.sh` | Not yet on the final image | |
 | MQTT client with Home Assistant discovery | codec (with fuzzing), discovery, fake broker tests | **Not yet.** No camera, no real broker | Off by default |
 | Opt-in NTP | `openlsc_ntp_test.sh` | Yes, both cameras | The clock starts in 1970 without it |
-| First install from a stock camera (bash wizard) | `wizard_camera_test.sh`, `build_from_kit_test.sh` | Yes, two cameras: backup, flash through the maintenance telnet, boots without the card | Linux bash wizard only |
+| First install from a stock camera: backup, `install_with_flash_tool.sh` over the toolkit telnet | `build_from_kit_test.sh`, `flash_guard_test.sh`, `preflight_test.sh` | Yes, two cameras: backup, flash through the maintenance telnet, boots without the card | Driven at the time by a PC program that is no longer part of OpenLSC; the scripts on the camera are the same |
+| Installer card (backup, settings, flash, stock written back on a failed verify) | `installer_setupd_test.sh`, `installer/dev/test_scripts.sh`, `installer/dev/smoke.sh` | The indoor access point, on a stock `3215672.2`. Nothing else yet | [installer card](../installer/README.md#not-proven-on-hardware-yet) |
 | Update OpenLSC to OpenLSC (signed network update, `openlsc-ota`) | `ota_test.sh`, `openlsc_ota_indoor_test.sh`, `flash_diff_test.sh`, `flash_guard_test.sh` | Not recorded here | The earlier update over SSH (removed) was validated on two cameras |
 | Telnet and FTP off | `patch_service_test.sh`, `no_remote_shell_test.sh` | Yes, two cameras (ports closed; that build also had a runtime watchdog, since removed) | Not re-run on hardware without the watchdog |
-| Restore to stock (`./openlsc restore`) | `flash_guard_test.sh` | **Never rehearsed** | No guarantee |
+| Restore to stock (`restore.sh`) | `flash_guard_test.sh` | **Never rehearsed** | No guarantee |
 | Encoder-stall self-exit, Wi-Fi supervisor | `swdog_test.sh`, `openlsc_net_test.sh` | In the image; never triggered | |
 | Wrapper respawn backoff | `wrapper_backoff_test.sh` | Not yet | |
 | Kernel log filter | `klog_test.sh` | Yes | |
-| Configs (Go assistant) | `assistant_test.sh` | Not yet | Never run on a real camera |
-| Go assistant, daily commands | `assistant_test.sh` (fake cameras) | Partly: Linux amd64 and an earlier Windows build | See the CHANGELOG |
-| Go assistant, update, restore, telnet backup and flash, SD writer, firmware chooser | `assistant_test.sh` | **Not yet** | Never run on a real camera or card |
-| Native image builder (`openlsc image --builder native`) | reader and writer round trips | Partly: same file tree as the bash builder from a real backup; the image was mounted read-only on a real camera and 117 files read back identical. **Never flashed** | Experimental, opt-in |
 | No internet at all (isolated network) | | Not yet | |
 
 ## How to run the host tests
 
 ```bash
-bash tools/build/bootstrap.sh     # once: pinned toolchain (Zig, BusyBox, Go modules)
-tools/ci/local_check.sh           # shellcheck, every tests/*_test.sh, Go tests, tracked-file hygiene
-bash tests/readme_links_test.sh   # documentation links and `./openlsc` commands only
+bash tools/build/bootstrap.sh     # once: pinned toolchain (Zig, SmolRTSP, Mbed TLS, BusyBox)
+tools/ci/local_check.sh           # shellcheck, every tests/*_test.sh, tracked-file hygiene
+bash tests/readme_links_test.sh   # documentation links only
 ```
 
 A single test runs on its own, for example `bash tests/swdog_test.sh`. Without the bootstrap, tests that need the

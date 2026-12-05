@@ -1,6 +1,6 @@
 # Hacking guide: build, test and hack your camera
 
-For developers and tinkerers. To just install OpenLSC, see the [README](../README.md).
+For developers and tinkerers. The project front page is the [README](../README.md).
 
 ## Repository layout
 
@@ -13,9 +13,13 @@ For developers and tinkerers. To just install OpenLSC, see the [README](../READM
 │   ├── common/                   # code shared by the camera binaries (time32 shim)
 │   ├── verify/                   # openlsc-verify / openlsc-sign (signed images), Monocypher
 │   ├── relay/                    # camera relay client (Mbed TLS)
+│   ├── aux/                      # solar camera helpers (hbfeed, osl, NPU helper, fsck build)
 │   ├── smolrtsp/                 # SmolRTSP checkout fetched by bootstrap.sh (not tracked)
 │   └── board/
-│       └── av130/                # indoor image: build_firmware.sh, camera-side scripts, build-time patches
+│       ├── av130/                # indoor image: build_firmware.sh, camera-side scripts, build-time patches
+│       └── av100/                # solar image: compose.py, boot script, card scripts, rescue scripts
+├── installer/                    # the SD-card installer (setupd, camera scripts, card builder)
+├── keys/                         # release public key
 ├── kit/                          # kit build and verification, file list, camera model registry
 ├── specs/                        # as-built specification of the code
 ├── tests/                        # host tests (shell and C, fake cameras, synthetic fixtures)
@@ -32,9 +36,12 @@ For developers and tinkerers. To just install OpenLSC, see the [README](../READM
 | Component | What it does | Where |
 |---|---|---|
 | `ak_rtsp` | RTSP/RTP H.264 and audio server, control port 8091, MQTT | `firmware/core/` |
-| Camera scripts | Hostname, password, debug, NTP, MQTT, Wi-Fi supervisor | `firmware/board/av130/` |
-| Image builder | Patches **your own** APP dump, repacks, pads to 5 242 880 bytes | `firmware/board/av130/build_firmware.sh`, `tools/image/` |
-| Release kit | Prebuilt OpenLSC binaries and scripts, signed | `kit/` ([kit](manual/kit.md)) |
+| Camera scripts | Hostname, password, debug, NTP, MQTT, Wi-Fi supervisor, relay, network update | `firmware/board/av130/` |
+| Image builder, indoor | Patches **your own** APP dump, repacks, pads to 5 242 880 bytes | `firmware/board/av130/build_firmware.sh`, `tools/image/` |
+| Image builder, solar | Swaps the initrd of **your own** stock APP2 | `firmware/board/av100/compose.py` |
+| Image signing | ed25519 signature trailer, checked on the camera | `firmware/verify/`, `tools/release/sign_image.sh` |
+| Installer card | Backup, settings, flash, for both cameras | `installer/` ([README](../installer/README.md)) |
+| Release kit | Prebuilt OpenLSC binaries and scripts for the indoor image | `kit/` ([kit](manual/kit.md)) |
 
 ## Build from source
 
@@ -48,8 +55,9 @@ bash tools/build/bootstrap.sh       # once: pinned Zig, SmolRTSP, BusyBox
 make -C firmware/core ak_rtsp flash_tool
 ```
 
-The result is a static ARM binary (`arm-linux-musleabi`, `-mcpu=arm926ej_s`). To build a flashable image from your own
-APP dump: [build guide](manual/build.md).
+The result is a static ARM binary (`arm-linux-musleabi`, `-mcpu=arm926ej_s`); `make -C firmware/core av100` builds the
+solar camera's. To build a flashable image from your own backup, sign it, and build the installer card:
+[build guide](manual/build.md).
 
 ## Run a development build in RAM
 
@@ -162,8 +170,8 @@ runs the stock program with a recording hook on a camera that is still stock, wr
 
 ## Manual procedures
 
-The wizard automates all of these. Use them to understand a step, to audit it, or when you cannot run the wizard.
-Do them in this order.
+The installer card does the backup and the flash by itself. These pages are the manual routes, for the indoor camera: use
+them to understand a step, to audit it, or when the card cannot be used. Do them in this order.
 
 1. Back up the camera: [by UART](manual/backup-uart.md) or [by microSD root shell, no UART](manual/backup-sd.md).
 2. [Build the image from your dump](manual/build.md).

@@ -1,12 +1,14 @@
-# Build the Image From Your Own Dump (advanced, from source)
+# Build the Image From Your Own Dump (from source)
 
-**Advanced / manual procedure, and optional.** Most people use the prebuilt kit through `./openlsc` (see the
-[README](../../README.md#install-quick-start)): `./openlsc get-kit` then `./openlsc image`. Build from source only to audit
-or change the code, or if no kit is available (`./openlsc build` drives the same steps).
+OpenLSC has no published release yet, so building from source is the way to get an image today. A static browser page
+that builds the image from your backup and a signed kit is **planned**, not built yet.
 
 All build steps run on the PC (Arch Linux x86-64 is the reference host) and never touch the camera.
-Nothing here ships a vendor image: the APP tree comes from **your own** `mtdblock7.bin`
-([backup guide](backup-uart.md)).
+Nothing here ships a vendor image: the indoor APP tree comes from **your own** `mtdblock7.bin`
+([backup guide](backup-uart.md)), and the solar image from your own partitions (section 9).
+
+Sections 1 to 8 build the indoor image (LSC 3215672, board av130). Section 9 builds the solar image (LSC 3225730, board
+av100), section 10 signs an image, and section 11 builds the installer card.
 
 Status: `tests/build_firmware_test.sh` builds an image from a **synthetic fixture** with stub binaries. Images
 built from a real dump (from the kit and from source) were flashed and validated on two cameras
@@ -18,7 +20,7 @@ built from a real dump (from the kit and from source) were flashed and validated
 
 ```bash
 bash tools/build/check_host.sh            # checks the host and prints the exact install command
-bash tools/build/check_host.sh --json     # same, machine readable (used by the wizard)
+bash tools/build/check_host.sh --json     # same, machine readable
 ```
 
 Supported hosts: Arch Linux and Debian/Ubuntu (x86_64; aarch64 Linux builds but is untested). The
@@ -92,6 +94,16 @@ readelf -A firmware/core/ak_rtsp            # expect ARM926EJ-S / v5TE and no VF
 default is `zig cc -target arm-linux-musleabi -mcpu=arm926ej_s` and `make CC=...` still overrides it.
 `ak_rtsp` is built with `-g`; `build_firmware.sh` installs a **stripped copy** (the build output is
 not modified).
+
+## 4. The other programs in the image
+
+`build_firmware.sh` builds what is missing itself; to build them by hand (same shell, after `. tools/build/env.sh`):
+
+```bash
+make -C firmware/verify                     # firmware/verify/openlsc-verify, the signature check on the camera
+make -C firmware/verify host                # openlsc-sign and openlsc-verify-host for the PC (signing, tests)
+bash firmware/relay/build_camera_relay.sh   # dist/camera-relay/camera-relay, the optional relay client
+```
 
 ## 5. Extract your APP partition
 
@@ -217,4 +229,59 @@ Copy the SHA-256 somewhere safe (it is checked again before flashing). Also keep
 `md5sum` the flashing script prints (see [flash guide](flash-and-restore.md)). The image
 embeds your stock APP tree: **do not publish it.**
 
-Next: [No remote shell](no-remote-shell.md).
+Next: [No remote shell](no-remote-shell.md), then [flash and restore](flash-and-restore.md).
+
+## 9. The solar image (LSC 3225730)
+
+The solar camera keeps its whole stock flash except two partitions: `compose.py` takes the owner's own partition
+backup, swaps the initrd of the stock APP2 for one with OpenLSC's programs and boot script, and writes an empty CONFIG.
+It never touches the camera. It needs Python 3.9 or later and the `lz4` command.
+
+```bash
+. tools/build/env.sh
+make -C firmware/core av100                 # firmware/core/ak_rtsp-av100
+make -C firmware/verify                     # firmware/verify/openlsc-verify
+bash firmware/relay/build_camera_relay.sh   # dist/camera-relay/camera-relay
+bash firmware/aux/build.sh                  # dist/aux/hbfeed, dist/aux/osl
+bash firmware/aux/fsck/build-fsck.sh        # dist/aux/fsck/ (optional: --fsck "" leaves fsck out)
+python3 firmware/board/av100/compose.py --partitions ~/openlsc-backup/solar-partitions
+```
+
+`--partitions` is a directory with one file per partition (`SPL.bin` ... `AK_CONFIG.bin`) read from your camera's
+flash; their SHA-256s are checked against the one verified stock firmware. The output goes to
+`build/av100/app2-candidate/` (git-ignored): `APP2.bin`, `CONFIG.bin`, `flash-full.bin` for an SPI programmer, card
+contents for a one-shot flash (`card-flash/`) and a rehearsal (`card-rehearsal/`), and `MANIFEST.txt`. It holds
+proprietary stock files: never publish it. `--npu` adds person detection ([NPU](../av100/npu.md)). The header of
+`compose.py` lists every input and option; its tests are in
+[firmware/board/av100/TESTING.md](../../firmware/board/av100/TESTING.md). The image format is in
+[app2-format](../av100/app2-format.md).
+
+## 10. Sign the image
+
+The network update and the installer card check an ed25519 signature trailer against the release public key built into
+the image (`keys/release-ed25519.pub`). Signing is a separate step, so the build machine never holds the secret key:
+
+```bash
+tools/release/sign_image.sh --board av130 --version 0.1.0 --counter 1 ~/openlsc-work/out/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs
+tools/release/sign_image.sh --board av100 --version 0.1.0 --counter 1 build/av100/app2-candidate/APP2.bin
+```
+
+The output is the input name with `.signed` before the extension. `--counter` must go up with every release of a board:
+cameras refuse a lower one. Where the secret key is read from, and how a key pair is made, is in the script header and
+in [keys/README.md](../../keys/README.md). Only the holder of the secret half of `keys/release-ed25519.pub` can sign
+images that the cameras accept. Owner keys (your own key pair, with its public half in your images) and signed official
+releases are **planned**.
+
+## 11. The installer card
+
+The installer card puts the image on a stock camera, with a backup first. It is built from the outputs above and your
+own stock APP partition:
+
+```bash
+sh installer/dev/container-build.sh      # podman or docker: tests + static ARM setupd in installer/out/
+sh installer/hostapd/build.sh            # podman or docker: static hostapd for the indoor camera
+python3 -I installer/build-card.py --image --indoor-stock ~/openlsc-backup/mtdblock7.bin
+```
+
+The result is `installer/out/camera-installer.img.xz` (`--dir /media/card` writes onto a mounted, empty FAT32 card
+instead). Details, inputs and what is proven on hardware: [installer/README.md](../../installer/README.md).

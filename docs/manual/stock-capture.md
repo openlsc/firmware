@@ -158,7 +158,8 @@ and look at it with `watch` / `status`, and record what you see with `note`.
 
 ## Procedure
 
-1. Prepare the toolkit card as usual: `./openlsc prepare-backup-sd`. There must be no `*.bin` file at the
+1. Prepare the toolkit card as for the [SD backup](backup-sd.md#5-prepare-the-card-flasher-stage-1-reproduced-by-hand):
+   `tools/sd/sd_card.sh prepare --mode backup --device /dev/sdX`. There must be no `*.bin` file at the
    top of the card (the stock firmware would try to flash it); the packer in step 2 refuses to run if
    there is one, in any letter case.
 2. With the card mounted on the PC, build and copy the kit:

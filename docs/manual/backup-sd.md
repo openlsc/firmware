@@ -1,8 +1,8 @@
 # Back Up the Camera with a microSD Root Shell (manual, no UART)
 
-> **Advanced / manual procedure (without the wizard).** `./openlsc prepare-backup-sd`, `find-camera` and
-> `backup` do all of this for you ([README](../../README.md#install-quick-start)). Read on to understand or audit what
-> they do, or when you cannot run the wizard.
+> **Advanced / manual procedure.** The [installer card](../../installer/README.md) backs up the whole flash by itself
+> (every partition read twice and compared) before it writes anything. This page is the manual route with a community
+> toolkit card, for an indoor camera, when you want to do or audit each step yourself.
 
 This is an alternative to the UART route in [backup by UART](backup-uart.md). It gets a
 root shell over Wi-Fi by booting the stock firmware from a prepared microSD card. The camera is not
@@ -16,7 +16,7 @@ opened and **nothing is flashed**.
 >   [`4ddict/Action-Smart-Connect-Flasher`](https://github.com/4ddict/Action-Smart-Connect-Flasher) v0.3.2
 >   (commit `b99baf2`), which prepares the same toolkit and runs a backup.
 > - **[OpenLSC]** was written for OpenLSC: OpenLSC reproduces the flasher's stage 1 by hand, minus its Wi-Fi
->   persistence, and adds a second read plus a hash comparison. The wizard's scripted version of this
+>   persistence, and adds a second read plus a hash comparison. A scripted version of this
 >   procedure was run on two cameras; the manual commands below are the same.
 >
 > The toolkit was reverse-engineered on firmware `6.2863.123` (it says it "should work on any version,
@@ -40,7 +40,7 @@ opened and **nothing is flashed**.
 **Do not run `install.sh`** for a backup-only job.
 
 - **[Flasher]** `install.sh` has no option to stop after stage 1. Its only flags are `--help` and
-  `--version`. It is one linear wizard: stage 1 (backup) is followed directly by the firmware build,
+  `--version`. It is one linear script: stage 1 (backup) is followed directly by the firmware build,
   the stage 2 instructions and the flash. Quitting at the right prompt is possible but is a manual
   discipline, not a safeguard.
 - **[Flasher]** Stage 1 also **writes your Wi-Fi network permanently into the CONFIG flash partition**
@@ -61,7 +61,7 @@ so it can be reproduced by hand without the persistent-Wi-Fi part. That is what 
   Prefer a small card (up to 32 GB); larger cards were not tested by OpenLSC.
 - A 2.4 GHz Wi-Fi network the camera can join with DHCP (**[Flasher]**: the camera is 2.4 GHz only),
   and a PC on the same LAN/VLAN.
-- On the PC (the Arch packages are shown; `./openlsc doctor` prints the command for Debian and Ubuntu): `git`, `dosfstools`, `util-linux`, `inetutils` (for `telnet`), `squashfs-tools`, and optionally `nmap`.
+- On the PC (the Arch packages are shown; `bash tools/build/check_host.sh` prints the command for Debian and Ubuntu): `git`, `dosfstools`, `util-linux`, `inetutils` (for `telnet`), `squashfs-tools`, and optionally `nmap`.
 
 ```bash
 sudo pacman -S --needed git dosfstools util-linux inetutils squashfs-tools nmap
@@ -149,7 +149,7 @@ tools/sd/sd_card.sh prepare --mode backup --device /dev/sdX
 tools/sd/sd_card.sh verify  --mode backup --device /dev/sdX   # read-only check of the finished card
 ```
 
-Run by hand it needs a terminal and a typed `ERASE /dev/sdX` (the wizard asks one red yes/no instead). The Wi-Fi SSID and password come from
+It needs a terminal and a typed `ERASE /dev/sdX`. The Wi-Fi SSID and password come from
 `OPENLSC_WIFI_SSID` / `OPENLSC_WIFI_PASS` or are asked (visible; add `--hidden` to hide the password).
 Add `--dry-run --stage-dir DIR` to build the card tree in `DIR` without touching any device. When
 you are done with the card, `tools/sd/sd_card.sh wipe --device /dev/sdX` zero-fills it.

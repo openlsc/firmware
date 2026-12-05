@@ -210,5 +210,4 @@ sub-struct and sharpening that stock re-applies after a day/night switch.
 ## 8. Tests
 
 `tests/night_logic_test.sh`, `leds_test.sh`, `isp_tune_test.sh`, `isp_blocks_test.sh`, `isp_effects_test.sh`,
-`isp_block_diff_test.sh`, `imgq_test.sh`, `image_noise_test.sh`, `control_test.sh`, `wizard_led_test.sh`,
-`wizard_picture_test.sh`.
+`isp_block_diff_test.sh`, `imgq_test.sh`, `image_noise_test.sh`, `control_test.sh`.

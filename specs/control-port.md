@@ -231,6 +231,5 @@ before any hardware initialisation. The helper scripts use it instead of the Bus
 
 ## 8. Tests
 
-`tests/control_test.sh` (with `tests/native/control_test.c`), `ctl_sys_test.sh`, `openlsc_debug_test.sh`,
-`wizard_debug_test.sh`. Motion detection: `md_logic_test.sh`, `preroll_test.sh` (host tests of the logic and of the
+`tests/control_test.sh` (with `tests/native/control_test.c`), `ctl_sys_test.sh`, `openlsc_debug_test.sh`. Motion detection: `md_logic_test.sh`, `preroll_test.sh` (host tests of the logic and of the
 buffer; the detector thread and the lead-in playout were checked on one camera only).

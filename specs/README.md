@@ -4,9 +4,10 @@ This folder describes OpenLSC as it is built today. It is a reference, not a pla
 with the values (ports, paths, limits, defaults, file formats) that a reader needs to implement against it, test it or
 review it. When a spec and the code disagree, the code is right and the spec is a bug: fix the spec.
 
-OpenLSC is an open-source replacement firmware for LSC Smart Indoor 1080p IP cameras (SoC Anyka AK3918AV130). It removes
-the Tuya cloud application, serves local RTSP, has no remote shell, disables Telnet and FTP, and ships a PC-side installer
-(a bash wizard and a Go assistant).
+OpenLSC is an open-source replacement firmware for LSC Smart Indoor 1080p IP cameras (SoC Anyka AK3918AV130) and the LSC
+3225730 solar camera (AK3918AV100 with an AIC8800MC; documented in `docs/av100/`). It removes the Tuya cloud
+application, serves local RTSP, has no remote shell, disables Telnet and FTP, and comes with an SD-card installer
+(`installer/`). These specs describe the indoor camera unless they say otherwise.
 
 ## How specs relate to code and docs
 

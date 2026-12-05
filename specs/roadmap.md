@@ -10,10 +10,10 @@ Status: this file is a list of gaps, not a promise or a schedule.
 
 | Pri | Gap | Detail |
 |---|---|---|
-| P0 | No release key | `tools/release/allowed_signers` holds no key, so a signed kit cannot be authenticated; installers need `--allow-unsigned` |
-| P0 | No published release | `get-kit` and the firmware chooser were only tested against a test server that plays the release host |
+| P0 | No kit signing key | The repository holds no allowed-signers file for kits, so a signed kit cannot be authenticated; `verify_kit.sh` needs `--allow-unsigned` |
+| P0 | No published release | Signed official releases, a published installer card image and the browser builder page are planned, not built |
+| P1 | No owner keys | Only images signed with the key whose public half is `keys/release-ed25519.pub` pass the camera's signature check; owner keys are planned |
 | P1 | Release kit never flashed | A second camera has not been flashed from a release kit (only from development kits) |
-| P1 | Unsigned PC binaries | Windows SmartScreen and macOS Gatekeeper warn; signing hooks are reserved but empty |
 | P2 | Legacy aliases | For Akam installs: the `akam/` SD folder, `/etc/config/akam` (copied to `/etc/config/openlsc` once), `AKAM_MAINTENANCE` and `AKAM_FLASH_I_KNOW` still work, and a migrated camera keeps its MQTT topics and RTSP realm; the aliases are marked for removal at a later release (`tests/openlsc_migrate_test.sh`). The older camyn names are gone |
 
 ## 2. Safety and recovery
@@ -21,10 +21,9 @@ Status: this file is a list of gaps, not a promise or a schedule.
 | Pri | Gap | Detail |
 |---|---|---|
 | P0 | No bootloader or U-Boot recovery path | Only APP is rewritten. A damaged bootloader, kernel or flash needs an external SPI programmer or UART work; nothing in OpenLSC rebuilds or restores UBOOT, KERNEL, ROOTFS or DTB |
-| P0 | Restore to stock never rehearsed | `restore.sh`, `restore` and `update --stock` have never run on a camera |
+| P0 | Restore to stock never rehearsed | `restore.sh` (indoor) has never run on a camera; a return to stock from the installer card is planned |
 | P1 | A flash from the running camera (network update or maintenance telnet) can only be recovered by UART if interrupted half way | By design; a UART adapter should be at hand for the first flash |
-| P1 | Go assistant flash paths never run on hardware | Update, restore, telnet backup and flash, first install, the SD writer (all OSes) |
-| P1 | Native image builder never flashed | `openlsc image --builder native` is opt-in; the hardware gate (a flash on a spare camera with UART) is open, and the QEMU boot check was not done |
+| P1 | Installer card not proven end to end | Only the indoor access point ran on hardware (a stock 3215672.2); see `installer/README.md` |
 | P2 | SD firmware update is unsigned | With the maintenance flag on a card, any `*.bin` flashes the camera. Accepted as physical access; no in-camera signature check is planned |
 | P2 | Secrets in backups | The CONFIG dump holds the Wi-Fi password, the stream hash and the clear-text copy of the stream password. Backups are private by permissions only |
 
@@ -45,7 +44,6 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 | P1 | Microphone off (`audio.mic_enable=0`) and the capture supervisor |
 | P1 | Video bitrate and GOP settings (frame rate is validated) |
 | P1 | MQTT end to end with a real broker and Home Assistant (host-tested only), and its RSS |
-| P1 | Configs on a real camera (host-tested only) |
 | P1 | Stack-protector build boot test |
 | P2 | Idle wakeups, idle CPU, power draw (the measurement table is empty); Wi-Fi power save experiment |
 
@@ -66,7 +64,9 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 | P2 | Sub-stream and extra resolutions | The encoder, ISP crop and DMA pool are sized for 1920x1080 only |
 | P2 | Mirror and flip | The ISP flip ioctl number is known; its payload and the sensor register sequence are not |
 | P2 | More than one RTSP viewer | One client at a time by design (go2rtc restreams) |
-| P2 | Snapshot (JPEG) and motion detection | No JPEG path; motion would be frame differencing on the sub-channel luma or encoder frame-size spikes, off by default |
+| P1 | Camera web interface | Planned: HTTPS, an admin password, everyday settings, and uploading a signed update. Not built |
+| P2 | Snapshot (JPEG) | Planned; no JPEG path yet |
+| P2 | Solar power profiles | Planned; today the solar camera reads `autosleep`, `awake_s` and `event_s` from its power settings |
 | P2 | On-screen display (timestamp) and time zone | The vendor OSD module is not used; needs a reverse-engineering session and a clock |
 | P2 | Hostname change without power cycle | `udhcpc` cannot be restarted live without dropping the address |
 | P2 | 30 fps | Tested, refused: the picture is dark and grainy |
@@ -76,7 +76,6 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 
 | Pri | Gap |
 |---|---|
-| P1 | Windows and macOS (Go assistant): the full-screen interface, SD writer, UAC and `osascript` flows, flash. Linux arm64 untested |
-| P1 | Only camera model `3215672.3` is validated. The `3215672.2` boards are untested; any other camera is unsupported |
-| P2 | The bash wizard has no macOS support and no configs, per-camera key change or firmware chooser |
+| P1 | The build and SD tools run on Linux only (Arch, Debian, Ubuntu; aarch64 untested); other hosts use the development container |
+| P1 | Only camera model `3215672.3` is validated; the solar `3225730` runs on one unit. The `3215672.2` boards are untested; any other camera is unsupported |
 | P2 | Dev-only code in the production daemon: `--grab-then-exit`, the SIGUSR1 frame grab to `/mnt`, the alternate AE (`aec_custom.c`) and Makefile dev variants; the kit ships only `ak_rtsp`, `openlsc-verify`, `camera-relay` and `flash_tool` |

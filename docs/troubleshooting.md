@@ -7,9 +7,9 @@ Words used here: **RTSP** is the protocol the camera uses to send its video (por
 video recorder; **MQTT** is a messaging protocol used by home
 automation; **UART** is the serial port on the camera's board used for recovery.
 
-Real problems met while installing and using OpenLSC, with their fixes. Start with `./openlsc doctor`
-(checks the tools on your PC) and `./openlsc status` (shows which step is done, todo or blocked). The
-wizard keeps a log in `~/.local/state/openlsc/` (it never contains your Wi-Fi password).
+Real problems met while installing and using OpenLSC, with their fixes. For build problems start with
+`bash tools/build/check_host.sh` (checks the tools on your PC). The installer card keeps its log and Wi-Fi
+diagnostics on the card (`installer/log/`).
 
 Back to the [README](../README.md) or the [documentation index](README.md).
 
@@ -18,7 +18,7 @@ Back to the [README](../README.md) or the [documentation index](README.md).
 The camera gets its address by DHCP. Options:
 
 - look at your router's list of clients; the Wi-Fi chip's maker shows up as **AltoBeam**;
-- use the wizard's `find-camera` step (`./openlsc step find-camera`);
+- scan your network for the RTSP port: `nmap -p 554 --open 192.0.2.0/24` (replace the placeholder network with yours);
 - reserve a fixed address for the camera in your router, so it never changes
   ([network hardening](using_openlsc.md#network-hardening)).
 
@@ -34,22 +34,19 @@ tool only accepts whole removable USB or SD disks, never a partition or a system
 ## A multi-line paste ate a prompt
 
 Pasting several lines into a terminal can feed the next line to a prompt before you read it. Paste
-**one command at a time**. The wizard's confirmations are a red yes/no whose default is No, and it
-refuses destructive actions without a real terminal, so a wrong or missing answer means nothing was
-written: run the step again. When you run `tools/sd/sd_card.sh` by hand it still asks for a typed
+**one command at a time**. The destructive tools refuse to run without a real terminal and ask for a typed
+confirmation, so a wrong or missing answer means nothing was written: `tools/sd/sd_card.sh` asks for
 `ERASE <device>`, and on the camera `install_with_flash_tool.sh` asks for `YES` alone on its line.
 
 ## The camera has no network after removing the card
 
 A camera that was never paired with the vendor app has no `/etc/config/wpa_supplicant.conf`. With the
-toolkit card in, the card brings the Wi-Fi up; without it the camera boots with no network, and
-`./openlsc step verify` times out after the power cycle ("the camera is not on the network"). The
-wizard creates that file from the card's Wi-Fi settings during `flash` and `verify` (and never asks you
-to remove the card before), so this mostly happens after a manual install or when the card holds a
-password the wizard cannot copy (it contains a `"`, a `\` or a line break, or is not 8 to 63 characters).
+toolkit card in, the card brings the Wi-Fi up; without it the camera boots with no network. The installer card
+writes the Wi-Fi you type on its page; after a manual install, `preflight_check.sh --ensure-wifi` creates the file
+from the card's Wi-Fi settings, but refuses a password it cannot copy safely (it contains a `"`, a `\` or a line
+break, or is not 8 to 63 characters).
 
-Fix: put the card back, power-cycle, wait two minutes, and either run `./openlsc step verify` again, or on
-the camera (telnet 24) run the same script the wizard uses:
+Fix: put the card back, power-cycle, wait two minutes, and on the camera (telnet 24) run:
 
 ```sh
 sh /tmp/sd/preflight_check.sh --ensure-wifi     # or /mnt/preflight_check.sh; prints WIFI=CREATED or the reason
@@ -111,8 +108,8 @@ from the camera whatever the player does.
 
 Players that send RTCP receiver reports over the same TCP connection (VLC and anything built on
 live555) were dropped after about 13 minutes by older images. This is fixed in the firmware (the
-interleaved RTCP input is now read and discarded properly): update your camera with `./openlsc update`
-(or `./openlsc flash`) using an image built from a current kit.
+interleaved RTCP input is now read and discarded properly): flash an image built from the current source
+([flash and restore](manual/flash-and-restore.md)).
 
 ## Only one viewer works at a time
 
@@ -128,22 +125,27 @@ need.
 
 ## Talk (two-way audio) does not work
 
-`./openlsc talk` and the go2rtc / Home Assistant microphone button use the RTSP audio backchannel (ONVIF Streaming Specification
-Require header) on port 554.
-The camera offers it only with the video password on (`./openlsc rtsp-auth status`), audio out enabled and
+The go2rtc / Home Assistant microphone button uses the RTSP audio backchannel (ONVIF Streaming Specification
+Require header) on the RTSP port.
+The camera offers it only with the video password on (`openlsc_rtsp_auth.sh status` on the camera), audio out enabled and
 `audio.talk_enable=1`; otherwise it answers `551 Option not supported` and clients fall back to plain
 video. A second client gets `503` while another one is connected (the same single-client limit as above: let
 go2rtc be the only client). The full list of causes, the counters to read (`audio.talk_*`) and the
 configuration examples are in [two-way audio](two_way_audio.md).
 
-## Video settings (`./openlsc video`): bitrate, frame rate, key frames
+## Video settings: bitrate, frame rate, key frames
 
-- The values are saved in `/etc/config/openlsc/video` on the camera (mode 0600; removed again when every value is back to its default) and read **once, when the video service (`ak_rtsp`) starts**: the hardware encoder cannot be changed while it runs. `./openlsc video bitrate 900` therefore says "applies at the next restart of the video service" and asks whether to restart it now (default No). Yes only runs `kill the ak_rtsp pid`: the camera's own wrapper starts it again within a few seconds; nothing else is touched (the hardware watchdog `/usr/bin/watchdog` never). If you answer No, the new values apply at the next reboot.
-- `./openlsc video` shows the saved values and warns "saved but not running yet" while they differ from what the running encoder uses.
+- The keys are `video.bitrate_cfg`, `video.fps_cfg` and `video.gop_cfg` on port 8091, writable only from the camera
+  itself: in a root shell, `ak_rtsp ctl SET video.bitrate_cfg 900`. The values are saved in `/etc/config/openlsc/video`
+  (mode 0600; removed again when every value is back to its default) and read **once, when the video service
+  (`ak_rtsp`) starts**: the hardware encoder cannot be changed while it runs. Restart it with `kill` on the `ak_rtsp`
+  process: the camera's own wrapper starts it again within a few seconds; nothing else is touched (never the hardware
+  watchdog `/usr/bin/watchdog`). Otherwise the new values apply at the next reboot.
+- `GET video.cfg_pending` is `1` while the saved values differ from what the running encoder uses.
 - Allowed values: bitrate 500 to 3000 kbit/s (it is a ceiling for the variable-bitrate encoder, not a fixed rate: a still scene stays well under it), fps 10, 15, 20 or 25 (the frame rates for which the sensor timing was checked on a real camera: it delivered exactly that rate over RTSP with no encoder error; 30 was tested too and is refused because the picture came out dark, grainy and nearly grey), key frame interval 1 to 4 seconds (shorter = quicker start of a viewer and faster recovery after a lost packet, bigger stream). A bad line in the file is ignored with a line in the log and that value stays at its default.
-- What a higher frame rate costs (20 or 25 fps): the longest exposure is one frame time, so it gets shorter (25 fps: 40 ms instead of 66 ms at 15 fps). In daylight the picture is the same as at 15 fps, but in dim light it gets darker and grainier, and night mode starts earlier. With a bitrate cap, each frame gets fewer bits at the same cap: raise the cap (`./openlsc video bitrate N`) if the Wi-Fi allows it, or the picture gets softer. Night mode always runs at 10 fps, whatever is configured. If dim scenes look worse than before, go back to `./openlsc video fps 15`.
+- What a higher frame rate costs (20 or 25 fps): the longest exposure is one frame time, so it gets shorter (25 fps: 40 ms instead of 66 ms at 15 fps). In daylight the picture is the same as at 15 fps, but in dim light it gets darker and grainier, and night mode starts earlier. With a bitrate cap, each frame gets fewer bits at the same cap: raise the cap if the Wi-Fi allows it, or the picture gets softer. Night mode always runs at 10 fps, whatever is configured. If dim scenes look worse than before, go back to 15 fps.
 - Resolution (always 1920x1080) and flip/mirror (ceiling mount) cannot be changed in this version.
-- If the picture is wrong after a change (no video, a reboot loop): remove the file from a root shell on the camera (`rm /etc/config/openlsc/video`) and restart `ak_rtsp`, or run `./openlsc video bitrate 1536 fps 15 gop 2`.
+- If the picture is wrong after a change (no video, a reboot loop): remove the file from a root shell on the camera (`rm /etc/config/openlsc/video`) and restart `ak_rtsp`.
 
 ## VLC cannot open the stream, or hardware decoding fails
 
@@ -159,11 +161,11 @@ configuration examples are in [two-way audio](two_way_audio.md).
 
 ## 401 Unauthorized, or a password prompt on the stream
 
-The stream is protected by a password when you (or the wizard, at your request) switched on the RTSP
-login. Check it:
+The stream is protected by a password when you switched on the RTSP login (with the installer card or
+`openlsc_rtsp_auth.sh`). Check it in a root shell on the camera:
 
-```bash
-./openlsc rtsp-auth status
+```sh
+openlsc_rtsp_auth.sh status
 ```
 
 - **`401 Unauthorized`, or the player asks for credentials:** use
@@ -172,31 +174,20 @@ login. Check it:
 - **Still 401 with the right password:** special characters in the password must be URL-encoded in the
   address: `@` is `%40`, `:` is `%3A`, `/` is `%2F`, `?` is `%3F`, `#` is `%23`, `%` is `%25`, a space is
   `%20`. The quickest test is a password with letters and digits only
-  (`./openlsc rtsp-auth set`). The user name takes letters, digits and `. _ @ + -`.
+  (set it again with the installer card or `openlsc_rtsp_auth.sh set USER`). The user name takes letters, digits and `. _ @ + -`.
 - **Several wrong tries in a row:** the camera slows the answers down (up to 2 seconds) and closes the
   connection after 5 failures; wait a minute, then try again with the right password.
-- **Forgot the password:** the wizard cannot show it (root can read `/etc/config/openlsc/credentials` from a
-  root shell on the camera, but do not rely on it). `./openlsc rtsp-auth disable` removes it (and the stored copy),
-  `./openlsc rtsp-auth set` sets a new one.
+- **Forgot the password:** set a new one with the installer card. In a root shell on the camera,
+  `openlsc_rtsp_auth.sh disable` removes it (and the stored copy), `openlsc_rtsp_auth.sh set USER` sets a new one
+  (root can also read `/etc/config/openlsc/credentials`, but do not rely on it).
 - **`no plain copy` in `status`:** the camera has the RTSP login but not the clear-text copy
   `/etc/config/openlsc/credentials` (set by an older image or by hand). No service in the image reads that copy today;
-  `./openlsc rtsp-auth set` writes it again.
+  `openlsc_rtsp_auth.sh set USER` writes it again.
 - **`INVALID` in `status`:** the credentials file is damaged. The camera then refuses every request
-  until you run `./openlsc rtsp-auth set` or `disable`.
+  until you run `openlsc_rtsp_auth.sh set USER` or `disable`.
 - **A player that was working stops after you changed the password:** expected; it is disconnected and
   must log in again with the new one.
-- **`rtsp-auth` says the command is missing:** your image is older than this feature; flash a new one
-  (`./openlsc update`). Without it the stream is open, as before.
 - Frigate and go2rtc: put the credentials in the stream URL as above (URL-encoded).
-
-## A transfer from the camera hangs or fails
-
-During the backup the camera listens and your PC connects to it (the PC never needs an inbound
-connection, so its firewall is not the cause). Check that the PC and the camera are on the same network,
-that the router's "AP isolation" or "client isolation" is off, and that the camera still answers
-(`ping <camera-ip>`). The wizard retries each file three times and checks size and hash. If it still
-fails, the dumps are on the card: copy them by hand and pass the folder with `--backup-dir`
-([manual backup](manual/backup-sd.md#9-copy-to-the-pc-and-verify-there)).
 
 ## `nc` stays waiting on a Telnet session
 
@@ -206,25 +197,17 @@ output you wanted. The image has no Telnet server: port 24 is only open when a m
 own Telnet hook is in the camera ([maintenance flag](manual/no-remote-shell.md#3-maintenance-flag)); with no card it is
 closed on purpose.
 
-## GitHub error 5xx while downloading (bootstrap or `get-kit`)
+## GitHub error 5xx while downloading (bootstrap)
 
-A `502` or `503` from GitHub is temporary. The bootstrap already retries by itself; if it still
-fails, wait a few minutes and run the step again (`./openlsc step get-kit`). With no network, use a kit
-you already have (`./openlsc get-kit --kit FILE`) or run the bootstrap offline
-(`bash tools/build/bootstrap.sh --offline`).
-
-## Downloads behind a proxy
-
-`get-kit` and the SD toolkit download read `HTTPS_PROXY` (or `https_proxy`) and `NO_PROXY` (or
-`no_proxy`). Use an HTTP proxy that supports CONNECT, for example
-`HTTPS_PROXY=http://proxy.example:3128 ./openlsc get-kit`. SOCKS proxies are not supported; use an HTTP
-CONNECT proxy via `HTTPS_PROXY`. Localhost and loopback addresses are never sent through the proxy.
+A `502` or `503` from GitHub is temporary. `tools/build/bootstrap.sh` already retries by itself; if it still
+fails, wait a few minutes and run it again. With no network, run it offline from what is already in
+`tools/.cache` (`bash tools/build/bootstrap.sh --offline`).
 
 ## An NVR or app does not find the camera
 
 The camera has no device discovery: add it by hand as a generic RTSP camera with its address,
 `rtsp://<user>:<password>@<camera-ip>:554/` (any path gives the same stream; URL-encode special characters of the
-password). Only 554 and 8091 listen; 80/tcp and 3702/udp are closed. go2rtc, Frigate and Home Assistant all take
+password). Only the RTSP port and 8091 listen; 80/tcp and 3702/udp are closed. go2rtc, Frigate and Home Assistant all take
 the RTSP address.
 
 ## The router still shows the old camera name
@@ -244,21 +227,21 @@ hardware yet**: an earlier build used a wrong ioctl number for the amplifier and
 should be audible. The route and amplifier are switched on at start, then off again after 2 seconds of
 silence, and on during a beep and for 2 seconds after.
 
-From your PC the wizard does it over SSH (port 8091 is read-only from the network; the wizard sends the
-lines from the camera itself, as `./openlsc led` does). No confirmation is asked:
+Port 8091 is read-only from the network, so these lines are sent from the camera itself, in a root shell (UART
+or maintenance telnet). The volume, the beep and the talk switch are also MQTT entities ([MQTT](mqtt.md)). No
+confirmation is asked:
 
-```bash
-./openlsc audio                  # 1. Is it running? volume, speaker on/off, talk on/off, underruns and drops
-./openlsc audio volume 30        # 2. Volume 0 to 100 (saved on the camera)
-./openlsc audio beep             #    A short 1 kHz tone (about 1 s); fails with "audio out is not running" when the speaker is off
-./openlsc audio off              # 3. Speaker off (at once, and it stays off after a reboot)
-./openlsc audio on               #    Speaker on; the camera says when it only starts after a reboot
-./openlsc audio talk off         #    Soft switch of the network talk (RTSP audio backchannel); `on` to allow it again
-./openlsc audio mic off          #    Microphone off: never opened, no audio track in the stream (needs a reboot); `mic on` undoes it
+```sh
+ak_rtsp ctl LIST | grep -E 'audio\.(out|talk|mic)_'   # 1. Is it running? volume, speaker on/off, talk on/off, underruns and drops
+ak_rtsp ctl SET audio.out_volume 30                  # 2. Volume 0 to 100 (saved on the camera)
+ak_rtsp ctl SET audio.out_test 1                     #    A short 1 kHz tone (about 1 s); "audio out is not running" when the speaker is off
+ak_rtsp ctl SET audio.out_enable 0                   # 3. Speaker off (saved; 1 turns it on, "(restart to apply)" when it only starts after a reboot)
+ak_rtsp ctl SET audio.talk_enable 0                  #    Soft switch of the network talk (RTSP audio backchannel); 1 to allow it again
+ak_rtsp ctl SET audio.mic_enable 0                   #    Microphone off: never opened, no audio track in the stream (applies at the next start); 1 undoes it
 ```
 
 The hardware gain, the route (source), the amplifier mode and the volume sweeps below are developer
-experiments with no wizard command. Run them in a root shell on the camera (UART or maintenance telnet), where port 8091
+experiments. Run them in the same root shell, where port 8091
 accepts writes; reads (`GET`, `LIST`) also work from the PC with `nc`. The answer starts with `OK` or `ERR`.
 
 ```bash
@@ -297,12 +280,12 @@ need no permission) or the serial console: lines starting with `[audio_out]` sho
   silent until `ak_rtsp` restarts.
 - **Saved settings:** `audio.out_volume`, `audio.out_gain` and `audio.out_source` are saved like `enable`
   (only when the value changes), so the last tuning survives a restart. `audio.out_amp` is not saved.
-- **Turn it off:** `./openlsc audio off` silences it at once and the choice is saved in
-  `/etc/config/openlsc/audio_out` (`enable=0`), so it stays off after a restart. `./openlsc audio on` turns it back
-  on; when `ak_rtsp` started with it off, the wizard says the speaker only starts after the camera is rebooted.
-- **`audio out is not running`** (from `./openlsc audio beep`): it was disabled or failed at boot; see
-  `./openlsc audio` (state) and the `[audio_out]` log lines.
-- **Sound over the network:** `./openlsc talk test`, `./openlsc talk` and `./openlsc say FILE` send sound to this speaker
+- **Turn it off:** `SET audio.out_enable 0` from the camera silences it at once and the choice is saved in
+  `/etc/config/openlsc/audio_out` (`enable=0`), so it stays off after a restart. `SET audio.out_enable 1` turns it back
+  on; when `ak_rtsp` started with it off, the answer says `(restart to apply)`: the speaker starts after a reboot.
+- **`audio out is not running`** (from `SET audio.out_test 1`): it was disabled or failed at boot; see
+  `audio.out_state` and the `[audio_out]` log lines.
+- **Sound over the network:** an RTSP backchannel client (go2rtc, Home Assistant's WebRTC card) sends sound to this speaker
   through the RTSP port ([two-way audio](two_way_audio.md)). A client that streams G.711 silence does not
   switch the amplifier on: the amp follows sound above about -56 dBFS.
 
@@ -313,28 +296,28 @@ after 1, 2, 4, 8, 16, 32, then 60 seconds (it used to give up until the next reb
 `[audio] capture down, retrying` and then `capture recovered`. Sound returns by itself; players that dropped the
 audio track during the gap may need a reconnect.
 
-If you do not want the microphone at all (privacy, less work for the camera): `./openlsc audio mic off`, then power
-cycle the camera. With the microphone off the capture device is never opened and the stream has **no audio track**
+If you do not want the microphone at all (privacy, less work for the camera): `ak_rtsp ctl SET audio.mic_enable 0` in a
+root shell on the camera, then power cycle it. With the microphone off the capture device is never opened and the stream has **no audio track**
 (video only), which every player accepts; a track that never carries data makes some players wait for it.
-`./openlsc audio` shows `Microphone: on` or `off`; `./openlsc audio mic on` and a reboot bring it back. The setting is
+`GET audio.mic_enable` shows `1` or `0`; `SET audio.mic_enable 1` and a reboot bring it back. The setting is
 `mic_enable` in `/etc/config/openlsc/audio_out`, saved like the speaker settings.
 
 ## The camera clock is wrong (1970 or the build date)
 
 The camera has no battery clock: it starts in the past after every power cut. Nothing sets it unless you ask:
-`./openlsc ntp set ntp.example.net` (you choose the server: there is no default one; your router's address works, up to 3 servers) makes it ask those servers at start-up
-and every 6 hours (UDP 123, outgoing only); `./openlsc ntp status` shows the clock and `./openlsc ntp off` removes the
-setting. If `./openlsc ntp status` still shows a year near 1970, the camera cannot reach the server (outgoing UDP 123 is blocked, or the name does not resolve): try your router's address or an IPv4 address. Without a clock
+NTP servers set with the installer card, or `openlsc_ntp.sh set ntp.example.org` in a root shell on the camera (you choose the server: there is no default one; your router's address works, up to 3 servers), make it ask those servers at start-up
+and every 6 hours (UDP 123, outgoing only); `openlsc_ntp.sh status` shows the clock and `openlsc_ntp.sh off` removes the
+setting. If `openlsc_ntp.sh status` still shows a year near 1970, the camera cannot reach the server (outgoing UDP 123 is blocked, or the name does not resolve): try your router's address or an IPv4 address. Without a clock
 the RTCP sender reports carry a wrong date; the video itself is not affected. `GET sys.time_set` on port 8091 is
 `1` once the year is 2024 or later. The helper is `/usr/sbin/openlsc_ntp.sh`, it logs to `/tmp/openlsc_ntp.log`.
 
 ## Port 8091 refuses SET ("read-only mode")
 
 `SET`, `SAVE` and `RESET` from another machine answer `ERR read-only mode, see openlsc_debug.sh`: this is by design,
-the port has no password. Reading (`LIST`, `GET`) always works. To change settings from the PC (for example with the
-tuning tool), open debug mode for a while with `./openlsc debug on [MINUTES]` (default 60, up to 1440), and close it
-with `./openlsc debug off`; it also ends at the timeout and at every reboot. For everyday settings use `./openlsc led`,
-`audio`, `picture` and `video`, which write from the camera itself. While debug mode is on, the log lines and the
+the port has no password. Reading (`LIST`, `GET`) always works. To change settings from the PC, open debug mode for a while with
+`openlsc_debug.sh on [MINUTES]` in a root shell on the camera (default 60, up to 1440), and close it with
+`openlsc_debug.sh off`; it also ends at the timeout and at every reboot. A `SET` from the network in debug mode
+changes the running value only; a `SET` from the camera itself (`ak_rtsp ctl SET ...`) is saved. While debug mode is on, the log lines and the
 Wi-Fi name and MAC address on 8091 are visible to the network too.
 
 ## The camera restarted itself, or the stream came back after a gap
@@ -370,7 +353,7 @@ The image therefore starts `ak_rtsp klog` (shown as `openlsc_klog` in `ps`) inst
   `sh (102): drop_caches: 3` are the same message;
 - everything else is forwarded unchanged with its original priority (`kern.err` stays `kern.err`).
 
-If a signal kills it, it is restarted (up to 5 crashes in a row; a run longer than a minute resets the count and a plain `kill` is not counted); if it cannot start or keeps crashing, the stock `klogd -n` runs instead (`./openlsc`'s `openlsc_hwcheck.sh` warns about it). Check with
+If a signal kills it, it is restarted (up to 5 crashes in a row; a run longer than a minute resets the count and a plain `kill` is not counted); if it cannot start or keeps crashing, the stock `klogd -n` runs instead (`openlsc_hwcheck.sh` warns about it). Check with
 `ps | grep klog`. Kernel messages are also still on the serial console and in `dmesg`, unfiltered.
 
 ## The camera falls off the Wi-Fi and does not come back
@@ -383,6 +366,6 @@ up; if not, send that log.
 
 ## Still stuck
 
-Run `./openlsc status`, read the end of the log in `~/.local/state/openlsc/`, and open an issue on the
-project's repository with the step name and the (redacted) log. Never attach your backup or keys. For
+Open an issue on the project's repository with what you did, what you saw, and the (redacted) logs: the
+installer card's `installer/log/`, `openlsc_hwcheck.sh` output, or the camera's log lines. Never attach your backup or keys. For
 a camera that no longer boots, see [recovery](manual/flash-and-restore.md#5-restore).

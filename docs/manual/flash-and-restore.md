@@ -1,9 +1,9 @@
 # Flashing and Restoring (manual procedures)
 
-> **Advanced / manual procedure (without the wizard).** `./openlsc flash`, `./openlsc update` and `./openlsc restore`
-> run these routes for you, with the same checks and a red yes/no (default No) before any write
-> ([README](../../README.md#install-quick-start)). Use this page to understand them, audit them, or when you cannot run
-> the wizard.
+> **Advanced / manual procedure.** On a stock camera, the [installer card](../../installer/README.md) backs up the
+> flash, writes the image with read-back verification, and writes the stock firmware back when the new image does not
+> verify. This page is for the indoor camera (LSC 3215672): the manual routes behind that, the reflash of a camera that
+> already runs OpenLSC, and the restore. The solar camera has its own card scripts (section 4 and 5).
 
 > **RISK.** Writing the SPI NOR can brick the camera. Restoring is **not guaranteed** to work (section
 > 5). Do not start without a verified 8-partition backup ([backup guide](backup-uart.md)). A UART
@@ -66,7 +66,7 @@ touch "$SD/OPENLSC_MAINTENANCE"               # UART route only; the other route
 sync
 ```
 
-Shortcut (this is what `./openlsc prepare-flash-sd` does): on a card already prepared with
+Shortcut: on a card already prepared with
 `tools/sd/sd_card.sh` (backup or first-boot card), the flash files are added in one go, with the image name, the 5 MiB size of `mtdblock7.bin`, one image only
 and no `*.bin` at the root all checked, then verified:
 
@@ -90,9 +90,14 @@ Three routes, from the least to the most hardware:
 
 | Route | Needs | Used by | Status |
 |---|---|---|---|
-| [Maintenance telnet](#first-flash-without-uart-from-the-stock-firmware) on a stock camera (first install), then [from the OpenLSC maintenance telnet](#reflashing-over-the-maintenance-telnet-validated-on-hardware) | the flash card, no UART | `./openlsc flash` | validated on hardware |
-| [Network update](#reflashing-from-the-running-camera-without-uart) (`openlsc-ota`, signed image) | a camera already running OpenLSC, on the network, no card | a management server through the camera relay | residual risk |
+| [Installer card](../../installer/README.md) on a stock camera (first install) | the installer card, no UART | the card's own scripts | not yet proven on hardware |
+| [Maintenance telnet](#first-flash-without-uart-from-the-stock-firmware) on a stock camera (first install), then [from the OpenLSC maintenance telnet](#reflashing-over-the-maintenance-telnet-validated-on-hardware) | the flash card, no UART | by hand | validated on hardware |
+| [Network update](#reflashing-from-the-running-camera-without-uart) (`openlsc-ota`, signed image) | a camera already running OpenLSC, on the network, no card | a root shell, or a management server through the camera relay | residual risk |
 | UART `init=/bin/sh` shell (below) | a UART adapter | by hand only | the safety net |
+
+The solar camera (LSC 3225730) is flashed by the installer card, or by the one-shot card that `compose.py` writes to
+`build/av100/app2-candidate/card-flash/` (`test_shell/go`: on a stock camera, APP2 written, read back and compared, stock written back on a mismatch); see
+[app2-format](../av100/app2-format.md). A camera that runs OpenLSC takes the signed network update.
 
 ### UART route
 
@@ -111,7 +116,7 @@ ls -l /mnt/custom_firmware /mnt/flash_tool
 sh /mnt/install_with_flash_tool.sh
 ```
 
-The script prints the image `md5sum` (compare it with the PC value), asks you to type `YES` (the wizard sends it only after your own yes), then runs
+The script prints the image `md5sum` (compare it with the PC value), asks you to type `YES`, then runs
 `flash_tool <image> /dev/mtd7`.
 
 ### Verify before you touch the power
@@ -143,7 +148,7 @@ After the boot, continue with the [test plan](../hardware-test-checklists.md) an
 ### First flash without UART (from the stock firmware)
 
 This is the variant for a camera that has only been opened through the microSD toolkit shell of the
-[SD backup guide](backup-sd.md); it is what `./openlsc flash` does on a stock camera, and it was
+[SD backup guide](backup-sd.md); it is the route that was used for the first installs, and it was
 validated on hardware. The flashing itself is the upstream path (`install_with_flash_tool.sh` run live
 over the toolkit's Telnet on **stock** firmware), so the stock `/usr` (APP) is mounted and in use while it
 is erased: if the write dies half-way, only UART or an SPI programmer recovers the APP.
@@ -185,7 +190,7 @@ ls -l /etc/config/wpa_supplicant.conf /etc/config/passwd
 ```
 
 Will the camera rejoin your Wi-Fi after the flash? Only if `/etc/config/wpa_supplicant.conf` exists:
-the wizard creates it when missing (`--ensure-wifi` above), and a boot without a card with Wi-Fi saved was
+`preflight_check.sh --ensure-wifi` creates it when missing, and a boot without a card with Wi-Fi saved was
 validated on hardware. What the real dump shows (CONFIG `mtdblock6` and the stock APP scripts, read on the PC): `wpa_supplicant.conf`
 exists (223 bytes, one `network` block with an `ssid` and a `psk`, `key_mgmt` list including
 `WPA-PSK`); `ethernet.sh` (run by `service.sh`, not by `anyka_ipc`) starts `wpa_supplicant -c
@@ -202,7 +207,7 @@ not touch CONFIG. The router must still accept the saved credentials (same SSID,
   used to write it, and `ak_rtsp_wrapper.sh` only starts Wi-Fi when this file exists. The SD backup
   route does **not** write it (the toolkit keeps the Wi-Fi settings in RAM). If it is missing, the
   camera will boot OpenLSC without a network. Create it first, from the same shell, with the block
-  below (the wizard's `--ensure-wifi` writes the same format, validated on hardware; this is a
+  below (`preflight_check.sh --ensure-wifi` writes the same format, validated on hardware; this is a
   deliberate write to CONFIG).
 - `/etc/config/passwd` should exist (the stock `/etc/passwd` is a symlink to it); `preflight_check.sh`
   reports it when it is missing or empty.
@@ -236,7 +241,7 @@ Read the `FAULT SUMMARY` and the success line in full. On any error, **do not po
 the script; if it still fails, go to "Without UART: what can be recovered" in section 5.
 
 **5. Prepare the first OpenLSC boot (recommended: the "first-boot" card).** Power off by hand (unplug
-USB-C) and swap the card for a **second, dedicated card** prepared on the PC (the wizard does this in `prepare-flash-sd`) with
+USB-C) and swap the card for a **second, dedicated card** prepared on the PC with
 `tools/sd/prepare_first_boot_sd.sh`:
 
 ```bash
@@ -443,9 +448,15 @@ your backup, then power cycle by hand.
 Restoring the APP leaves CONFIG alone, so the OpenLSC and Wi-Fi settings stay. That is
 harmless for stock.
 
-Go assistant: `openlsc update --stock` (or "Stock firmware (from your backup)" in the "Which firmware?" list of
-"Update this camera") runs the same restore command with the same gates (a backup of the stock firmware re-hashed now, the
-red box, default No). It uses the maintenance telnet and the card. It has never been tried on a real camera.
+A return to stock from the installer card is **planned**. The card already writes the stock APP back by itself when
+the new image does not verify during an install.
+
+### Solar camera: back to the stock APP2
+
+`firmware/board/av100/rescue/restore-stock.sh`, copied to the card as `openlsc/rescue.sh` together with your stock
+APP2 as `openlsc/app2-stock.bin`, writes the stock APP2 back at the next boot, verifies it and reboots into stock
+([SD rescue scripts](../../firmware/board/av100/rescue/README.md)). It works in the image's safe mode and needs no
+network.
 
 ### Back to full stock
 

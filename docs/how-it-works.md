@@ -1,7 +1,8 @@
 # How OpenLSC works on this camera
 
-For curious users and hackers. You do not need this page to install OpenLSC. The exact values (ports, limits, file
-formats) are in [`specs/`](../specs/README.md); this page explains the picture and links there.
+For curious users and hackers. This page describes the indoor camera (LSC 3215672); the solar camera has
+[its own pages](av100/README.md). The exact values (ports, limits, file formats) are in [`specs/`](../specs/README.md);
+this page explains the picture and links there.
 
 ## The idea in one minute
 
@@ -41,7 +42,8 @@ register maps and flash layouts: OpenLSC does not support them.
 | `CONFIG` (mtd6) | `0x2c0000` | 256 KB | JFFS2, read-write, on `/etc/config` | written at run time (settings, keys) |
 | `APP` (mtd7) | `0x300000` | 5120 KB | SquashFS (xz), on `/usr` | **replaced by the OpenLSC image** (exactly 5 242 880 bytes) |
 
-The installer compares the camera's whole partition table with this one and refuses a different layout.
+The image build refuses a backup with a different partition table, and the installer card writes only over a stock
+APP it recognises by its hash.
 
 ## What OpenLSC replaces, what stays stock
 
@@ -129,9 +131,11 @@ A backup of `CONFIG` therefore contains your Wi-Fi password and the video passwo
 - **Telnet and FTP:** the stock launch lines are removed at build time, and a build gate refuses an image in which any
   script still starts them. Nothing on the camera has to close them.
 - **Control port 8091:** has no login, so it is read-only from the network. Writes are accepted from the camera itself
-  (loopback, used by the helper scripts). **Debug mode** (`./openlsc debug on`, 60 minutes by default, RAM only)
-  temporarily lets the network write.
+  (loopback, used by the helper scripts). **Debug mode** (`openlsc_debug.sh on` in a root shell on the camera, 60
+  minutes by default, RAM only) temporarily lets the network write.
 - **RTSP:** one optional user and password (Digest). Talk needs it.
+- **Updates:** the network update checks an ed25519 signature trailer against the release keys built into the image
+  before it writes anything.
 - **Maintenance flag:** a microSD card holding `OPENLSC_MAINTENANCE` can run code as root at boot. Treat the card slot as
   physical access.
 - **Network:** never expose ports 554 or 8091 to the Internet. Use a VPN. [Advice](using_openlsc.md#security-notes).
@@ -155,8 +159,8 @@ image. The software `reboot` is unreliable on this hardware, so you unplug and r
 - **Update (OpenLSC to OpenLSC):** the signed network update (`openlsc-ota`) writes the new APP image from RAM, only the blocks
   that differ, with read-back verification; or a flash from the UART or maintenance telnet shell with
   `install_with_flash_tool.sh`. [Details](manual/flash-and-restore.md#reflashing-from-the-running-camera-without-uart).
-- **Restore to stock:** from your own backup, `./openlsc restore` writes the stock APP back. It has never been rehearsed on
-  a camera, so treat it as likely but not guaranteed.
+- **Restore to stock:** from your own backup, `restore.sh` writes the stock APP back from the UART console. It has never
+  been rehearsed on a camera, so treat it as likely but not guaranteed.
 - **Recovery** if the camera does not boot or has no network: the maintenance microSD card, then the UART shell, then
   an external SPI programmer. Because the boot loader, kernel and root file system are never written, the UART route
   normally still works. Procedures: [flash and restore](manual/flash-and-restore.md#5-restore), and

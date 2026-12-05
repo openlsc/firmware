@@ -41,6 +41,10 @@ Vendor files are never distributed. The planned flow:
 4. After that, the camera is managed from its own **web interface** (HTTPS); MQTT is optional; the installer card
    stays the fallback for everything, including a return to stock.
 
+What exists today: the installer card (backup, settings, flash) and the images are built from source
+([installer/README.md](installer/README.md), [docs/manual/build.md](docs/manual/build.md)). The browser page, the web
+interface and signed official releases are planned, not built yet.
+
 ## Repository
 
 | Path | What |

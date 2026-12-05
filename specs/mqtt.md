@@ -140,5 +140,5 @@ A command that asks for the value the camera already has is acknowledged without
 ## 7. Tests
 
 `tests/mqtt_codec_test.sh`, `mqtt_ha_test.sh`, `mqtt_svc_test.sh` (a fake broker; AddressSanitizer and UBSan),
-`openlsc_mqtt_test.sh`, `wizard_mqtt_test.sh`, `control_test.sh`, `hwcheck_test.sh` (`MQTT is on: ak_rtsp holds one outbound
+`openlsc_mqtt_test.sh`, `control_test.sh`, `hwcheck_test.sh` (`MQTT is on: ak_rtsp holds one outbound
 TCP connection`).

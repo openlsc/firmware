@@ -2,9 +2,9 @@
 
 **Will OpenLSC run on my camera?** Read this page before you flash anything.
 
-OpenLSC has run on real cameras of **one** model: the LSC Smart Indoor 1080p, article `3215672.3` (two units). Everything
-else is untested, and a camera with a different flash layout is refused by the installer. What OpenLSC does on the
-supported camera: [features](features.md).
+OpenLSC has run on real cameras of two models: the LSC Smart Indoor 1080p, article `3215672.3` (two units), and the LSC
+solar/battery outdoor PTZ camera, article `3225730` (one unit). Everything else is untested. What OpenLSC does on the
+indoor camera: [features](features.md); on the solar camera: [its pages](av100/README.md).
 
 ## Is my camera compatible?
 
@@ -12,14 +12,17 @@ supported camera: [features](features.md).
    codes such as `3215672.3  SI D26228`. Photos: [hacking guide](hacking.md#photos-of-the-board); the photo
    [images/8.jpg](../images/8.jpg) shows a `3215672.2` label.
 2. Look for the article number in the table below.
-3. Run `./openlsc`. Its `backup` and `image` steps show a verdict from
-   [`kit/models/`](../kit/models/) (one file per camera model). The verdict is decided by the
-   **sha256 of your stock APP partition**: a match with a validated line continues; anything else is "untested" (a
-   warning and an explicit yes). The kernel line is compared and only warns. The flash layout is checked separately:
-   the whole 8-line partition table (`/proc/mtd`) must match exactly, otherwise the wizard refuses. This is a safety
-   net, not a guarantee.
+3. Two checks look at the firmware itself:
+   - the **installer card** writes only over a stock firmware it knows by its hash; on any other firmware it writes
+     nothing and offers a flash backup instead ([installer card](../installer/README.md));
+   - the **indoor image build** (`build_firmware.sh --backup-dir`) compares your backup with
+     [`kit/models/`](../kit/models/) (one file per camera model). The verdict is decided by the **sha256 of your stock
+     APP partition**: a match with a validated line continues; anything else is "untested" and needs
+     `--i-understand-untested`. The kernel line is compared and only warns. A different flash layout is always refused.
 
-If you are not sure, do not flash. Make the backup (it changes nothing on the camera) and report what the wizard says
+   These are safety nets, not a guarantee.
+
+If you are not sure, do not flash. Make the backup (it changes nothing on the camera) and report what you found
 ([Report your camera](#report-your-camera)).
 
 ## Cameras
@@ -30,10 +33,11 @@ not expected to work.
 | Status | Camera | Article no. and SI code | Notes |
 |---|---|---|---|
 | validated | LSC Smart Indoor 1080p (sold at Action) | `3215672.3`, SI `D26228` | 2 units tested, see below |
-| untested | LSC Smart Indoor 1080p (sold at Action) | `3215672.2`, SI `B26101` / `C26101` | The upstream project ran its `ak_rtsp` on a unit of this model. OpenLSC's installer and image were never run on it |
-| not supported | Other Anyka or Tuya cameras | any | `ak_rtsp` is specific to the AK3918AV130 SoC and the GC20C3 sensor. Older rectangular boards (AK3918EV200, GK7102) use other register maps and layouts. The wizard warns and refuses a different flash layout |
+| untested | LSC Smart Indoor 1080p (sold at Action) | `3215672.2`, SI `B26101` / `C26101` | The upstream project ran its `ak_rtsp` on a unit of this model. The installer card knows its stock APP and its access point ran on one; an OpenLSC image was never run on it |
+| runs on one unit | LSC Solar/battery outdoor PTZ | `3225730` | Anyka AK3918AV100 with an AIC8800MC supervisor; see [solar camera](av100/README.md) |
+| not supported | Other Anyka or Tuya cameras | any | `ak_rtsp` supports only the two boards above. Older rectangular boards (AK3918EV200, GK7102) use other register maps and layouts. The image build refuses a different flash layout |
 
-**The validated model**
+**The validated indoor model**
 
 | Item | Value |
 |---|---|
@@ -65,13 +69,13 @@ release carries it: it is part of the kit file name (`openlsc-kit-<model-id>-X.Y
 (`model=<model-id>` in its `MANIFEST.txt`). The same hardware sold under another article number keeps its id; a different
 board, SoC, flash layout or stock firmware family gets a new one.
 
-What the model file holds: the display name, the article numbers, the SoC, the flash size, the partition layout the installer
+What the model file holds: the display name, the article numbers, the SoC, the flash size, the partition layout the build
 requires, and the stock firmware fingerprints (kernel string, sha256 of the stock APP, squashfs format, BusyBox) each with a
 status: `validated`, `reported` or `untested`.
 
-`openlsc` recognises the model of your camera from the stock firmware of your backup (or from the manifest of an OpenLSC camera),
-shows it in `openlsc status`, lists only the firmware releases that have a kit for it, and refuses a kit made for another
-model. A model that a newer firmware release no longer ships simply does not see that release.
+`build_firmware.sh` reads these files to give its verdict on your backup, and `kit/verify_kit.sh --expect-model ID`
+refuses a kit made for another model. The solar camera has no model file yet: `compose.py` checks the owner's partitions
+against the SHA-256s of the one verified stock firmware.
 
 ## Adding a new model
 
@@ -81,13 +85,11 @@ Several LSC cameras are planned; a new model needs real hardware, not only a new
    code on the label, `cat /proc/cpuinfo`, `cat /proc/mtd`, `uname -r` and `uname -v`, and the sha256 of the stock APP
    partition. If the sensor, the IR or LED wiring or the register maps differ, `ak_rtsp` needs code changes too.
 2. **Registry entry.** Add `kit/models/<model-id>.txt` (copy the existing file and read its comment): the header,
-   and a record with the fingerprints, status `untested` at first. Add it to `tools/assistant/internal/assets/sources.txt` and
-   run `go generate ./internal/assets` so that the assistant embeds it (a test fails otherwise).
-3. **Validation.** Build an image from a kit of that model, flash a real unit, run `./openlsc verify` and the checks of the
-   [testing status](testing-status.md). Only then change the record to `validated`: a kit is only built for a model that has
-   a validated record.
-4. **Release.** The next firmware release builds one kit per file of the registry (`tools/release/make_release.sh firmware
-   X.Y.Z`); see [kit/README.md](../kit/README.md).
+   and a record with the fingerprints, status `untested` at first.
+3. **Validation.** Build an image from a kit of that model, flash a real unit, run `openlsc_hwcheck.sh` on it and the
+   checks of the [testing status](testing-status.md). Only then change the record to `validated`.
+4. **Release.** `kit/make_kit.sh --model ID` builds the kit of one model ([kit/README.md](../kit/README.md)). Signed
+   official releases are planned; there is no release process yet.
 
 ## Report your camera
 
@@ -96,11 +98,12 @@ Whether it works or not, a report helps, especially for a camera that is not in 
 - the article number and the code printed on the label (for example `3215672.3`, `SI D26228`);
 - the SoC, from the camera: `cat /proc/cpuinfo` (on the UART console or the maintenance shell);
 - the partition table: `cat /proc/mtd`, and the kernel line: `uname -a`;
-- the wizard's hardware verdict, shown by `./openlsc backup` and `./openlsc image`, and the output of `./openlsc status`;
+- the hardware verdict printed by `build_firmware.sh`, or what the installer card's page said about the firmware
+  (`INFO.txt` in its `backup/` folder holds the facts it gathered);
 - on a camera that already runs OpenLSC, the output of the read-only check script, which changes nothing:
   `sh /mnt/openlsc_hwcheck.sh` from the UART console or the maintenance shell, with `tools/hw_tests/openlsc_hwcheck.sh` copied
-  to the card (`./openlsc verify` runs it for you);
-- what you did, what you saw, and the end of the log in `~/.local/state/openlsc/` (redacted).
+  to the card;
+- what you did and what you saw (redacted).
 
 **Never attach your backup, dumps, images or keys**, and remove Wi-Fi names, passwords, MAC addresses and IP addresses
 from anything you post. **Always take a full backup first** and keep it on two media

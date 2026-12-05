@@ -45,7 +45,7 @@ An **empty file named `OPENLSC_MAINTENANCE` at the root of the microSD card**. T
 SD hooks only when it exists:
 
 - the AP-mode hook: `_ht_ap_mode.conf` and the card's `hostapd`, which `wifi_driver.sh` later runs as root. The SD
-  installer uses it for its access point and web page (install, "Reinstall firmware"); `check_card_hook.sh` makes the
+  installer uses it for its access point and web page (install, and settings on a camera that runs OpenLSC); `check_card_hook.sh` makes the
   build fail if the patch ever loses this route;
 - `hack.sh` and `telnet.sh` of cards prepared with older community toolkits;
 - `tf_update.sh`, which flashes every `/mnt/*.bin` with no signature or hash check.

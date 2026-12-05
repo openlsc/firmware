@@ -1,15 +1,15 @@
 # Back Up Your Camera First (manual, by UART)
 
-> **Advanced / manual procedure (without the wizard).** `./openlsc backup` does all of this for you, over
-> the maintenance telnet ([README](../../README.md#install-quick-start)). Read on to understand it, audit it, or when
-> you cannot run the wizard.
+> **Advanced / manual procedure.** The [installer card](../../installer/README.md) backs up the whole flash by itself
+> before it writes anything. This page is the manual route over the UART console, for an indoor camera: use it to
+> understand or audit the backup, or when the card cannot be used.
 
 > **Do this before anything else.** Do not build, flash or even boot a modified image until you
 > hold a verified copy of all 8 flash partitions. The backup is also the source for building your
 > image: the APP partition (`mtdblock7`) is the input of `build_firmware.sh`.
 >
 > Status: the dump commands are upstream's (`dd` per partition); the double read and the size and hash
-> checks are the ones the wizard runs, which were validated on two cameras. The
+> checks are the ones that were run, scripted, on two cameras. The
 > UART root shell itself is the route this page describes by hand.
 
 > **WARNING: never boot the camera with `.bin` files on the card.** The stock `service.sh` runs
@@ -34,8 +34,7 @@
 - A PC to hold an independent copy.
 
 Without opening the camera, a root shell over Wi-Fi can be obtained with a prepared microSD card
-(no UART needed): see [backup by microSD](backup-sd.md); this is the route the wizard
-uses. The stock firmware's own Telnet credentials are not known to this project.
+(no UART needed): see [backup by microSD](backup-sd.md). The stock firmware's own Telnet credentials are not known to this project.
 
 ---
 
@@ -173,10 +172,8 @@ share them.** The repository ignores `*.bin` and `*.squashfs`, but do not rely o
 outside the working tree (the examples use `~/openlsc-backup`).
 
 **Secrets inside.** The CONFIG partition also holds the video password in clear text
-(`/etc/config/openlsc/credentials`, kept in clear text by design) and the RTSP digest hash (`rtsp_auth`). The
-wizard creates the folder with `umask 077` and sets 0700 on the folder and 0600 on the files (also for a folder
-you import with `--backup-dir`, and for a `--backup-copy`), and prints a warning. A backup made by hand
-should get the same: `chmod 700 DIR; chmod 600 DIR/*`. Do not put it in a synced or shared folder; change the
+(`/etc/config/openlsc/credentials`, kept in clear text by design) and the RTSP digest hash (`rtsp_auth`). Make the
+folder private: `chmod 700 DIR; chmod 600 DIR/*`. Do not put it in a synced or shared folder; change the
 Wi-Fi and video passwords if a copy leaks. Images built by OpenLSC embed your
 stock APP tree; do not publish those either.
 

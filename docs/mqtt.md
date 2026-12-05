@@ -8,8 +8,7 @@ passes the messages around. OpenLSC can publish the camera to an MQTT broker and
 (MQTT discovery): one device with its sensors and controls. It is **optional and off by default**. Without it the camera
 has no MQTT code running: no thread, no socket, no timer. The video stream (RTSP) works without it.
 
-Status: **tested on the host only** (packet codec, discovery documents, a fake broker, the helper script, the assistant
-and the wizard). It has not run on a real camera yet: the checks to make are in [section 8](#8-hardware-checks).
+Status: **tested on the host only** (packet codec, discovery documents, a fake broker, the helper script). It has not run on a real camera yet: the checks to make are in [section 8](#8-hardware-checks).
 
 ## 1. What it is
 
@@ -23,29 +22,32 @@ and the wizard). It has not run on a real camera yet: the checks to make are in 
 ## 2. Turn it on
 
 You need a broker on your network (the Mosquitto add-on of Home Assistant, or your own Mosquitto) and the MQTT integration
-of Home Assistant pointed at it. Then, from your computer:
+of Home Assistant pointed at it. Then give the camera the broker address (an IPv4 address, or a host name your router's
+DNS resolves; names ending in `.local` do not work, the camera has no mDNS), the port (default 1883), a user name and a
+password:
+
+- **With the installer card:** the MQTT fields of its page (indoor: also on a camera that already runs OpenLSC, where
+  the card only writes settings). On the solar camera the card writes `openlsc/mqtt.env` (`MQTT_HOST`, `MQTT_PORT`,
+  `MQTT_USER`, `MQTT_PASS`), which the image imports at boot.
+- **In a root shell on the indoor camera** (UART console or maintenance telnet), with `openlsc_mqtt.sh`. The password is
+  read on the standard input, never from the command line:
 
 ```sh
-./openlsc mqtt set        # or: openlsc mqtt set   (the native assistant)
+openlsc_mqtt.sh set 192.0.2.20 1883 camera     # then type the password and Enter
+openlsc_mqtt.sh test
 ```
 
-It asks, in order: the broker address (an IPv4 address, or a host name your router's DNS resolves; names ending in `.local` do not work, the camera has no mDNS), the port (Enter = 1883), the
-user name (empty = none), the password (not shown), and finally **"Turn MQTT on with these settings? [y/N]"** (Enter = No).
-Nothing is sent before that yes. The password goes to the camera on the standard input of the SSH command, never in a
-command line, a log or the saved state. Then it can run a connection test.
-
-| Command | What it does |
+| Command (on the camera) | What it does |
 |---|---|
-| `mqtt status` | on or off, the broker, whether a password is set (never its value), and what `ak_rtsp` reports (`off`, `connecting`, `connected`, `error:<reason>`) |
-| `mqtt set` | asks, then saves the settings and turns MQTT on at once (no reboot) |
-| `mqtt test` | one connection attempt with the saved settings; says why it failed (wrong address, refused login, not MQTT...). Works while MQTT is off |
-| `mqtt disable` | turns MQTT off (the settings and the password stay for later) |
-| `mqtt forget` | turns it off and deletes the settings and the password file (asks first, default No) |
-
-In the assistant's **Camera options > Network** screen there is a "MQTT / Home Assistant" entry that does the same.
+| `openlsc_mqtt.sh status` | on or off, the broker, whether a password is set (never its value), and what `ak_rtsp` reports (`off`, `connecting`, `connected`, `error:<reason>`) |
+| `openlsc_mqtt.sh set HOST PORT USER` | saves the settings and turns MQTT on at once (no reboot); `-` as USER for none |
+| `openlsc_mqtt.sh test` | one connection attempt with the saved settings; says why it failed (wrong address, refused login, not MQTT...). Works while MQTT is off |
+| `openlsc_mqtt.sh disable` | turns MQTT off (the settings and the password stay for later) |
+| `openlsc_mqtt.sh forget` | turns it off and deletes the settings and the password file |
 
 Optional settings (base topic, client id, discovery on/off, discovery prefix, sensor interval) are changed on the camera
-with `openlsc_mqtt.sh option NAME VALUE` in a root shell on the camera; the defaults suit Home Assistant and need no change.
+with `openlsc_mqtt.sh option NAME VALUE`; the defaults suit Home Assistant and need no change. `GET mqtt.state` on port
+8091 shows the state from any machine.
 
 ### Files on the camera
 
@@ -55,7 +57,7 @@ with `openlsc_mqtt.sh option NAME VALUE` in a root shell on the camera; the defa
 | `/etc/config/openlsc/mqtt_pass` (mode 0600) | the broker password alone on one line; absent = no password. A password file that other users can read is ignored |
 
 An invalid or missing file means MQTT stays off. The files survive reflashes of the APP partition. To remove everything:
-`./openlsc mqtt forget`.
+`openlsc_mqtt.sh forget` on the camera.
 
 ## 3. What Home Assistant gets
 
@@ -76,12 +78,12 @@ One device named after the camera (`openlsc-XXXX`), identified by the Wi-Fi MAC 
 | Uptime, CPU load, Free memory | sensors (diagnostic) | `sys.uptime`, `sys.cpu`, `sys.mem_free` | s, %, kB |
 | Temperature | sensor | `sys.temp` | degrees C (only if the camera reports it) |
 | Frame rate, Video bitrate | sensors | `video.fps_actual`, `video.bitrate` | fps, kbit/s |
-| Clock set | binary sensor (diagnostic) | `sys.time_set` | ON when the camera clock is believable (the camera has no clock of its own: see `./openlsc ntp`) |
+| Clock set | binary sensor (diagnostic) | `sys.time_set` | ON when the camera clock is believable (the camera has no clock of its own: set NTP servers) |
 
-The LED, IR, night mode and talk choices are saved on the camera like the same settings made with `./openlsc led`. The
+The LED, IR, night mode and talk choices are saved on the camera like the same settings made on the camera itself. The
 volume and the four picture sliders are applied **in RAM only** (a slider drag must not write flash many times): they go
 back to the saved values at the next reboot, and a later saved change of another setting does not make them permanent; save
-them with `./openlsc audio volume N` or `./openlsc picture ...`.
+them from the camera itself (`ak_rtsp ctl SET audio.out_volume N`, `ak_rtsp ctl SET isp.brightness N` in a root shell).
 
 **Rate limits** (all are token buckets; a command refused by a limit is counted in `rejected` and never applied):
 
@@ -105,7 +107,7 @@ The limits survive a reconnect (a new session does not refill the buckets), so r
 | `BASE/<entity>/set` | commands (select, number, switch and button entities only) |
 | `homeassistant/<component>/openlsc_<mac>/<entity>/config` | the retained discovery documents |
 
-Controls are published at once when they change, also when the change was made elsewhere (`./openlsc led`, an app):
+Controls are published at once when they change, also when the change was made elsewhere (on the camera, another client):
 the camera checks them every 2 seconds. Sensors are published every 30 seconds.
 
 ## 4. Security
@@ -143,7 +145,8 @@ docker run --rm -p 1883:1883 -v /tmp/mosq/mosquitto.conf:/mosquitto/config/mosqu
 Without a container tool, install Mosquitto from your system's package manager on your computer, put the same two lines
 in a file and run `mosquitto -c that-file`. Open port 1883 on your computer's firewall for your local network only.
 
-Then `./openlsc mqtt set` with your computer's address as the broker, port 1883, **no user name**. Watch what the camera
+Then, in a root shell on the camera, point it at your computer with no user name:
+`openlsc_mqtt.sh set <your-computer-ip> 1883 -` (the installer card always asks for a user name). Watch what the camera
 publishes:
 
 ```sh
@@ -156,12 +159,13 @@ and send a command, for example to set the speaker volume to 30:
 mosquitto_pub -h 127.0.0.1 -t 'openlsc/<camera-name>/volume/set' -m 30
 ```
 
-When you are done: `./openlsc mqtt forget`, stop the broker, close the firewall port. An open broker with
+When you are done: `openlsc_mqtt.sh forget` on the camera, stop the broker, close the firewall port. An open broker with
 `allow_anonymous true` lets anyone on the network command the camera: never leave it running.
 
 ## 6. Troubleshooting
 
-`./openlsc mqtt test` names the problem. The reasons also appear in `./openlsc mqtt status` as `error:<reason>`:
+`openlsc_mqtt.sh test` names the problem. The reasons also appear in `openlsc_mqtt.sh status` and `GET mqtt.state` as
+`error:<reason>`:
 
 | Reason | Meaning |
 |---|---|
@@ -179,7 +183,7 @@ If the device does not appear in Home Assistant: the MQTT integration must use t
 (Settings, Devices, MQTT, Configure). The device shows as unavailable when the camera is off or disconnected (the
 `offline` message above).
 
-To remove the camera from Home Assistant after `./openlsc mqtt forget`, delete the device in its MQTT integration page.
+To remove the camera from Home Assistant after `openlsc_mqtt.sh forget`, delete the device in its MQTT integration page.
 
 ## 7. Cost on the camera (measured on the host, build for the camera)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for tools/release/{make_kit,sign_kit,verify_kit}.sh on stub binaries.
+# Tests for tools/release/{make_kit,verify_kit}.sh on stub binaries.
 # Nothing here touches hardware, the network or the repository tree; keys are
 # throw-away ones generated in a temporary directory.
 set -euo pipefail
@@ -7,7 +7,6 @@ set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 MAKE=$REPO/tools/release/make_kit.sh
-SIGN=$REPO/tools/release/sign_kit.sh
 VERIFY=$REPO/tools/release/verify_kit.sh
 
 for t in tar xz sha256sum ssh-keygen; do
@@ -118,19 +117,16 @@ check "  ... says why and writes no tarball" bash -c "grep -q 'time64 gate FAILE
 check "make_kit refuses a missing licence source" bash -c "
     ! ZIG_LICENSE='$WORK/nope' bash '$MAKE' --out '$WORK/o5' >/dev/null 2>&1"
 
-echo "== sign_kit / verify_kit"
+echo "== signature / verify_kit"
 ssh-keygen -q -t ed25519 -N '' -C test -f "$WORK/key" >/dev/null
 ssh-keygen -q -t ed25519 -N '' -C other -f "$WORK/key2" >/dev/null
 printf 'akam-release namespaces="akam-release" %s\n' "$(cut -d' ' -f1,2 "$WORK/key.pub")" >"$WORK/allowed"
 printf '# placeholder only\n' >"$WORK/allowed_empty"
-check "sign_kit refuses a key inside the repository" bash -c "
-    cp '$WORK/key' '$REPO/.kit_test_key' 2>/dev/null; rc=0
-    bash '$SIGN' '$REPO/.kit_test_key' '$WORK/o1' >/dev/null 2>&1 || rc=\$?; rm -f '$REPO/.kit_test_key'; [ \$rc -ne 0 ]"
 check "unsigned kit: exit 3 with a WARNING" bash -c "
     rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' '$TB' >'$WORK/v.out' 2>&1 || rc=\$?; [ \$rc = 3 ] && grep -q 'WARNING: no signature' '$WORK/v.out'"
 check "unsigned kit with --allow-unsigned: exit 0, says UNSIGNED" bash -c "
     bash '$VERIFY' --allow-test-kit --allow-unsigned '$TB' >'$WORK/v.out' 2>&1 && grep -q 'UNSIGNED' '$WORK/v.out'"
-check "sign_kit signs" rc_is 0 env AKAM_ALLOWED_SIGNERS="$WORK/allowed" bash "$SIGN" "$WORK/key" "$WORK/o1"
+check "ssh-keygen signs SHA256SUMS" rc_is 0 ssh-keygen -Y sign -f "$WORK/key" -n akam-release "$WORK/o1/SHA256SUMS"
 check "signed kit verifies" rc_is 0 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" "$TB"
 check "  ... and says VERIFIED and signed" grep -q 'VERIFIED and signed' "$WORK/last.out"
 check "--expect-sha256 right prefix ok" rc_is 0 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" \
@@ -146,6 +142,7 @@ check "signature over modified SHA256SUMS: fail" bash -c "
     mkdir '$WORK/o7' && cp '$TB' '$WORK/o1/SHA256SUMS' '$WORK/o1/SHA256SUMS.sig' '$WORK/o7/' &&
     printf '\n' >>'$WORK/o7/SHA256SUMS' &&
     rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' '$WORK/o7/akam-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1 || rc=\$?; [ \$rc = 1 ]"
+check "signature present, no --allowed-signers: fail" rc_is 1 bash "$VERIFY" --allow-test-kit "$TB"
 check "signature with a placeholder allowed_signers: fail" rc_is 1 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed_empty" "$TB"
 check "--allow-unsigned does not excuse an invalid signature" bash -c "
     ! bash '$VERIFY' --allow-test-kit --allow-unsigned --allowed-signers '$WORK/o6/none' '$WORK/o6/akam-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1"

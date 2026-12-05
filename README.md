@@ -62,7 +62,7 @@ More: [how it works](docs/how-it-works.md).
 - a **microSD card** and a **USB card reader** ([card reader problems](docs/troubleshooting.md#no-medium-found-with-a-usb-card-reader));
 - a **Linux PC** (Arch Linux, Debian 12 and Ubuntu 24.04 tested) for the bash wizard. A single-file `akam` program
   also exists for Windows, macOS and Linux, but it is less tested: see the
-  [tested platforms](docs/assistant.md#tested-platforms);
+  tested platforms;
 - optional but wise: a 3.3 V USB-UART adapter, the safety net if a flash goes wrong
   ([hacking guide](docs/hacking.md#uart-access)).
 
@@ -77,7 +77,7 @@ git clone https://github.com/Foohx/akam-fw && cd akam-fw
 
 **Windows, macOS, Linux (single binary):** download `akam` for your system from the
 [assistant release](https://github.com/Foohx/akam-fw/releases?q=assistant-v) (the one marked "Latest"), check it
-([steps](docs/assistant.md)), then run `akam`. The camera firmware has its own versions: the program downloads the kit
+(steps), then run `akam`. The camera firmware has its own versions: the program downloads the kit
 of your camera model from the [firmware releases](https://github.com/Foohx/akam-fw/releases?q=firmware-v) itself and
 verifies it; you only download a firmware kit by hand to use `--kit`.
 
@@ -86,7 +86,7 @@ the backup card, find the camera, **back it up (all 8 partitions)**, build the i
 verify. Arrow keys and Enter run a step, `?` explains it, `q` quits. Every risky step shows a red box with a yes/no
 whose **default is No**. You unplug and replug the camera's power yourself: the program never reboots it.
 
-`./akam help` lists every command; add `--dry-run` to rehearse. Step by step: [wizard guide](docs/wizard_guide.md).
+`./akam help` lists every command; add `--dry-run` to rehearse.
 Watch the stream: `ffplay -rtsp_transport tcp rtsp://<camera-ip>:554/`.
 
 ## Daily use
@@ -120,7 +120,7 @@ Legal notes (your device, privacy, radio, interoperability): [legal](docs/legal.
 ## Documentation
 
 [Documentation index](docs/README.md): [features](docs/features.md), [how it works](docs/how-it-works.md),
-[hacking guide](docs/hacking.md), [assistant](docs/assistant.md), [testing status](docs/testing-status.md),
+[hacking guide](docs/hacking.md), [testing status](docs/testing-status.md),
 [changelog](CHANGELOG.md). Contributors: [CONTRIBUTING](CONTRIBUTING.md). Vulnerabilities: [SECURITY](SECURITY.md).
 Technical specifications of the code (as built): [specs/](specs/README.md).
 
@@ -133,7 +133,7 @@ it cannot verify against it. Fingerprint `SHA256:Az0SyH/Aoi3ZY/mtaIdM5qnfvJhmOit
 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC2qtKAhTkbHvkklqSiZAdGqq98kQiMmRzoOIBlmjPG1 akam-release
 ```
 
-How to check a download: [docs/assistant.md](docs/assistant.md).
+How to check a download: [docs/manual/kit.md](docs/manual/kit.md).
 
 ## License
 

@@ -1,12 +1,11 @@
 # Hacking guide: build, test and hack your camera
 
-For developers and tinkerers. To just install Akam, use `./akam` ([README](../README.md)).
+For developers and tinkerers. To just install Akam, see the [README](../README.md).
 
 ## Repository layout
 
 ```text
 .
-├── akam                          # the bash wizard (Linux)
 ├── docs/                         # documentation (index: docs/README.md)
 ├── images/                       # photos of the camera and its board
 ├── specs/                        # as-built specification of the code
@@ -16,7 +15,6 @@ For developers and tinkerers. To just install Akam, use `./akam` ([README](../RE
 ├── tests/                        # host tests (shell and C, fake cameras, synthetic fixtures)
 └── tools/
     ├── akam-talk/                # host client that sends sound to the speaker
-    ├── assistant/                # the Go program `akam` (Windows, macOS, Linux)
     ├── build/                    # bootstrap.sh (pinned toolchain), check_host.sh, env.sh, deps.lock
     ├── ci/                       # local_check.sh, distro_check.sh
     ├── dropbear/                 # Dropbear SSH build and options
@@ -24,9 +22,8 @@ For developers and tinkerers. To just install Akam, use `./akam` ([README](../RE
     ├── flash_scripts/            # flash, restore, reflash over SSH, start_rtsp.sh
     ├── hw_tests/                 # akam_hwcheck.sh, ONVIF check, stock capture tools
     ├── image/                    # assemble the image from the kit
-    ├── release/                  # kit, signing, release scripts and notes template
-    ├── sd/                       # microSD preparation (Linux)
-    └── wizard/                   # libraries of the bash wizard, a fake camera for tests
+    ├── release/                  # kit build and verification, image signing
+    └── sd/                       # microSD preparation (Linux)
 ```
 
 | Component | What it does | Where |
@@ -44,7 +41,7 @@ checked in containers.
 
 ```bash
 bash tools/build/check_host.sh      # checks your PC, prints the exact install command if something is missing
-bash tools/build/bootstrap.sh       # once: pinned Zig, SmolRTSP, BusyBox, Go modules
+bash tools/build/bootstrap.sh       # once: pinned Zig, SmolRTSP, BusyBox
 . tools/build/env.sh
 make -C src/ak_rtsp ak_rtsp flash_tool
 bash tools/dropbear/build_dropbear.sh
@@ -70,10 +67,9 @@ Because the stock watchdog is stopped, the hardware watchdog may reboot the came
 ## Tests
 
 ```bash
-tools/ci/local_check.sh             # shellcheck, every tests/*_test.sh, Go tests, file hygiene
-bash tests/readme_links_test.sh     # documentation links and ./akam commands only
+tools/ci/local_check.sh             # shellcheck, every tests/*_test.sh, file hygiene
+bash tests/readme_links_test.sh     # documentation links only
 bash tests/swdog_test.sh            # one test alone
-cd tools/assistant && go test ./... # the Go program
 ```
 
 Do not run two `local_check.sh` at once: some tests use fixed local ports. Without the bootstrap, tests that need the

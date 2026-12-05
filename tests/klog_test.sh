@@ -66,10 +66,10 @@ fallback_case "a long run (61 s) that ends in a crash counts as one" "139:61 139
 fallback_case "short runs (59 s) do not reset: klogd after the fifth" "139:59 139:59 139:59 139:59 139:59 139:59" "ak ak ak ak ak klogd"
 [ "$sh_fail" = 0 ]
 
-# The restart command of the assistant and the wizard (restartVideoCmd) kills the streamer but never the filter,
+# The documented way to restart the video service by hand kills the streamer but never the filter,
 # although `pidof ak_rtsp` lists both (same exe). Two real processes: one shows akam_klog in its cmdline.
-RESTART=$(sed -n 's/^const restartVideoCmd = `\(.*\)`$/\1/p' "$REPO/tools/assistant/internal/cli/remote.go")
-[ -n "$RESTART" ] || { echo "FAIL: restartVideoCmd not found"; exit 1; }
+# shellcheck disable=SC2016  # the command runs in the child shell
+RESTART='for p in $(pidof ak_rtsp); do grep -qa akam_klog /proc/$p/cmdline || kill $p; done'
 printf '#!/bin/sh\necho "$PIDS"\n' >"$WORK/stubs/pidof"
 chmod +x "$WORK/stubs/pidof"
 ( exec -a ak_rtsp sleep 120 ) & STREAMER=$!

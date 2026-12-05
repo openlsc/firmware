@@ -11,11 +11,11 @@ labels: bug
 - Stock or already running Akam:
 
 **Akam**
-- Akam version (top of the wizard menu, or `akam version` for the binary):
-- Installer used (bash wizard on Linux, or `akam` binary) and your OS:
+- Akam version (`/usr/local/akam/MANIFEST.txt` on the camera, or the kit name):
+- How you built and flashed the image, and your OS:
 
 **What happened**
 What you did, what you expected, what you saw:
 
 **Logs**
-Output of `./akam status`, and the end of the log in `~/.local/state/akam/` (redacted):
+Output of `akam_hwcheck.sh` on the camera, and the end of the camera log (redacted):

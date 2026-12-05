@@ -1,6 +1,6 @@
 # Akam camera model registry entry (machine-readable). One file per model: tools/release/models/<model-id>.txt
 # The file name is the model id. The kit of a model carries ITS file as supported_hardware.txt and its id as
-# `model=<id>` in MANIFEST.txt; the assistant and the wizard embed/read every file of this directory.
+# `model=<id>` in MANIFEST.txt.
 #
 # Model id rule: lowercase a-z, 0-9 and '-', 3 to 40 characters, no leading, trailing or double '-'.
 # Shape: <brand>-<form>-<resolution>-<soc>, e.g. lsc-indoor-1080p-ak3918. The id is stable: it is part of the

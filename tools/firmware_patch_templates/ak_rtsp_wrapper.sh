@@ -133,8 +133,8 @@ RET=$?
 read_uptime
 RUN_S=$((UP - START_UP))
 [ "$RUN_S" -ge 0 ] || RUN_S=0
-# 143 = SIGTERM, 130 = SIGINT: someone asked for the stop (the wizard restarts the video service with kill, so does
-# ./akam). That is not a crash: it must not feed the backoff, or five picture changes in ten minutes would cost 30 s of video.
+# 143 = SIGTERM, 130 = SIGINT: someone asked for the stop (a manual restart of the video service uses kill).
+# That is not a crash: it must not feed the backoff, or five picture changes in ten minutes would cost 30 s of video.
 _why=
 case "$RET" in
     143 | 130) _why=" (stopped on request, not counted as a crash)" ;;

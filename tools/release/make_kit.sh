@@ -15,7 +15,7 @@
 # Steps: clean build -> strip copies -> time64 machine-code gate on ak_rtsp AND
 # dropbearmulti (blocking) -> normalised tree -> MANIFEST.txt + SHA256SUMS
 # inside the kit -> reproducible tarball -> SHA256SUMS next to the tarball.
-# Signing is a separate step (tools/release/sign_kit.sh).
+# Signing is a separate step (ssh-keygen -Y sign -n akam-release SHA256SUMS; verify_kit.sh --allowed-signers checks it).
 #
 # Which Akam files go into the image (overlay, patch, links) is listed ONCE, in
 # tools/release/image_files.txt; tests/kit_test.sh checks build_firmware.sh against it.
@@ -225,7 +225,7 @@ done
 # SOURCES.txt: where every input comes from (source offer).
 {
     echo "Akam source offer"
-    echo "akam_repository=https://github.com/Foohx/akam-fw"
+    echo "akam_repository=https://github.com/openlsc/firmware"
     echo "source_commit=$COMMIT"
     echo "The complete corresponding sources are the git tree at that commit."
     echo

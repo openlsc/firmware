@@ -1,6 +1,5 @@
-# Pinned toolchain cache shared by every CI job (Zig, Go, BusyBox, SmolRTSP, Dropbear source, Go modules).
-# Key: runner OS + hash of tools/build/deps.lock, tools/build/bootstrap.sh and tools/assistant/go.sum (the Go build cache is NOT part
-# of it: go-tests caches that separately). Needs the repository checked out first.
+# Pinned toolchain cache shared by every CI job (Zig, BusyBox, SmolRTSP, Mbed TLS source).
+# Key: runner OS + hash of tools/build/deps.lock and tools/build/bootstrap.sh. Needs the repository checked out first.
 #   bootstrap: "true"  (job "toolchain")  restore, run tools/build/bootstrap.sh on a miss, save the result
 #              "false" (test jobs)        restore only; fails when the toolchain job did not provide it
 name: toolchain
@@ -16,13 +15,11 @@ runs:
       if: inputs.bootstrap == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        # The "!" exclusion may be ineffective (the Go build cache could still end up in this cache); it is harmless.
         path: |
           tools/.toolchain
-          !tools/.toolchain/go/cache
           tools/.cache
           src/smolrtsp
-        key: toolchain-${{ runner.os }}-${{ hashFiles('tools/build/deps.lock', 'tools/build/bootstrap.sh', 'tools/assistant/go.sum') }}
+        key: toolchain-${{ runner.os }}-${{ hashFiles('tools/build/deps.lock', 'tools/build/bootstrap.sh') }}
     - if: inputs.bootstrap == 'true' && steps.save.outputs.cache-hit != 'true'
       shell: bash
       run: bash tools/build/bootstrap.sh
@@ -31,10 +28,9 @@ runs:
       with:
         path: |
           tools/.toolchain
-          !tools/.toolchain/go/cache
           tools/.cache
           src/smolrtsp
-        key: toolchain-${{ runner.os }}-${{ hashFiles('tools/build/deps.lock', 'tools/build/bootstrap.sh', 'tools/assistant/go.sum') }}
+        key: toolchain-${{ runner.os }}-${{ hashFiles('tools/build/deps.lock', 'tools/build/bootstrap.sh') }}
         fail-on-cache-miss: true
     # Host tools the tests probe with `command -v` (tools/build/check_host.sh lists the same kit/build tools). Test jobs
     # only: the toolchain job just fills the cache. Packages of ubuntu-24.04; qemu-user provides qemu-arm,

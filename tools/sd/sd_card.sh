@@ -34,7 +34,7 @@
 # partition table) is re-checked after the typed "ERASE <device>" and right before wipefs, sfdisk, mkfs and dd.
 # AKAM_FORCE_TTY (test hook) does not unlock an erase: a real terminal is required.
 #
-# --yes-i-confirmed DEVICE (prepare backup|first-boot, wipe): for the ./akam wizard, which has already asked the
+# --yes-i-confirmed DEVICE (prepare backup|first-boot, wipe): for a front end that has already asked the
 # user a yes/no naming this very device. It replaces ONLY the typed phrase: it is accepted only when DEVICE is
 # exactly the --device given (or the disk it resolves to), a real terminal is still required, every guard above
 # still runs and the disk is re-checked before anything is written. Used by hand, the tool still asks the phrase.
@@ -364,7 +364,7 @@ show_device() { # DEV (after guard_device)
 confirm_erase() { # DEV
     local rc=0
     if [ -n "$YES_DEV" ]; then
-        # The wizard asked the yes/no for this device. The name must be the one given with --device (or the
+        # The front end asked the yes/no for this device. The name must be the one given with --device (or the
         # disk it resolves to): never a different disk than the one that was shown.
         if [ -z "$DEV_GIVEN" ] || { [ "$YES_DEV" != "$DEV_GIVEN" ] && [ "$YES_DEV" != "$1" ]; }; then
             die "--yes-i-confirmed must name exactly the --device given ($DEV_GIVEN), not '$YES_DEV': refusing, nothing was written"

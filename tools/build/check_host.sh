@@ -11,7 +11,7 @@
 # Distributions: Arch (pacman), Debian and Ubuntu (apt-get). Others: tools are still checked,
 # the install hint is generic.
 #
-# --json prints one JSON object on stdout (for the wizard):
+# --json prints one JSON object on stdout (machine-readable):
 #   {"os","arch","profile","ok","missing_required":[..],"missing_optional":[..],
 #    "install_required":"<cmd or empty>","install_optional":"<cmd or empty>",
 #    "tools":[{"name","level","profile","found","package"}]}

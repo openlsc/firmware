@@ -51,7 +51,6 @@ A file that mixes levels labels each section. The evidence tables are in `docs/t
 | [onvif.md](onvif.md) | ONVIF Profile S subset and WS-Discovery |
 | [mqtt.md](mqtt.md) | MQTT client and Home Assistant discovery |
 | [network-time-security.md](network-time-security.md) | Wi-Fi supervisor, hostname, NTP, SSH, Telnet/FTP lockdown, open ports |
-| [installer.md](installer.md) | The bash wizard and the Go assistant: commands, state, backup, flash and safety gates |
 | [kit-and-release.md](kit-and-release.md) | Release kit, signatures, image assembly, release pipeline, size budgets |
 | [roadmap.md](roadmap.md) | Known gaps that are still open |
 

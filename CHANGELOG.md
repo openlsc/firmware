@@ -54,7 +54,7 @@ managing it afterwards. It downloads the firmware kit of your camera model itsel
   that lists only the firmware releases that have a kit for your model.
 - Six targets (Linux, macOS, Windows; amd64 and arm64), reproducible builds, no runtime dependency.
 
-Details of what it does: [assistant guide](docs/assistant.md).
+Details of what it does: assistant guide (removed since).
 
 ### Known limits
 

@@ -71,7 +71,7 @@ mkdir -p "$R/etc/config"
 run() { PATH="$WORK/bin:$PATH" "${SHCMD[@]}" "$MQ" "$@" 2>&1; }
 # run_quiet ARGS...: no stdin, no output, exit status of the helper
 run_quiet() { PATH="$WORK/bin:$PATH" "${SHCMD[@]}" "$MQ" "$@" </dev/null >/dev/null 2>&1; }
-# runpw PASSWORD ARGS...: the password goes on stdin, like the wizard does
+# runpw PASSWORD ARGS...: the password goes on stdin, never on the command line
 runpw() { local pw=$1; shift; printf '%s\n' "$pw" | PATH="$WORK/bin:$PATH" "${SHCMD[@]}" "$MQ" "$@" 2>&1; }
 
 # --- status with nothing

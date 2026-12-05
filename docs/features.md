@@ -81,6 +81,6 @@ network scripts, the hardware watchdog and two local helper programs (`cmdserver
 | Tool | What it does | Status |
 |---|---|---|
 | `./akam` (bash wizard, Linux) | Install, update, restore, settings | the reference; used for real installs |
-| `akam` (Go program, six targets) | Same, plus talk, configs, camera options screen | partly tested ([platforms](assistant.md#tested-platforms)) |
+| `akam` (Go program, six targets) | Same, plus talk, configs, camera options screen | partly tested |
 | `akam-talk` | Send a voice or a sound file to the camera speaker | hardware-validated |
 | `tools/hw_tests/akam_hwcheck.sh` | Read-only post-install check over SSH (`./akam verify`) | hardware-validated |

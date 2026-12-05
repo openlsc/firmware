@@ -6,8 +6,9 @@
 #
 # Tarball mode (the real check):
 #   1. the tarball's sha256 must match its line in SHA256SUMS (next to it, or --sums);
-#   2. SHA256SUMS.sig, if present, must verify with ssh-keygen -Y against
-#      tools/release/allowed_signers (identity and namespace "akam-release");
+#   2. SHA256SUMS.sig, if present, must verify with ssh-keygen -Y against the
+#      keys of --allowed-signers FILE (identity and namespace "akam-release"; a
+#      signature without --allowed-signers cannot be checked and fails);
 #      an INVALID signature always fails; no signature fails too unless
 #      --allow-unsigned is given (a loud warning is printed either way);
 #   3. the archive is listed first (only regular files, directories and the two
@@ -25,7 +26,7 @@
 # cannot be checked on a directory: verify the tarball it came from.
 #
 # Options:
-#   --allowed-signers FILE  public keys to trust (default: allowed_signers next to this script)
+#   --allowed-signers FILE  public keys to trust (ssh-keygen allowed_signers format; no default)
 #   --sums FILE             SHA256SUMS of the tarball (default: SHA256SUMS in its directory)
 #   --sig FILE              signature file (default: <sums>.sig)
 #   --allow-unsigned        accept a kit with no signature (checksum-only trust)
@@ -38,7 +39,6 @@
 # --allow-unsigned not given (everything else was fine).
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUPPORTED_KIT_FORMATS="1"
 SIG_IDENTITY=akam-release
 SIG_NAMESPACE=akam-release
@@ -46,7 +46,7 @@ SIG_NAMESPACE=akam-release
 die() { echo "verify_kit: FAIL: $*" >&2; exit 1; }
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d;s/^# \{0,1\}//' >&2; exit 2; }
 
-ALLOWED="$HERE/allowed_signers"
+ALLOWED=""
 SUMS=""
 SIG=""
 ALLOW_UNSIGNED=0
@@ -132,6 +132,7 @@ check_signature() {
         return 0
     fi
     command -v ssh-keygen >/dev/null 2>&1 || { echo "verify_kit: ssh-keygen not found, cannot check $SIG" >&2; exit 2; }
+    [ -n "$ALLOWED" ] || die "signature present but no --allowed-signers FILE given: cannot authenticate it"
     [ -f "$ALLOWED" ] || die "signature present but $ALLOWED not found"
     if ! grep -qvE '^[[:space:]]*(#|$)' "$ALLOWED"; then
         die "signature present but $ALLOWED contains no public key (placeholder not replaced): cannot authenticate"

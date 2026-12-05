@@ -12,8 +12,6 @@ pages are for details, hacking, or when something goes wrong.
 
 ## Install and use
 
-- [The setup wizard](wizard_guide.md): the menu, what each step does and risks.
-- [The `akam` program and tested platforms](assistant.md): Windows, macOS and Linux binary, checks, warnings.
 - [Using Akam day to day](using_akam.md): every command and setting, ports, updates, security notes.
 - [Troubleshooting](troubleshooting.md): real problems and their fixes.
 - [Two-way audio](two_way_audio.md): talk through the speaker.

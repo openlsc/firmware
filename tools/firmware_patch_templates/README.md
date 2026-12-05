@@ -21,7 +21,7 @@ full walkthrough. Listed here individually so the diff against stock is easy to 
 | `patch_ethernet_hostname.sh` | host tool, not installed | Build-time patch of `sbin/ethernet.sh`: the DHCP hostname comes from `akam_hostname.sh show` (fallback `akam`) |
 | `patch_service_sh.sh` | host tool, not installed | Build-time patch of `sbin/service.sh` (telnet/FTP launch lines, SD hook guard) |
 
-The build also edits two stock scripts with one-line `sed` patches in `build_firmware.sh` (mirrored by the assistant):
+The build also edits two stock scripts with one-line `sed` patches in `build_firmware.sh`:
 `sbin/drop_caches.sh` (`sleep 5` becomes `sleep 60`) and `sbin/main.sh` (`klogd -n &` becomes
 a small loop that runs `ak_rtsp klog` (the filtered kernel log), restarts it if a signal kills it (up to 5 crashes in a row; a run over 60 s resets the count, a plain `kill` is not counted), and runs the stock `klogd` only when it cannot start or after that).
 

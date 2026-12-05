@@ -1,9 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 
-# Text the program writes for the camera or the SD card, and the scripts embedded in the assistant,
-# must stay LF on every checkout, Windows included (specs/installer.md).
+# Text the program writes for the camera or the SD card must stay LF on every checkout, Windows included.
 *.sh text eol=lf
 *.embed text eol=lf
 *.txt text eol=lf
-tools/assistant/internal/assets/scripts/** text eol=lf

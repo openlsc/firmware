@@ -5,11 +5,8 @@
 # Groups (default and "all": every group, in this order; GitHub CI runs the SAME code per group,
 # see .github/workflows/ci.yml, so each check runs once per pipeline):
 #   lint    shellcheck, tracked-file hygiene (forbidden files, symlinks, private IPs), tests/readme_links_test.sh
-#   shell   wizard smoke runs and every tests/*_test.sh that is neither native, go nor lint
+#   shell   every tests/*_test.sh that is neither native nor lint
 #   native  tests/*_test.sh that build and run C code of src/ and tests/native/ (host compiler or pinned Zig)
-#   go      tests/assistant_test.sh (gofmt, vet, go test, six-target build + size budget, reproducibility)
-#   race    opt-in, not part of "all": CGO_ENABLED=1 go test -race -tags akamtest ./... in tools/assistant
-#           (CI runs --only go,race; needs a C compiler for cgo)
 # Every test belongs to exactly one group (test_group in tools/ci/groups.sh, also used by changed_groups.sh),
 # so the groups together are "all".
 # Exit 0 only when every step passes. Prints "LOCAL CHECK: OK (N tests, M skipped)".
@@ -31,7 +28,7 @@ cd "$REPO" || exit 2
 . "$REPO/tools/lib/host.sh"
 
 # ---------------------------------------------------------------- group selection
-ALL_GROUPS="lint shell native go"
+ALL_GROUPS="lint shell native"
 ONLY=""
 while [ "$#" -gt 0 ]; do
     case $1 in
@@ -51,9 +48,9 @@ if [ -z "$ONLY" ] || [ "$ONLY" = all ]; then
     SEL=" $ALL_GROUPS "
 else
     for g in ${ONLY//,/ }; do
-        case " $ALL_GROUPS race " in
+        case " $ALL_GROUPS " in
             *" $g "*) SEL="$SEL$g " ;;
-            *) echo "local_check: unknown group: $g (lint, shell, native, go, race, all)" >&2; exit 2 ;;
+            *) echo "local_check: unknown group: $g (lint, shell, native, all)" >&2; exit 2 ;;
         esac
     done
 fi
@@ -130,7 +127,7 @@ for t in "$REPO"/tests/*_test.sh; do
         # Every group run reports it: a new test must be classified in tools/ci/test_groups.txt.
         T_RUN=$((T_RUN + 1))
         T_FAIL=$((T_FAIL + 1))
-        note_fail "test $name is not listed in tools/ci/test_groups.txt (add a line 'lint|go|native|shell $name')"
+        note_fail "test $name is not listed in tools/ci/test_groups.txt (add a line 'lint|native|shell $name')"
         continue
     fi
     want "$grp" || continue
@@ -161,27 +158,11 @@ for t in "$REPO"/tests/*_test.sh; do
     fi
 done
 echo "tests: $T_PASS passed, $T_FAIL failed, $T_SKIP skipped (of $T_RUN)"
-if [ "$T_RUN" -eq 0 ] && [ "$SEL" != " race " ]; then
+if [ "$T_RUN" -eq 0 ]; then
     note_fail "no tests found"
 fi
 
-# ---------------------------------------------------------------- 3. wizard smoke runs
-if want shell; then
-    host_say bold "== wizard smoke"
-    SMOKE_STATE=$(mktemp -d)
-    for smoke in "doctor" "--dry-run status"; do
-        # shellcheck disable=SC2086  # $smoke is a fixed word list
-        if bash "$REPO/akam" --no-color --state-dir "$SMOKE_STATE" $smoke >"$LOGDIR/smoke.log" 2>&1 </dev/null; then
-            host_say green "PASS  ./akam $smoke"
-        else
-            tail -n 15 "$LOGDIR/smoke.log" | sed 's/^/      | /'
-            note_fail "./akam $smoke"
-        fi
-    done
-    rm -rf "$SMOKE_STATE"
-fi
-
-# ---------------------------------------------------------------- 4. tracked-file hygiene
+# ---------------------------------------------------------------- 3. tracked-file hygiene
 if want lint; then
     host_say bold "== tracked files"
     bad=0
@@ -192,7 +173,7 @@ if want lint; then
         case $base in
             *.bin | *.squashfs | *.img | *.dump | *.pem | *.key | id_rsa | id_ed25519 | id_ecdsa | id_dsa)
                 hit="binary, dump or key" ;;
-            CLAUDE.md | AGENTS.md) hit="assistant instruction file" ;;
+            CLAUDE.md | AGENTS.md) hit="AI agent instruction file" ;;
         esac
         [ -z "$hit" ] && continue
         if in_list "$f" "$HERE/tracked_exceptions.txt"; then
@@ -221,27 +202,6 @@ if want lint; then
         note_fail "private 192.168 address in tracked file, use an RFC 5737 documentation range (192.0.2.x, 198.51.100.x, 203.0.113.x) or list the file in tools/ci/ip_allowlist.txt: $f"
     done < <(git grep -l -E '192[.]168[.]')
     echo "tracked private-address files: $ipbad"
-fi
-
-# ---------------------------------------------------------------- 5. Go race detector (opt-in group "race")
-if want race; then
-    host_say bold "== go test -race"
-    if [ -f "$REPO/tools/lib/gotoolchain.sh" ]; then
-        # shellcheck source=tools/lib/gotoolchain.sh
-        . "$REPO/tools/lib/gotoolchain.sh"
-        akam_use_pinned_go "$REPO" || true
-    fi
-    TC=$REPO/tools/.toolchain/go
-    mkdir -p "$TC/path" "$TC/mod" "$TC/cache"
-    if ! host_have go; then
-        note_fail "go not found (run tools/build/bootstrap.sh)"
-    elif (cd "$REPO/tools/assistant" && GOPATH="$TC/path" GOMODCACHE="$TC/mod" GOCACHE="$TC/cache" \
-        GOFLAGS="-modcacherw -mod=readonly" GOTOOLCHAIN=local GOPROXY=off GOTELEMETRY=off \
-        CGO_ENABLED=1 go test -race -tags akamtest -count=1 -timeout 25m ./...); then
-        host_say green "PASS  go test -race"
-    else
-        note_fail "go test -race"
-    fi
 fi
 
 # ---------------------------------------------------------------- summary

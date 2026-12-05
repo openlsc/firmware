@@ -251,7 +251,7 @@ check "YES is not enough" refused confirm "YES"
 check "ERASE without device is not enough" refused confirm "ERASE"
 check "wrong device refused" refused confirm "ERASE /dev/sdc"
 check "no TTY refused by confirm" refused bash -c ". '$SCRIPT'; confirm_erase /dev/sdb" </dev/null >/dev/null 2>&1
-# --yes-i-confirmed DEVICE (the wizard asked a yes/no for this device): replaces only the typed phrase
+# --yes-i-confirmed DEVICE (a front end asked a yes/no for this device): replaces only the typed phrase
 yconfirm() { # <yes-device> <--device given> <device checked>
     AKAM_FORCE_TTY=1 bash -c ". '$SCRIPT'; YES_DEV='$1' DEV_GIVEN='$2' confirm_erase '$3'" </dev/null >/dev/null 2>&1
 }

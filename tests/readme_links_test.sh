@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Documentation checks: every relative link and #anchor in README.md and docs/*.md resolves, and
-# every `./akam <command>` written in README.md exists in `./akam help`.
+# Documentation checks: every relative link and #anchor in README.md and docs/*.md resolves.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -53,19 +52,6 @@ for f in README.md docs/*.md; do
 done
 echo "  checked $N relative links"
 
-# Every ./akam command in README.md and the user pages exists in `./akam help`.
-HELP=$("$REPO/akam" help --no-color 2>&1 || true)
-CMDS=$(sed -n '/^Commands:/,/^Options:/p' <<<"$HELP" | awk '/^  [a-z]/ { print $1 }')
-[ -n "$CMDS" ] || bad "could not read the command list from ./akam help"
-M=0
-while IFS= read -r cmd; do
-    [ -n "$cmd" ] || continue
-    M=$((M + 1))
-    # commands of the Go assistant only: the bash wizard has no `key` change and no configs (documented as such)
-    case $cmd in key | config) continue ;; esac
-    grep -qxF -- "$cmd" <<<"$CMDS" || bad "'./akam $cmd' (README or a user page) is not in ./akam help"
-done < <(grep -oh '\./akam [a-z][a-z-]*' README.md docs/using_akam.md docs/wizard_guide.md docs/onvif.md docs/compatible-cameras.md | awk '{ print $2 }' | sort -u | grep -vxF help || true)
-echo "  checked $M distinct ./akam commands"
 
 if [ "$FAIL" -ne 0 ]; then
     echo "readme_links_test: $FAIL failure(s)"

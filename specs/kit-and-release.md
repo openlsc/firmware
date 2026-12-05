@@ -103,7 +103,7 @@ digits, cross-checked against the release notes), `--expect-model ID` (the kit m
 `--allow-test-kit`, `--extract-to DIR`. Exit: 0 verified, 1 failed, 2 usage or missing tool, 3 unsigned without
 `--allow-unsigned` (everything else fine).
 
-After the kit is verified, image assembly runs ([installer.md](installer.md) section 6): `tools/image/assemble_from_kit.sh`
+After the kit is verified, image assembly runs: `tools/image/assemble_from_kit.sh`
 calls `build_firmware.sh --kit`, which verifies the kit again, fingerprints the user's stock APP against
 `supported_hardware.txt`, and installs the files of `image_files.txt`. In kit mode the machine-code time64 check is
 replayed on the installed binaries when `gdb` exists (`--recheck-time64`); otherwise the MANIFEST and the hashes are

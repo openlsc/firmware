@@ -99,7 +99,7 @@ Compare the port check from outside too: `nmap -p 21,22,23,24,80,554,8091 <camer
 ## Assistant checklists
 
 Checklists for the `akam` program on Windows, macOS and Linux. A platform is called **ready** only when its whole table
-passes. Tested platforms today: [assistant](assistant.md#tested-platforms).
+passes. Tested platforms today: Linux amd64.
 
 ### What you need
 

@@ -56,7 +56,7 @@ server pulling RTSP.
 | Wrapper respawn backoff | `wrapper_backoff_test.sh` | Not yet | |
 | Kernel log filter | `klog_test.sh` | Yes | |
 | Configs, SSH key per camera (Go assistant) | `assistant_test.sh` | Not yet | Never run on a real camera |
-| Go assistant, daily commands | `assistant_test.sh` (fake cameras) | Partly: Linux amd64 and an earlier Windows build | See [tested platforms](assistant.md#tested-platforms) |
+| Go assistant, daily commands | `assistant_test.sh` (fake cameras) | Partly: Linux amd64 and an earlier Windows build | See the CHANGELOG |
 | Go assistant, update, restore, telnet backup and flash, SD writer, firmware chooser | `assistant_test.sh` | **Not yet** | Never run on a real camera or card |
 | Native image builder (`akam image --builder native`) | reader and writer round trips | Partly: same file tree as the bash builder from a real backup; the image was mounted read-only on a real camera and 117 files read back identical. **Never flashed** | Experimental, opt-in |
 | No internet at all (isolated network) | | Not yet | |

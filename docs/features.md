@@ -22,7 +22,7 @@ The evidence, test by test: [testing status](testing-status.md).
 | Bitrate and key-frame interval | 1536 kbit/s, 2 s | | host-tested only | Bitrate 500 to 3000 kbit/s, key frames every 1 to 4 s. Applied at the next restart of the video service |
 | Microphone track | on | in the RTSP stream | hardware-validated | **L16** (raw 16-bit PCM, 8 kHz, mono), not G.711. Can be turned off (`./akam audio mic off`, host-tested only) |
 | RTSP Digest authentication | off | TCP 554 | hardware-validated | One user and password, set with `./akam rtsp-auth set` |
-| Speaker output and two-way audio (ONVIF audio backchannel, G.711 PCMU/PCMA) | on, needs the video password | in the RTSP session | hardware-validated (talk), host-tested only (`say`, speaker volume and beep) | Used by `./akam talk`, go2rtc, Frigate, Home Assistant. Speaker volume default 100 |
+| Speaker output and two-way audio (G.711 PCMU/PCMA over the RTSP audio backchannel, ONVIF Streaming Specification Require header) | on, needs the video password | in the RTSP session | hardware-validated (talk), host-tested only (`say`, speaker volume and beep) | Used by `./akam talk`, go2rtc, Frigate, Home Assistant. Speaker volume default 100 |
 | Picture settings (brightness, contrast, saturation, sharpness) | 0 | via 8091 | checked in RAM on one camera | Not yet checked on the final image |
 | Day/night switching with IR-cut filter and IR LEDs | automatic | | hardware-validated | Includes a night probe so the IR LEDs do not fool the exposure reading |
 | Status LED (front, blue) | on | | hardware-validated | `on`, `off`, or `auto` (blinks while starting or streaming) |
@@ -34,15 +34,13 @@ Not offered: other resolutions, a second (sub) stream, mirror or flip, snapshots
 
 | Feature | Default | Port | Status | Notes |
 |---|---|---|---|---|
-| ONVIF-compatible services: Device, Media, Imaging | off | TCP 80 (configurable) | hardware-validated on one camera | See the ONVIF note below. Needs the video password to be turned on |
-| WS-Discovery (ONVIF) | off (with ONVIF) | UDP 3702, multicast `239.255.255.250` | hardware-validated on one camera | Found by ONVIF Device Manager on Windows |
 | MQTT 3.1.1 client | off | outbound TCP to your broker (usually 1883) | host-tested only | One connection, no TLS (the password travels in clear on the LAN). The camera never runs a broker |
 | Home Assistant MQTT discovery | on, when MQTT is on | | host-tested only | One device with sensors, switches, numbers and buttons ([MQTT](mqtt.md)) |
 | Control port | on, read-only from the network | TCP 8091 | hardware-validated | Text commands (`LIST`, `GET`, `SET`): metrics for monitoring, settings from the camera itself. `./akam debug on` lets the network write for a while |
 
-**ONVIF note.** ONVIF-compatible services (a subset of the ONVIF Profile S feature set: WS-Discovery, device, media,
-imaging). Akam is not an ONVIF conformant product, has not been tested with the ONVIF test tool and is not listed by
-ONVIF. ONVIF is a trademark of ONVIF, Inc.
+Recorders and apps reach the camera by its RTSP address: there is no device discovery. ONVIF is a trademark of
+ONVIF, Inc.; Akam implements only the RTSP audio backchannel header of its streaming specification and is not an ONVIF
+product.
 
 ## System and security
 
@@ -57,8 +55,8 @@ ONVIF. ONVIF is a trademark of ONVIF, Inc.
 | Kernel log filter | on | | hardware-validated | Drops noisy lines so logs stay small in RAM |
 | Maintenance flag (microSD) | off | | hardware-validated (install) | A card marked `AKAM_MAINTENANCE` opens the maintenance shell: treat the card as physical access |
 
-Open ports after a normal boot: **554, 8091** (TCP) and 68 (UDP client). Nothing else, unless you enable ONVIF
-(80 and 3702) or MQTT (outbound only).
+Open ports after a normal boot: **554, 8091** (TCP) and 68 (UDP client). Nothing else (80 and 3702 stay closed), unless you
+enable MQTT (outbound only).
 
 ## What Akam removes or disables
 

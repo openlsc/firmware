@@ -38,13 +38,12 @@ in particular `LOG` lines, and SHOULD end a `LIST` read at the `.` line.
 | `SET key value` | loopback, or anyone while debug is on | `OK key=value`, or `ERR ...` |
 | `QUIT` | anyone | `OK bye`, then close |
 | `DEBUG on [MINUTES]`, `DEBUG off`, `DEBUG status` | loopback only | `OK ctl.debug=1 minutes=N`, `OK ctl.debug=0`, `ctl.debug=1 remaining=S` or `ctl.debug=0`. MINUTES is 1 to 1440, default 60 |
-| `ONVIF reload` | loopback only | `OK onvif.state=STATE` (starts or stops ONVIF from its flag file) |
 | `MQTT reload` | loopback only | `OK mqtt.state=STATE`, or `ERR mqtt.state=STATE` when the start failed |
 | `MQTT test` | loopback only | `OK mqtt.test=running`, or `ERR no valid MQTT configuration` |
 
 Unknown commands answer `ERR unknown command X`. The words `SAVE` and `RESET` are classed as write commands by the gate
 but are not implemented (they answer `ERR unknown command` from loopback and the read-only error from the network).
-Remote use of `DEBUG`, `ONVIF` or `MQTT` answers an `ERR` that says it is allowed only from the camera.
+Remote use of `DEBUG` or `MQTT` answers an `ERR` that says it is allowed only from the camera.
 
 ## 3. Write rule
 
@@ -59,7 +58,7 @@ otherwise the answer is `ERR read-only mode, see akam_debug.sh` and nothing chan
 - **Persistence follows the source.** A loopback `SET` saves what is persistent. A remote `SET` (debug) changes the
   running value in RAM only, so a slider dragged by a PC tool does not write flash at every step. Two groups save
   regardless of source: `led.status` and `night.ir_led`.
-- The same setters serve ONVIF Imaging and MQTT, which behave like loopback or RAM-only callers as listed in their specs.
+- The same setters serve MQTT, which behaves like a loopback or RAM-only caller as listed in its spec.
 
 ## 4. Connections and limits
 
@@ -80,7 +79,7 @@ otherwise the answer is `ERR read-only mode, see akam_debug.sh` and nothing chan
   `net.ip` and `rtsp.clients` (a count) are readable by anyone.
 - No key exposes a password, a PSK, an HA1, a key or the RTSP client's name or URI.
 - Values that cannot be known read `unknown`; no value is invented.
-- Credentials of RTSP, ONVIF and MQTT are never managed through this port.
+- Credentials of RTSP and MQTT are never managed through this port.
 
 ### The `LOG` stream
 
@@ -215,14 +214,13 @@ already playing when motion starts gets no lead-in, and neither does an RTSP/UDP
 | `ctl.debug` | 0 or 1 |
 | `ctl.debug_remaining` | Seconds left (`GET` only) |
 | `log.dropped` | Lost log lines (`GET` only) |
-| `onvif.state` | `off`, `on:<port>`, `no_password`, `error:<reason>` |
 | `mqtt.state` | `off`, `connecting`, `connected`, `error:<reason>` |
 | `mqtt.stats` | `published=N received=N applied=N rejected=N connects=N` (`GET` only) |
 | `mqtt.test` | `idle`, `running`, `ok`, `error:<reason>` (`GET` only) |
 
 `LIST` prints, in this order: `ae.*`, `night.mode`/`night.state` and the other `night.*`, `isp.*`, `venc.*`, the night,
 LED, audio, image, motion, talk and video keys, the metrics, then `ctl.clients`, `ctl.debug`, `fw.version`, `sys.hostname`,
-`onvif.state`, `mqtt.state`, and the `.` terminator.
+`mqtt.state`, and the `.` terminator.
 
 ## 7. The `ak_rtsp ctl` helper
 

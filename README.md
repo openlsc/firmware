@@ -11,7 +11,7 @@ AK3918AV130 chip). It removes the Tuya cloud application and puts a small progra
 your own network**: no cloud, no account, no phone app, no telemetry.
 
 It is for people who want to plug a cheap camera into their own setup: a video player, an NVR (network video
-recorder), Home Assistant or any tool that speaks standard protocols (RTSP, ONVIF, MQTT). The goals are a light
+recorder), Home Assistant or any tool that speaks standard protocols (RTSP, MQTT). The goals are a light
 firmware, standard protocols, easy home-automation integration, and features that are off until you turn them on.
 
 A guided installer (`./akam`) does the whole job from your PC: back up the camera, build the image from your own
@@ -36,8 +36,8 @@ The codes are on the back of the camera body, under the LSC logo. Details, how t
 
 - **Video and sound:** RTSP H.264 1080p with microphone, 10/15/20/25 fps (default 15), optional password. One viewer
   at a time: put [go2rtc](https://github.com/AlexxIT/go2rtc) or MediaMTX in front for several.
-- **Talk through the camera speaker** (ONVIF audio backchannel, `./akam talk`, go2rtc, Frigate, Home Assistant).
-- **ONVIF-compatible services** (off by default, not certified) and WS-Discovery for NVRs and apps.
+- **Talk through the camera speaker** over the RTSP audio backchannel (ONVIF Streaming Specification Require header):
+  `./akam talk`, go2rtc, Frigate, Home Assistant.
 - **MQTT with Home Assistant discovery** (off by default, host-tested only).
 - **Camera controls:** day/night with infrared LEDs, status LED, picture settings, frame rate, bitrate.
 - **Safe by default:** no remote shell, Telnet and FTP closed, optional clock sync (NTP).
@@ -95,7 +95,6 @@ Watch the stream: `ffplay -rtsp_transport tcp rtsp://<camera-ip>:554/`.
 |---|---|
 | change a setting, update, set a password, name the camera | [using Akam](docs/using_akam.md) |
 | talk through the speaker | [two-way audio](docs/two_way_audio.md) |
-| connect an NVR or ONVIF app | [ONVIF](docs/onvif.md) |
 | connect Home Assistant or MQTT | [MQTT](docs/mqtt.md) |
 | fix a problem | [troubleshooting](docs/troubleshooting.md) |
 | hack, build, debug | [hacking guide](docs/hacking.md) |

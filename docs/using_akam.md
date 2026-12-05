@@ -8,7 +8,7 @@ how to watch the stream, how to update, and the security notes. Not installed ye
 
 The complete list of features, ports, defaults and test status is on the [features](features.md) page. In short: RTSP
 video and microphone on port 554 (one client at a time), two-way audio, day/night and LED settings, a read-only
-control port on 8091, optional ONVIF-compatible services (not certified), optional MQTT with Home Assistant
+control port on 8091, optional MQTT with Home Assistant
 discovery, opt-in NTP, and no remote shell. For several viewers, put
 [go2rtc](https://github.com/AlexxIT/go2rtc) or MediaMTX in front of the camera.
 
@@ -18,8 +18,6 @@ discovery, opt-in NTP, and no remote shell. For several viewers, put
 |---|---|---|
 | 554/tcp | RTSP video, audio and the talk backchannel | always |
 | 8091/tcp | metrics and control, read-only from the network | always |
-| 80/tcp (or the port you chose) | ONVIF device, media and imaging services | only after `./akam onvif enable` |
-| 3702/udp | ONVIF WS-Discovery (multicast) | only after `./akam onvif enable` |
 
 Telnet (23, 24) and FTP (21) are closed. UDP 123 is used outgoing only, and only if you set an NTP server.
 Never expose any of these to the Internet.
@@ -41,7 +39,7 @@ hand, or by an earlier version) is recorded without redoing anything:
 
 A **config** is a copy of the settings of a camera, kept on **this computer**, that you can use again on another camera. It holds:
 
-- the **settings** of the Options screen that the camera keeps across a reboot: video (bitrate, frame rate, key frame interval), picture, LED and IR, audio, ONVIF on or off and its port, time sync (NTP), MQTT (broker, port, user, topic and options), the video password on or off and its user name;
+- the **settings** of the Options screen that the camera keeps across a reboot: video (bitrate, frame rate, key frame interval), picture, LED and IR, audio, time sync (NTP), MQTT (broker, port, user, topic and options), the video password on or off and its user name;
 - optionally, in a separate private file: the **video password**, the **MQTT password**, and the **Wi-Fi** name and password (to prepare the card of a new camera without typing them again).
 
 It never holds the camera's host name (that is the camera's identity) nor `night.mode` and the white balance (they go back to their default at every reboot), and nothing is ever synchronised: a config is applied only when you ask, and a camera keeps its own settings.
@@ -86,7 +84,7 @@ The Wi-Fi is only ever used to prepare the card of a new camera. It is never app
 
 - A password cannot be read back from a camera, so it is sent only together with the setting that needs it (turning the video password on, changing its user, a new MQTT broker); `--include-secrets` sends the saved ones again. A password that the config does not hold is asked.
 - Taking the video password off asks its own question (default No).
-- `--only` takes `video,picture,led,audio,onvif,ntp,mqtt,auth`.
+- `--only` takes `video,picture,led,audio,ntp,mqtt,auth`.
 - A failed item does not stop the others; the exit status is 1 if any failed. What the camera could not be read for (an older image, a helper that did not answer) is listed and left out of the comparison, never treated as "off"; when the control port says nothing at all, nothing is compared, saved or recorded (and a source camera is then replaced by its last saved config, with a warning).
 - The result is recorded as the camera's local config **before** the video restart question (the port is down for a moment after a restart), and a read that got nothing never overwrites the record.
 - Copying from another camera reads it over SSH with its own key and its remembered host key; a changed host key, a host name that is not the one this computer knows, or an unknown host key stop the live read (it says why and uses the last saved config).
@@ -111,12 +109,11 @@ When you set up a new camera and you have saved configs, the assistant asks once
 | `status`, `step NAME` | show every step; run one step again |
 | `cameras`, `rename-camera NEW`, `register` | work with several cameras |
 | `hostname [NAME]` | the camera's network name |
-| `rtsp-auth [set\|disable\|status]` | the Digest password on the stream (also needed by ONVIF and talk) |
+| `rtsp-auth [set\|disable\|status]` | the Digest password on the stream (also needed by talk) |
 | `led [show \| status on\|off\|auto] [ir auto\|off]` | front LED and infrared LEDs |
 | `audio [show \| volume N \| beep \| on \| off \| talk on\|off \| mic on\|off]` | speaker and microphone |
 | `picture [show \| brightness\|contrast\|saturation\|sharpness N \| wb \| night \| reset]` | the image |
 | `video [show \| bitrate N \| fps N \| gop N]` | encoder settings |
-| `onvif [enable [PORT] \| disable \| status]` | ONVIF, off by default |
 | `mqtt [set \| test \| status \| disable \| forget]` | publish the camera to an MQTT broker and Home Assistant, off by default ([MQTT](mqtt.md)) |
 | `ntp [status \| set SERVER... \| off]` | time synchronisation, off by default |
 | `debug [on [MINUTES] \| off \| status]` | let the network change settings on port 8091 for a while |
@@ -139,7 +136,6 @@ All of this works over SSH, with no card, on a camera set up by the wizard (or r
 | give the camera the right time (it has no clock of its own); off by default, no traffic unless you ask | `./akam ntp set ntp.example.net` (you name 1 to 3 servers, there is no default one; also `status`, `off`) |
 | change brightness, contrast, saturation, sharpness, white balance or day/night mode | `./akam picture` shows them; `./akam picture brightness N` (also `contrast`, `saturation`, `sharpness`, N from -50 to 50), `wb conf\|manual`, `night auto\|day\|night`, `reset` (all of them are saved on the camera) |
 | lower the bitrate or frame rate, or change the key frame interval of the video | `./akam video` shows them; `./akam video bitrate N` (500 to 3000 kbit/s, default 1536), `fps 10\|15\|20\|25` (default 15; higher rates make dim light darker and grainier and start night mode earlier, see [troubleshooting](troubleshooting.md)), `gop N` (key frame every N seconds, 1 to 4, default 2). Saved on the camera and applied when the video service restarts (it offers to restart it for you; the stream stops for a few seconds). Resolution and flip/mirror are not available yet |
-| make the camera visible to ONVIF apps (NVRs, ONVIF Device Manager); off by default | `./akam onvif enable [PORT]` (asks first; needs the video password), `./akam onvif status`, `./akam onvif disable` ([ONVIF](onvif.md)) |
 | go back to the original firmware | `./akam restore` (from your backup; no guarantee, see [risks](../README.md#important-disclaimer-and-risks)). Go assistant: also `akam update --stock`, or "Stock firmware (from your backup)" in the firmware list; the same gates, never tested on a real camera |
 
 The LED settings are saved on the camera. `status auto` makes the LED blink while the camera starts or
@@ -150,8 +146,8 @@ infrared LEDs .
 `update` and `restore` write the camera's flash and ask the same red yes/no. The video password is a
 Digest login (works with VLC, ffmpeg, go2rtc and Frigate); it does not encrypt the video. `./akam
 rtsp-auth set` stores the password on the camera twice: as a hash for the Digest login, and in clear text in
-a file only root can read (`/etc/config/akam/credentials`), because the ONVIF login (see [ONVIF](onvif.md)) cannot work
-from a hash. `./akam rtsp-auth status` says `ONVIF-ready` when that copy is there; `disable` removes both. Put it in the address: `rtsp://<user>:<password>@<camera-ip>:554/`, with
+a file only root can read (`/etc/config/akam/credentials`), which no service in the image reads today.
+`./akam rtsp-auth status` says `plain copy` when that copy is there; `disable` removes both. Put it in the address: `rtsp://<user>:<password>@<camera-ip>:554/`, with
 special characters URL-encoded ([401 errors](troubleshooting.md#401-unauthorized-or-a-password-prompt-on-the-stream)).
 
 ## Watching the stream
@@ -166,7 +162,8 @@ watch together, put [go2rtc](https://github.com/AlexxIT/go2rtc) or
 use `vlc --rtsp-tcp --avcodec-hw=none rtsp://<camera-ip>:554/`; a VLC window on a hidden Wayland
 workspace pauses the stream ([why and what to do](troubleshooting.md#vlc-goes-black-or-stops-when-its-window-is-on-another-workspace)).
 
-**Two-way audio:** the RTSP port also accepts the standard ONVIF audio backchannel, so go2rtc, Frigate
+**Two-way audio:** the RTSP port also accepts the standard RTSP audio backchannel (ONVIF Streaming
+Specification Require header), so go2rtc, Frigate
 and Home Assistant's WebRTC card can talk through the camera speaker, as can `./akam talk`. It is offered
 only when the video password is on. See [two-way audio](two_way_audio.md) (including configuration
 examples and the one-client limit).
@@ -196,7 +193,7 @@ the camera ([details](../specs/control-port.md)).
   `tf_update.sh` flashes any `*.bin` it finds, with no signature or hash check; without the flag it never runs
   (checked by `tests/lockdown_test.sh`). There is no network update. Treat the flag as physical access.
 - **Saved configs:** a config holds no password unless you say yes when you save it (default No). Then the video password, the MQTT password and the Wi-Fi are in `global.secrets` / `camera.secrets` in the state folder, a private file in clear text: anyone with access to your account can read it. `./akam config forget-secrets` deletes them.
-- **A backup holds secrets:** the CONFIG partition has your Wi-Fi password and the ONVIF password in clear text.
+- **A backup holds secrets:** the CONFIG partition has your Wi-Fi password and the video password in clear text.
   The wizard creates the backup folder private to your user (0700, files 0600): keep copies private too and
   never upload them ([details](manual/backup-uart.md#never-publish-the-dump)).
 

@@ -38,14 +38,14 @@ Assistant with its Mosquitto add-on.
 |---|---|---|---|
 | M1 | Off by default: no thread, no socket | Fresh image, no MQTT file: `akam_hwcheck.sh` says `MQTT is off: ak_rtsp holds no outbound TCP connection`; `for p in $(pidof ak_rtsp); do grep -qa akam_klog /proc/$p/cmdline || ls /proc/$p/task; done` (pidof also lists the kernel log filter) has the same number of threads as an image without MQTT (record both) | [ ] |
 | M2 | `./akam mqtt set` then `mqtt test` | Wrong password: test says refused; right password: test says ok; `mqtt status` shows `state: connected` | [ ] |
-| M3 | Home Assistant entities | One device `akam-XXXX` with all entities of [the table](mqtt.md#3-what-home-assistant-gets); the MAC merges it with the ONVIF device if both are on | [ ] |
+| M3 | Home Assistant entities | One device `akam-XXXX` with all entities of [the table](mqtt.md#3-what-home-assistant-gets) | [ ] |
 | M4 | Controls work both ways | Each select, number, switch and button in Home Assistant changes the real LED, IR LEDs, night mode, volume (hear it), picture (see it), talk switch, beep; a change made with `./akam led status off` shows up in Home Assistant within about 2 s | [ ] |
 | M5 | Sensors plausible | Compare CPU load with `top`, Wi-Fi signal with `iwconfig` or `./akam status`, frame rate and bitrate with `./akam video show`; temperature present or absent as the camera reports | [ ] |
 | M6 | Availability | Kill `ak_rtsp` on the camera (the wrapper restarts it) or unplug it: the device shows unavailable within about 90 s (last will), then available again | [ ] |
 | M7 | Broker restart | Stop and start the broker: the camera reconnects (delay 5 s growing to 60 s) and publishes discovery again | [ ] |
 | M8 | One outbound connection, video untouched | `akam_hwcheck.sh` says `MQTT is on: ak_rtsp holds one outbound TCP connection`; frame rate (`video.fps_actual`) and bitrate unchanged compared with MQTT off, over a 10 minute stream; free memory and `ak_rtsp` VmRSS recorded with MQTT off and on (budget: the delta must stay under 100 KB) | [ ] |
 | M9 | Hostile input | `mosquitto_pub` to `BASE/volume/set` with `101`, `-1`, `5;reboot`, an empty and a 10 KB payload, to `BASE/reboot/set`, `BASE/uptime/set` and a retained `BASE/beep/set PRESS`: nothing changes, the camera stays connected | [ ] |
-| M10 | Broker down at boot | Enable MQTT, power cycle with the broker stopped: the stream and ONVIF come up as usual, MQTT state is `error:connect`, and it connects once the broker is back | [ ] |
+| M10 | Broker down at boot | Enable MQTT, power cycle with the broker stopped: the stream comes up as usual, MQTT state is `error:connect`, and it connects once the broker is back | [ ] |
 
 
 ## Post-flash check script
@@ -60,8 +60,8 @@ maintenance telnet (port 24, card carrying `AKAM_MAINTENANCE`):
 sh /mnt/akam_hwcheck.sh | tee /mnt/hwcheck-1.txt
 ```
 
-It checks, in sections: listening sockets (554 and 8091 expected; 21, 22, 23, 24 must be closed; 80
-reported as WARN if open), processes (`ak_rtsp`, `akam_lockdown`, `wpa_supplicant`, `udhcpc` present;
+It checks, in sections: listening sockets (554 and 8091 expected; 21, 22, 23, 24 and 80 must be closed;
+any UDP listener other than the DHCP client on 68 is flagged), processes (`ak_rtsp`, `akam_lockdown`, `wpa_supplicant`, `udhcpc` present;
 `anyka_ipc`, `telnetd`, `utelnetd`, `tcpsvd`, `ftpd` absent), resident memory, mounts and `/proc/mtd`,
 the maintenance flag, a `LIST` to port 8091,
 the debug flag of 8091 (`debug:` info line, WARN while it is on), entropy, the Akam logs, and system facts.
@@ -128,7 +128,7 @@ passes. Tested platforms today: Linux amd64.
 | H1.4 | State folder under `%LocalAppData%\Akam`; two instances at once | second refuses (lock) | [ ] | |
 | H1.5 | SSH key creation in `%USERPROFILE%\.ssh`; ACL shows only the user, SYSTEM, Administrators; `ssh -i` (OpenSSH for Windows) works with the key | yes | [ ] | |
 | H1.6 | ssh-agent (OpenSSH agent service) with a passphrase key | agent used | [ ] | |
-| H1.7 | Camera discovery: TCP scan on Wi-Fi and on Ethernet; machine with WSL/Hyper-V/VPN adapters present; WS-Discovery with firewall prompt, both allow and block | cameras listed with host and firmware; virtual adapters not scanned | [ ] | |
+| H1.7 | Camera discovery: TCP scan on Wi-Fi and on Ethernet; machine with WSL/Hyper-V/VPN adapters present | cameras listed with host and firmware; virtual adapters not scanned | [ ] | |
 | H1.8 | Backup folder suggestion (local Documents; OneDrive-redirected Documents; USB drive as target) | warns on OneDrive, ACL set, FAT/exFAT warns "not private" | [ ] | |
 | H1.9 | `get-kit` on a clean profile (symlink-less extraction), then image import | kit verifies, no symlink error | [ ] | |
 | H1.10 | SD guards: try the system disk, an internal NVMe, a USB stick, the card with an Explorer window open on it, a BitLocker To Go card, a write-protected card | system/NVMe refused; stick shows model and size; Explorer-open card fails with a clear drive-letter message before any write; BitLocker refused; write-protect reported | [ ] | |
@@ -136,7 +136,7 @@ passes. Tested platforms today: Linux amd64.
 | H1.12 | Prepare backup card: result read back through the uncached handle; Windows Explorer shows `AKAMSD`; the stock camera boots it into telnet 24 | yes | [ ] | |
 | H1.13 | Wipe, then prepare flash card with Wi-Fi password: `verify` passes; password not on disk elsewhere (`%TEMP%`, state, logs) | yes | [ ] | |
 | H1.14 | Full first install of the spare camera from stock with an externally built image (until the native builder passes its gate), backup verified, flash, manual power cycle, `verify` | camera runs Akam | [ ] | |
-| H1.15 | Update Akam to Akam over SSH; options edit and apply (LED, video, NTP, ONVIF) | applied, "applies at" texts true | [ ] | |
+| H1.15 | Update Akam to Akam over SSH; options edit and apply (LED, video, NTP) | applied, "applies at" texts true | [ ] | |
 | H1.16 | Close the console window during an SD write and during the flash wait | card refused by the next verify; camera-side flash completes or aborts safely, message says not to power-cycle | [ ] | |
 | H1.17 | Antivirus: Microsoft Defender with real-time protection on: no detection of the unsigned binary, or the documented exclusion/report steps work | recorded | [ ] | |
 | H1.19 | Built-in audio, no ffmpeg on the PATH: `doctor` shows `Audio: ... microphone: Windows WASAPI (built in)`; `say` with a WAV, an MP3, a FLAC and an Ogg Vorbis file (stereo, 44.1 and 48 kHz) plays at the right speed and pitch | all four play clearly on the camera speaker | [ ] | |
@@ -156,7 +156,7 @@ passes. Tested platforms today: Linux amd64.
 | H2.6 | Permissions: no Full Disk Access or Removable Volumes prompt for the raw write (record what appears) | recorded | [ ] | |
 | H2.7 | After the write: automount of the new volume does not break verification; `diskutil eject` message correct | verify passes; extra `.fseventsd` harmless | [ ] | |
 | H2.8 | iCloud Drive "Desktop & Documents" on: backup suggestion warns and proposes `~/Akam backups` | yes | [ ] | |
-| H2.9 | Discovery with Wi-Fi and Ethernet both up; firewall prompt for WS-Discovery | listed; prompt text matches the note | [ ] | |
+| H2.9 | Discovery (TCP scan) with Wi-Fi and Ethernet both up | listed | [ ] | |
 | H2.10 | First install from stock, update, options, restore, as H1.14/H1.15 | passes | [ ] | |
 | H2.11 | `talk`/`say` with ffmpeg installed (`avfoundation`) and without (clear message: macOS needs ffmpeg for the microphone). `say` with a WAV, MP3, FLAC and Ogg file works with no ffmpeg | ok | [ ] | |
 
@@ -169,7 +169,7 @@ Repeat the daily-use checks of the Linux wizard and add:
 | H3.1 | SD guards on a built-in mmc slot and on a USB reader (`prepare-backup-sd`, answer No at the red box) | the card is listed with model and size; the system disk is never offered; guard messages as before the refactor; No writes nothing | [ ] | |
 | H3.2 | Elevation with `sudo` (terminal) and with `pkexec` (graphical session, `AKAM_SD_ELEVATE=pkexec`) | both write the card; declining writes nothing | [ ] | |
 | H3.3 | Card prepared by the binary: the stock camera boots it into telnet 24 (backup card) and reads the flash card | yes | [ ] | |
-| H3.4 | Home screen, camera chooser (scan and WS-Discovery each asked first, default No), option screens: apply an LED, video and ONVIF change | applied; "applies at" texts true; ports shown match the scan | [ ] | |
+| H3.4 | Home screen, camera chooser (scan asked first, default No), option screens: apply an LED and video change | applied; "applies at" texts true; ports shown match the scan | [ ] | |
 | H3.5 | Backup of an Akam camera over SSH (no card) | folder `Akam backups/<camera>/<date>` with 8 files, `SHA256SUMS` ok, marker `kind=akam`, private permissions | [ ] | |
 | H3.6 | Update Akam to Akam over SSH with a verified backup recorded | the backup gate re-verifies, red box shows the md5, flash, manual power cycle, `verify` passes | [ ] | |
 | H3.8 | Built-in decoders: `say` with a short MP3, FLAC and Ogg Vorbis file whose names have a wrong extension (for example `voice.bin`) | plays, no ffmpeg needed (also with ffmpeg removed from the PATH) | [ ] | |

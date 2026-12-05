@@ -69,7 +69,7 @@ Files added to the image (the single list is `tools/release/image_files.txt`):
 | `bin/ak_rtsp` | 755 | `src/ak_rtsp` (stripped) |
 | `sbin/ak_rtsp_wrapper.sh` | 755 | `tools/firmware_patch_templates/` |
 | `sbin/akam_lockdown.sh`, `akam_net.sh`, `akam_ntp.sh`, `akam_hostname.sh` | 755 | same |
-| `sbin/akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_onvif.sh`, `akam_mqtt.sh` | 755 | same |
+| `sbin/akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_mqtt.sh` | 755 | same |
 | `local/_ht_process.ini` | 644 | same |
 | `local/akam/LICENSE.*`, `MANIFEST.txt` | 644 | licence texts and build record |
 
@@ -106,8 +106,8 @@ onvif = 0
       The wrapper does this itself because stock `ethernet.sh` skips Wi-Fi when `/tmp/_ak39_factory.ini` exists.
    5. Runs `/usr/bin/ak_rtsp` in the foreground and records its exit.
 5. `ak_rtsp` start order: stdout tee and control port, status LED, software watchdog arm, then ISP/VI/VENC
-   initialisation, AE thread, night thread, audio capture, speaker, ONVIF and MQTT services (if enabled), and the RTSP
-   accept loop on port 554. Failure of audio, ONVIF or MQTT MUST NOT stop video.
+   initialisation, AE thread, night thread, audio capture, speaker, the MQTT service (if enabled), and the RTSP
+   accept loop on port 554. Failure of audio or MQTT MUST NOT stop video.
 
 ## 5. Processes in a normal boot
 
@@ -116,7 +116,7 @@ onvif = 0
 | `init`, `syslogd`, kernel threads | Stock |
 | `ak_rtsp klog` | Filtered kernel log forwarder (replaces `klogd`) |
 | `watchdog` (`/usr/bin/watchdog`) | Stock. Feeds the hardware watchdog and respawns the wrapper. Akam never touches it |
-| `ak_rtsp_wrapper.sh` / `ak_rtsp` | Video, audio, control, optional ONVIF and MQTT |
+| `ak_rtsp_wrapper.sh` / `ak_rtsp` | Video, audio, control, optional MQTT |
 | `wpa_supplicant`, `udhcpc` | Wi-Fi and DHCP |
 | `akam_lockdown.sh`, `akam_net.sh`, optional `akam_ntp.sh` | Background helpers |
 | `cmdserver`, `msgserver` | Stock local IPC (no network listener) |
@@ -124,7 +124,7 @@ onvif = 0
 
 `ak_rtsp` threads: main (RTSP accept loop and client session), AE, night, control accept loop (plus up to 4 short
 client threads, 64 KiB stack each), stdout log pump, audio capture, audio playback, status LED, software watchdog,
-and, only when enabled, ONVIF HTTP, WS-Discovery and MQTT (one thread each, asleep until traffic arrives).
+and, only when enabled, MQTT (one thread, asleep until traffic arrives).
 
 `ak_rtsp` is also a multi-call binary: `ak_rtsp klog` runs the kernel log filter, `ak_rtsp ctl <line>` sends one line
 to the control port on `127.0.0.1:8091` and prints the reply (used by the helper scripts, so they do not depend on the
@@ -170,7 +170,7 @@ Status: stall exit is in the flashed image; no real stall was ever seen. Host-te
 
 - No RTC: the clock starts in the past (1970 or 2000) until it is set. `sys.time_set` (control port) is 1 once the
   wall clock is 2024-01-01 or later.
-- Opt-in NTP (`akam_ntp.sh`) or an ONVIF `SetSystemDateAndTime` sets the clock. Both only step the clock; the video
+- Opt-in NTP (`akam_ntp.sh`) sets the clock. It only steps the clock; the video
   stream timestamps use the monotonic clock.
 - **time32 shim.** The vendor kernel has no time64 system calls but answers some of them with success without writing
   the result. musl 1.2 calls `clock_gettime64` (syscall 403) first and never falls back, so monotonic timeouts were
@@ -178,7 +178,6 @@ Status: stall exit is in the flashed image; no real stall was ever seen. Host-te
   `timerfd_create` with the 32-bit syscalls (263 for `clock_gettime`). It is linked into every binary Akam ships.
   `tools/build/check_time32.sh` disassembles the `.text` section and fails the build if any of syscalls
   403, 405, 408, 409, 410, 411 or 417 is issued.
-- ONVIF WS-Security freshness (5 minutes) is only enforced when the wall clock is 2024 or later.
 
 ## 9. Persistent configuration
 
@@ -187,11 +186,9 @@ mode 0600 unless noted. A missing file means the compiled-in default.
 
 | File | Written by | Format | Meaning |
 |---|---|---|---|
-| `rtsp_auth` | `akam_rtsp_auth.sh` | `USER:akam:HA1` (one line, htdigest) | RTSP/ONVIF Digest login. Absent = no password |
-| `credentials` | `akam_rtsp_auth.sh` | `user=NAME` / `pass=PASSWORD` | Clear-text copy needed by ONVIF WS-Security |
+| `rtsp_auth` | `akam_rtsp_auth.sh` | `USER:akam:HA1` (one line, htdigest) | RTSP Digest login. Absent = no password |
+| `credentials` | `akam_rtsp_auth.sh` | `user=NAME` / `pass=PASSWORD` | Clear-text copy of the same login (no service in the image reads it today) |
 | `hostname` | `akam_hostname.sh` | one line, mode 0644 | Network host name. Absent = `akam-XXXX` |
-| `onvif` | `akam_onvif.sh` | `enabled=0\|1`, `port=N` | ONVIF opt-in. Absent = off |
-| `wsd_instance` | `ak_rtsp` | counter | WS-Discovery instance id |
 | `mqtt` | `akam_mqtt.sh` | key=value | MQTT client settings. Absent = off |
 | `mqtt_pass` | `akam_mqtt.sh` | one line | Broker password |
 | `ntp` | `akam_ntp.sh` | `server=NAME` (max 3) | NTP opt-in. Absent = off |
@@ -209,7 +206,7 @@ Other persistent paths:
 |---|---|
 | `/etc/config/wpa_supplicant.conf` | Wi-Fi credentials (stock location, shared with the vendor scripts) |
 
-A CONFIG backup therefore contains the Wi-Fi password, the RTSP HA1 and the clear-text ONVIF password. Backups MUST be
+A CONFIG backup therefore contains the Wi-Fi password, the RTSP HA1 and the clear-text copy of the stream password. Backups MUST be
 kept private.
 
 ## 10. RAM files
@@ -247,4 +244,4 @@ When no client is connected the camera does only: the AE and night polling (100 
 playback loops, the control accept poll (5 s), the LED thread (500 ms in `auto`, 2 s in `on`/`off`), the software
 watchdog (1 s), and the helper loops (`akam_net.sh` 30 s, `akam_lockdown.sh` 60 s after two minutes). The encoder ring
 is drained every 20 ms while no RTSP client is connected so that the next client starts near a key frame.
-ONVIF and MQTT add nothing while off. Wakeup counts and idle CPU are not yet measured (see [roadmap.md](roadmap.md)).
+MQTT adds nothing while off. Wakeup counts and idle CPU are not yet measured (see [roadmap.md](roadmap.md)).

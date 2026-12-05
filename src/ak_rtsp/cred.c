@@ -9,21 +9,17 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "b64.h"
 #include "cred.h"
-#include "sha1.h"
 
 /* ------------------------------------------------------------------------
  * Clocks
  * ------------------------------------------------------------------------ */
-static int64_t default_wall_s(void) { return (int64_t)time(NULL); }
 static int64_t default_mono_us(void)
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
 }
-int64_t (*cred_wall_s)(void) = default_wall_s;
 int64_t (*cred_mono_us)(void) = default_mono_us;
 
 /* ------------------------------------------------------------------------
@@ -38,21 +34,14 @@ typedef struct {
     uid_t uid;
 } sig_t;
 
-/* A verified nonce: the first 8 bytes of its SHA-1 and the monotonic second (cred_mono_us() / 1e6) after which its
- * token can no longer pass the Created check (0 = free slot). 12 bytes each: CRED_NONCE_CACHE of them fit in 12 KB. */
-typedef struct {
-    uint8_t h[CRED_NONCE_HASH];
-    uint32_t exp_s;
-} nonce_t;
-
-/* Failed logins of one peer address (ONVIF over HTTP): lockout, see cred_peer_locked. */
+/* Failed logins of one peer address: lockout, see cred_peer_locked. */
 typedef struct {
     uint32_t ip;                     /* network order; 0 = free */
     unsigned fails;
     int64_t last_us, until_us;
 } peer_t;
 
-/* One mutex around every public entry point (the RTSP thread and the ONVIF HTTP thread both come here). Lock
+/* One mutex around every public entry point (any thread may come here). Lock
  * order: cred, then rtsp_auth. Nothing below sleeps: the limiter delay is returned to the caller. */
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 #define LOCK()   pthread_mutex_lock(&g_mu)
@@ -70,13 +59,6 @@ static struct {
     sig_t sig;
     char user[CRED_USER_MAX + 1];
     char pass[CRED_PASS_MAX + 1];
-    nonce_t cache[CRED_NONCE_CACHE]; /* verified nonces with their expiry */
-    uint32_t floor_s;                /* tokens whose expiry is <= this were evicted from the cache: refused */
-    /* Token clock: offset (token time - monotonic seconds) of the wall clock, or, while the wall clock is unset,
-     * the one anchored on the first authenticated token; the previous one stays valid for a while after a step. */
-    bool have_off, have_prev;
-    int64_t off_s, prev_off_s;
-    int64_t prev_until_s;
     peer_t peers[CRED_PEERS];
 } S;
 
@@ -84,14 +66,6 @@ static void wipe(void *p, size_t n)
 {
     volatile uint8_t *v = p;
     while (n--) *v++ = 0;
-}
-
-static int ct_eq(const void *a, const void *b, size_t n)
-{
-    const volatile uint8_t *x = a, *y = b;
-    uint8_t d = 0;
-    for (size_t i = 0; i < n; i++) d |= (uint8_t)(x[i] ^ y[i]);
-    return d == 0;
 }
 
 static void init_l(const char *path, rtsp_auth_db_t *limiter)
@@ -307,185 +281,10 @@ bool cred_have_plain(void)
 }
 
 /* ------------------------------------------------------------------------
- * xsd:dateTime -> Unix seconds
+ * Shared failure limiter
  * ------------------------------------------------------------------------ */
-static bool num(const char *s, size_t n, int *out)
-{
-    int v = 0;
-    for (size_t i = 0; i < n; i++) {
-        if (s[i] < '0' || s[i] > '9') return false;
-        v = v * 10 + (s[i] - '0');
-    }
-    *out = v;
-    return true;
-}
-
-/* Days since 1970-01-01 of a proleptic Gregorian date. */
-static int64_t days_from_civil(int64_t y, int m, int d)
-{
-    y -= m <= 2;
-    int64_t era = (y >= 0 ? y : y - 399) / 400;
-    int64_t yoe = y - era * 400;
-    int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-    int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return era * 146097 + doe - 719468;
-}
-
-static int days_in_month(int y, int m)
-{
-    static const int dm[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
-    if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) return 29;
-    return dm[m - 1];
-}
-
-/* YYYY-MM-DDThh:mm:ss[.fraction][Z|+hh:mm|-hh:mm]; no zone = UTC. */
-static bool parse_created(const char *s, int64_t *out)
-{
-    size_t n = strlen(s);
-    int Y, M, D, h, m, sec;
-    if (n < 19 || s[4] != '-' || s[7] != '-' || (s[10] != 'T' && s[10] != 't') || s[13] != ':' || s[16] != ':')
-        return false;
-    if (!num(s, 4, &Y) || !num(s + 5, 2, &M) || !num(s + 8, 2, &D) || !num(s + 11, 2, &h) ||
-        !num(s + 14, 2, &m) || !num(s + 17, 2, &sec))
-        return false;
-    if (Y < 1970 || M < 1 || M > 12 || D < 1 || D > days_in_month(Y, M) || h > 23 || m > 59 || sec > 60)
-        return false;
-    size_t i = 19;
-    if (i < n && s[i] == '.') {
-        size_t f = ++i;
-        while (i < n && s[i] >= '0' && s[i] <= '9') i++;
-        if (i == f) return false;
-    }
-    int64_t off = 0;
-    if (i < n && (s[i] == 'Z' || s[i] == 'z')) {
-        i++;
-    } else if (i < n && (s[i] == '+' || s[i] == '-')) {
-        int oh, om;
-        if (n - i != 6 || s[i + 3] != ':' || !num(s + i + 1, 2, &oh) || !num(s + i + 4, 2, &om) || oh > 14 || om > 59)
-            return false;
-        off = (oh * 3600 + om * 60) * (s[i] == '+' ? 1 : -1);
-        i = n;
-    }
-    if (i != n) return false;
-    *out = days_from_civil(Y, M, D) * 86400 + h * 3600 + m * 60 + sec - off;
-    return true;
-}
-
-/* ------------------------------------------------------------------------
- * WS-Security
- * ------------------------------------------------------------------------ */
-/* Update the time base for a token that passed the digest and keep the previous base across a clock step. */
-static void clock_track(int64_t mono_s, int64_t wall, int64_t created)
-{
-    if (wall >= CRED_CLOCK_MIN_YEAR_S) {
-        int64_t off = wall - mono_s;
-        if (S.have_off && (off > S.off_s + 2 || off < S.off_s - 2)) {     /* SetSystemDateAndTime, NTP, or the clock got set */
-            S.prev_off_s = S.off_s;
-            S.have_prev = true;
-            S.prev_until_s = mono_s + CRED_STEP_GRACE_S;
-            S.floor_s = 0;                                                /* expiries of the old base are not comparable */
-        }
-        if (!S.have_off || off > S.off_s + 2 || off < S.off_s - 2) S.off_s = off;   /* +-2 s: rounding, not a step */
-        S.have_off = true;
-    } else if (!S.have_off) {
-        S.off_s = created - mono_s;           /* unset clock: anchor on the first authenticated token */
-        S.have_off = true;
-    }                                          /* else keep the base: the monotonic clock still runs */
-}
-
-static bool in_window(int64_t created, int64_t mono_s, int64_t off, int64_t *exp)
-{
-    int64_t d = created - (mono_s + off);
-    if (d > CRED_CLOCK_WINDOW_S || d < -CRED_CLOCK_WINDOW_S) return false;
-    *exp = created + CRED_CLOCK_WINDOW_S - off;   /* monotonic second after which this token is stale */
-    return true;
-}
-
-/* 1 = accepted and remembered, 0 = refused (counts as a failed login), -1 = authentic but older than every cached
- * nonce while the cache is full (refused, not counted: nothing suggests an attack). */
-static int fresh_and_remember(const char *created, const uint8_t *nonce, size_t nn)
-{
-    int64_t c, exp1, exp2 = 0, mono_s = cred_mono_us() / 1000000, wall = cred_wall_s();
-    if (!parse_created(created, &c)) return 0;
-    clock_track(mono_s, wall, c);
-    bool ok = in_window(c, mono_s, S.off_s, &exp1);
-    if (S.have_prev && mono_s <= S.prev_until_s && in_window(c, mono_s, S.prev_off_s, &exp2)) {
-        if (!ok || exp2 > exp1) exp1 = exp2;
-        ok = true;
-    }
-    if (!ok) return 0;
-    uint32_t stored = (uint32_t)(exp1 + 1);      /* 0 stays "free" */
-
-    uint8_t h[SHA1_DIGEST_LEN];
-    sha1_ctx x;
-    sha1_init(&x);
-    sha1_update(&x, nonce, nn);
-    sha1_final(&x, h);
-    nonce_t *slot = NULL, *oldest = NULL;
-    for (unsigned i = 0; i < CRED_NONCE_CACHE; i++) {
-        nonce_t *e = &S.cache[i];
-        if (e->exp_s && (uint32_t)mono_s >= e->exp_s) e->exp_s = 0;
-        if (e->exp_s) {
-            if (ct_eq(e->h, h, CRED_NONCE_HASH)) return 0;                  /* replay */
-            if (!oldest || e->exp_s < oldest->exp_s) oldest = e;
-        } else if (!slot) {
-            slot = e;
-        }
-    }
-    if (stored <= S.floor_s) return -1;                                      /* older than something already forgotten */
-    if (!slot) {
-        /* Full of live nonces: forget the one with the oldest Created and refuse anything not newer than it from
-         * now on, so that a forgotten nonce can never be replayed. Logins stay possible however many there are. */
-        if (stored <= oldest->exp_s) return -1;
-        if (oldest->exp_s > S.floor_s) S.floor_s = oldest->exp_s;
-        slot = oldest;
-    }
-    memcpy(slot->h, h, CRED_NONCE_HASH);
-    slot->exp_s = stored;
-    return 1;
-}
-
-/* 1 = authenticated, 0 = refused and counted, -1 = refused, not counted. */
-static int wsse_verify(const char *username, const char *nonce_b64, const char *created, const char *digest_b64)
-{
-    if (!username || !nonce_b64 || !created || !digest_b64) return 0;
-    if (refresh_l(false) != CRED_OK) return 0;
-
-    size_t nl = strlen(nonce_b64), cl = strlen(created), dl = strlen(digest_b64);
-    if (nl == 0 || nl > B64_ENCODED_LEN(CRED_NONCE_RAW_MAX) || cl == 0 || cl > CRED_CREATED_MAX ||
-        dl != B64_ENCODED_LEN(SHA1_DIGEST_LEN))
-        return 0;
-    uint8_t nonce[CRED_NONCE_RAW_MAX], want[SHA1_DIGEST_LEN + 3];
-    long nn = b64_decode(nonce_b64, nl, nonce, sizeof(nonce));
-    long dn = b64_decode(digest_b64, dl, want, sizeof(want));
-    if (nn < 1 || dn != SHA1_DIGEST_LEN) return 0;
-
-    /* Everything below runs whatever the user name is. */
-    char ub_client[CRED_USER_MAX + 1] = "", ub_db[CRED_USER_MAX + 1] = "";
-    size_t ul = strlen(username);
-    memcpy(ub_client, username, ul <= CRED_USER_MAX ? ul : CRED_USER_MAX);
-    memcpy(ub_db, S.user, strlen(S.user));
-    int good = ul <= CRED_USER_MAX && ct_eq(ub_client, ub_db, sizeof(ub_db));
-
-    sha1_ctx c;
-    uint8_t mine[SHA1_DIGEST_LEN];
-    sha1_init(&c);
-    sha1_update(&c, nonce, (size_t)nn);
-    sha1_update(&c, created, cl);
-    sha1_update(&c, S.pass, strlen(S.pass));
-    sha1_final(&c, mine);
-    good &= ct_eq(mine, want, SHA1_DIGEST_LEN);
-    wipe(mine, sizeof(mine));
-    if (!good) return 0;
-    return fresh_and_remember(created, nonce, (size_t)nn);
-}
-
 static int finish(int ok, unsigned *delay_ms)
 {
-    if (ok < 0) {                  /* refused without blaming the peer */
-        if (delay_ms) *delay_ms = 0;
-        return 0;
-    }
     if (ok) {
         rtsp_auth_note_success(S.limiter);
         if (delay_ms) *delay_ms = 0;
@@ -494,24 +293,6 @@ static int finish(int ok, unsigned *delay_ms)
     unsigned d = rtsp_auth_note_failure(S.limiter, cred_mono_us());
     if (delay_ms) *delay_ms = d;
     return 0;
-}
-
-int cred_check_wsse_ex(const char *username, const char *nonce_b64, const char *created,
-                       const char *digest_b64, unsigned *delay_ms, int *counted)
-{
-    LOCK();
-    if (!S.inited) init_l(NULL, NULL);
-    int w = wsse_verify(username, nonce_b64, created, digest_b64);
-    if (counted) *counted = w >= 0;
-    int r = finish(w, delay_ms);
-    UNLOCK();
-    return r;
-}
-
-int cred_check_wsse(const char *username, const char *nonce_b64, const char *created,
-                    const char *digest_b64, unsigned *delay_ms)
-{
-    return cred_check_wsse_ex(username, nonce_b64, created, digest_b64, delay_ms, NULL);
 }
 
 void cred_note_failure(unsigned *delay_ms)
@@ -548,7 +329,7 @@ rtsp_auth_mode_t cred_auth_mode(void)
 bool cred_auth_enabled(void) { return cred_auth_mode() != RTSP_AUTH_OFF; }
 
 /* ------------------------------------------------------------------------
- * Per-peer lockout (ONVIF over HTTP)
+ * Per-peer lockout
  * ------------------------------------------------------------------------ */
 static unsigned lock_ms(unsigned fails)
 {

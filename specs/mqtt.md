@@ -74,8 +74,8 @@ files and starts, stops or restarts the thread; `MQTT test` makes one short-live
 | `BASE/<entity>/set` | Command topic (select, number, switch, button only) |
 | `PREFIX/<component>/NODE/<entity>/config` | Retained discovery document |
 
-The only subscription is `BASE/+/set`. One device is announced, named after the host name and identified by the Wi-Fi MAC
-(so it merges with the ONVIF integration's device). A discovery document holds the name, model, firmware version and MAC;
+The only subscription is `BASE/+/set`. One device is announced, named after the host name and identified by the Wi-Fi MAC.
+A discovery document holds the name, model, firmware version and MAC;
 never a password, Wi-Fi name or IP address. An entity that the camera does not have (the optional ones below) gets an
 empty retained payload on its config topic, which removes a document an earlier run left in the broker.
 

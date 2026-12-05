@@ -19,7 +19,7 @@ void print_build_info(void)
            BUILD_NUMBER, BUILD_TIMESTAMP, GIT_HASH, firmware_board());
 }
 
-/* "b<build>-<git>" for ONVIF FirmwareVersion. */
+/* "b<build>-<git>", the build identity. */
 const char *firmware_version(void)
 {
     static char v[48];

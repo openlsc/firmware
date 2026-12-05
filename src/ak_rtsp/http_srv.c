@@ -1,4 +1,4 @@
-/* Minimal HTTP/1.1 server for the ONVIF services; see http_srv.h for the design and the limits. */
+/* Minimal HTTP/1.1 server for small embedded services; see http_srv.h for the design and the limits. */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif

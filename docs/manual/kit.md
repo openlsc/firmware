@@ -17,7 +17,7 @@ The kit (`akam-kit-<model>-<version>.tar.xz`) holds **only Akam's own files**:
 | Path | Content |
 |---|---|
 | `bin/ak_rtsp`, `bin/akam-verify`, `bin/camera-relay`, `bin/flash_tool` | static ARM EABI5 soft-float binaries, stripped |
-| `overlay/` | files copied into the image: `ak_rtsp_wrapper.sh`, `akam_lockdown.sh`, `akam_hostname.sh`, `akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_onvif.sh, akam_net.sh, akam_ntp.sh, akam_mqtt.sh`, `akam_relay.sh`, `akam_wifi_apply.sh`, `akam-ota`, the release public key, `_ht_process.ini` |
+| `overlay/` | files copied into the image: `ak_rtsp_wrapper.sh`, `akam_lockdown.sh`, `akam_hostname.sh`, `akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_net.sh`, `akam_ntp.sh`, `akam_mqtt.sh`, `akam_relay.sh`, `akam_wifi_apply.sh`, `akam-ota`, the release public key, `_ht_process.ini` |
 | `patches/` | `patch_service_sh.sh` turns Telnet/FTP off in the stock `sbin/service.sh`; `patch_ethernet_hostname.sh` makes DHCP announce the camera's name |
 | `scripts/flash/`, `scripts/hwcheck/` | flash, restore and hardware check scripts |
 | `licenses/` | Akam (MIT), `THIRD_PARTY_NOTICES.md`, Mbed TLS, musl, Zig (compiler-rt), SmolRTSP and its four header-only dependencies |

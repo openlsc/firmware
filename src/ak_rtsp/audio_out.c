@@ -778,7 +778,7 @@ int ao_ctl_set(audio_out_t *ao, const char *key, const char *val, char *msg, siz
         if (parse_int(val, 0, 100, &x) < 0) { snprintf(msg, cap, "ERR audio.out_volume range [0,100]"); return 1; }
         char note[64] = "";
         ao->volume = (int)x;
-        /* a RAM-only SET (MQTT, ONVIF, a remote peer) leaves the saved volume alone, so the next flash write of another
+        /* a RAM-only SET (MQTT, a remote peer) leaves the saved volume alone, so the next flash write of another
          * key (ao_save_config) does not make it permanent; a saved SET equal to the RAM value still reaches flash */
         if (ao->persist && ao->saved_volume != (int)x) { ao->saved_volume = (int)x; persist_note(ao, note, sizeof(note)); }
         snprintf(msg, cap, "OK audio.out_volume=%ld%s", x, note);

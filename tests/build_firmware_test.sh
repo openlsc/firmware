@@ -92,7 +92,6 @@ check "sbin/akam_lockdown.sh 755" test "$(stat -c %a "$X/sbin/akam_lockdown.sh")
 check "sbin/akam_rtsp_auth.sh 755" test "$(stat -c %a "$X/sbin/akam_rtsp_auth.sh")" = 755
 check "sbin/akam_hostname.sh 755" test "$(stat -c %a "$X/sbin/akam_hostname.sh")" = 755
 check "sbin/akam_debug.sh 755" test "$(stat -c %a "$X/sbin/akam_debug.sh")" = 755
-check "sbin/akam_onvif.sh 755" test "$(stat -c %a "$X/sbin/akam_onvif.sh")" = 755
 check "sbin/akam_net.sh 755" test "$(stat -c %a "$X/sbin/akam_net.sh")" = 755
 check "sbin/akam_ntp.sh 755" test "$(stat -c %a "$X/sbin/akam_ntp.sh")" = 755
 check "sbin/akam_mqtt.sh 755" test "$(stat -c %a "$X/sbin/akam_mqtt.sh")" = 755

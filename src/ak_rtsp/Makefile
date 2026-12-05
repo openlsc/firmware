@@ -21,19 +21,19 @@ else ifneq ($(BOARD),av130)
 $(error BOARD must be av130 or av100, not "$(BOARD)")
 endif
 
-# ONVIF is off the video path and opt-in: size over speed for its files only.
-ONVIF_OBJS = http_srv.o soap.o onvif.o onvif_cfg.o onvif_device.o onvif_media.o onvif_imaging.o wsd.o cred.o
-$(ONVIF_OBJS): CFLAGS += -Os
+# The small HTTP server and the credential store are off the video path: size over speed for their files only.
+HTTP_OBJS = http_srv.o cred.o
+$(HTTP_OBJS): CFLAGS += -Os
 
 # MQTT is off the video path and opt-in as well: size over speed, and stack canaries (it parses broker input).
 MQTT_OBJS = mqtt.o mqtt_ha.o mqtt_svc.o mqtt_ops.o
 $(MQTT_OBJS): CFLAGS += -Os
 
-# G17: stack canaries only on the parsers that read untrusted network input (ONVIF/SOAP/HTTP, RTSP auth,
+# G17: stack canaries only on the parsers that read untrusted network input (HTTP, MQTT, RTSP auth,
 # the 8091 line parser). Everywhere would cost about 3 % of the stripped binary and a canary check on the
 # video/audio hot paths; here it costs under 1 %. Static non-PIE musl: no RELRO or PIE to turn on, and
 # musl ignores _FORTIFY_SOURCE, so those are deliberately not set.
-HARDENED_OBJS = $(ONVIF_OBJS) $(MQTT_OBJS) rtsp_auth.o control.o rtsp_in.o rtsp_busy.o rtp_in.o ctl_gate.o
+HARDENED_OBJS = $(HTTP_OBJS) $(MQTT_OBJS) rtsp_auth.o control.o rtsp_in.o rtsp_busy.o rtp_in.o ctl_gate.o
 $(HARDENED_OBJS): CFLAGS += -fstack-protector-strong
 
 TARGET     = ak_rtsp
@@ -89,17 +89,9 @@ SRCS    = main.c \
           talk.c \
           md5.c \
           rtsp_auth.c \
-          sha1.c \
-          b64.c \
           cred.c \
           http_srv.c \
-          soap.c \
-          onvif.c \
-          onvif_cfg.c \
-          onvif_device.c \
-          onvif_media.c \
-          onvif_imaging.c \
-          wsd.c \
+          hostname.c \
           mqtt.c \
           mqtt_ha.c \
           mqtt_svc.c \

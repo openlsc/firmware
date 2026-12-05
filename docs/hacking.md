@@ -18,7 +18,7 @@ For developers and tinkerers. To just install Akam, see the [README](../README.m
     ├── ci/                       # local_check.sh, distro_check.sh
     ├── firmware_patch_templates/ # camera-side scripts and build-time patches
     ├── flash_scripts/            # flash, restore, start_rtsp.sh
-    ├── hw_tests/                 # akam_hwcheck.sh, ONVIF check, stock capture tools
+    ├── hw_tests/                 # akam_hwcheck.sh, stock capture tools
     ├── image/                    # assemble the image from the kit
     ├── release/                  # kit build and verification, image signing
     └── sd/                       # microSD preparation (Linux)
@@ -26,8 +26,8 @@ For developers and tinkerers. To just install Akam, see the [README](../README.m
 
 | Component | What it does | Where |
 |---|---|---|
-| `ak_rtsp` | RTSP/RTP H.264 and audio server, control port 8091, ONVIF, MQTT | `src/ak_rtsp/` |
-| Camera scripts | Lockdown, hostname, password, debug, ONVIF, NTP, MQTT, Wi-Fi supervisor | `tools/firmware_patch_templates/` |
+| `ak_rtsp` | RTSP/RTP H.264 and audio server, control port 8091, MQTT | `src/ak_rtsp/` |
+| Camera scripts | Lockdown, hostname, password, debug, NTP, MQTT, Wi-Fi supervisor | `tools/firmware_patch_templates/` |
 | Image builder | Patches **your own** APP dump, repacks, pads to 5 242 880 bytes | `src/ak_rtsp/build_firmware.sh`, `tools/image/` |
 | Release kit | Prebuilt Akam binaries and scripts, signed | `tools/release/` ([kit](manual/kit.md)) |
 

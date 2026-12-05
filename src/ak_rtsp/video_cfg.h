@@ -18,7 +18,7 @@
  * keeps the default; nothing else is affected.
  *
  * The values are loaded once (video_cfg_load, first thing in main) and never change while ak_rtsp runs: the
- * encoder is created from them, and the SDP, ONVIF and the bitrate/GOP bookkeeping of rtsp.c report them. A change
+ * encoder is created from them, and the SDP and the bitrate/GOP bookkeeping of rtsp.c report them. A change
  * of the file (./akam video, 8091 SET video.*_cfg) applies at the next start of ak_rtsp.
  * Not offered, on purpose (specs/roadmap.md): resolution (ISP crop, VI formats and the encoder DMA pool are sized for
  * 1920x1080 only). */

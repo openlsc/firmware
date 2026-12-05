@@ -66,8 +66,8 @@ The vendor files in the image come from **your own backup** at build time.
 3. The stock `watchdog` reads `_ht_process.ini`, starts `ak_rtsp_wrapper.sh` and feeds the hardware watchdog.
 4. The wrapper sets the host name, starts the helpers in the background (Telnet/FTP lockdown, Wi-Fi supervisor,
    optional NTP), brings up Wi-Fi and DHCP, then runs `ak_rtsp`. A crash is restarted with a growing delay.
-5. `ak_rtsp` starts the ISP, video encoder, audio, optional ONVIF and MQTT, and the RTSP server on port 554. A failure
-   of audio, ONVIF or MQTT never stops the video.
+5. `ak_rtsp` starts the ISP, video encoder, audio, optional MQTT, and the RTSP server on port 554. A failure
+   of audio or MQTT never stops the video.
 
 Details: [architecture](../specs/architecture.md).
 
@@ -84,12 +84,12 @@ One static ARM program (musl libc, built with Zig) does everything.
 - **Video:** the ISP is programmed from the sensor's tuning file, exactly as the stock application does, then the
   encoder (VBR+ rate control) feeds RTP packets. Video and audio timestamps share one monotonic clock and RTCP
   Sender Reports keep them in sync. [Details](../specs/video-and-streaming.md).
-- **Audio:** the microphone is raw 16-bit PCM at 8 kHz in the stream. Talk uses the ONVIF backchannel and the same
-  playback device. [Details](../specs/audio.md).
+- **Audio:** the microphone is raw 16-bit PCM at 8 kHz in the stream. Talk uses the RTSP audio backchannel (ONVIF
+  Streaming Specification Require header) and the same playback device. [Details](../specs/audio.md).
 - **Day/night:** a state machine watches the auto-exposure, switches the IR-cut filter and the IR LEDs, and probes the
   ambient light before going back to day. [Details](../specs/image-day-night-leds.md).
 - **Control port 8091:** a text protocol for metrics and settings. [Details](../specs/control-port.md).
-- **ONVIF and MQTT:** optional, cost nothing while off. [ONVIF](../specs/onvif.md), [MQTT](../specs/mqtt.md).
+- **MQTT:** optional, costs nothing while off. [MQTT](../specs/mqtt.md).
 - **Watchdogs:** a software watchdog exits `ak_rtsp` if the encoder stalls; the wrapper restarts it.
 
 How the code was found (UART access, `strace` of the stock application, decompiling kernel modules, then rewriting
@@ -131,7 +131,7 @@ A backup of `CONFIG` therefore contains your Wi-Fi password and the video passwo
 - **Control port 8091:** has no login, so it is read-only from the network. Writes are accepted from the camera itself
   (loopback, used by the helper scripts). **Debug mode** (`./akam debug on`, 60 minutes by default, RAM only)
   temporarily lets the network write.
-- **RTSP and ONVIF:** one optional user and password (Digest). Talk needs it.
+- **RTSP:** one optional user and password (Digest). Talk needs it.
 - **Maintenance flag:** a microSD card holding `AKAM_MAINTENANCE` can run code as root at boot. Treat the card slot as
   physical access.
 - **Network:** never expose ports 554 or 8091 to the Internet. Use a VPN. [Advice](using_akam.md#security-notes).

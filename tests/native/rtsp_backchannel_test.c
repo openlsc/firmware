@@ -1,4 +1,4 @@
-/* End-to-end host test of the ONVIF audio backchannel through the REAL rtsp.c
+/* End-to-end host test of the RTSP audio backchannel (ONVIF Streaming Specification Require header) through the REAL rtsp.c
  * client loop (SmolRTSP, Digest authentication, rtsp_in demultiplexer, talk.c,
  * rtp_in.c, audio_vad.c) over loopback TCP/UDP. Only the hardware is faked: the
  * video encoder (never has a frame), the microphone (a steady tone, one 256

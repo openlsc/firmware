@@ -68,7 +68,7 @@ are kept:
 | `mic_enable` | 0 or 1 | 1 |
 
 An absent file, an unknown line or a bad value keeps the default. A change is saved only when the value changed. A
-SET that does not come from loopback (a remote peer in debug mode, MQTT, ONVIF) changes the running value only and
+SET that does not come from loopback (a remote peer in debug mode, MQTT) changes the running value only and
 never reaches flash, and a RAM-only volume is not made permanent by a later write of another key.
 
 ## 3. Jitter buffer
@@ -80,7 +80,7 @@ to the pre-fill level (this also corrects clock drift) and counts them.
 
 ## 4. Two-way audio (RTSP audio backchannel)
 
-Standard clients (go2rtc, Frigate, Home Assistant WebRTC cards, ONVIF viewers) send audio to the speaker on the RTSP
+Standard clients (go2rtc, Frigate, Home Assistant WebRTC cards) send audio to the speaker on the RTSP
 port, through the RTSP audio backchannel (ONVIF Streaming Specification Require header). Any client that speaks
 it can talk to the speaker; there is no separate talk program.
 

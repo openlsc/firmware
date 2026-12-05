@@ -1,4 +1,4 @@
-/* Minimal HTTP/1.1 server for the ONVIF services (specs/onvif.md).
+/* Minimal, generic HTTP/1.1 server for small embedded services (no service uses it in the image today).
  *
  * One thread, one poll() loop, non-blocking sockets, no thread per connection. DORMANT until http_srv_start():
  * no socket, no thread, no allocation. Limits: request line + headers 4 KB, body 16 KB (Content-Length required
@@ -9,7 +9,7 @@
  *
  * Responses always carry Content-Length. They are written from a 1 KB per-connection output buffer: the handler
  * states the body length up front and gives a producer callback that is called repeatedly for the next piece
- * (see http_resp_body_stream); a template (soap.h) computes its length first without producing the body. The
+ * (see http_resp_body_stream); a template can compute its length first without producing the body. The
  * request buffer (headers + body) stays valid until the response is fully written, so a producer may point into
  * the request. Request buffers are allocated per request and freed while a connection is idle.
  *
@@ -83,7 +83,7 @@ void http_resp_body_mem(http_resp_t *r, const void *data, size_t len);
 /* Body of exactly `len` bytes produced on demand. */
 void http_resp_body_stream(http_resp_t *r, size_t len, http_produce_fn fn, void *ctx);
 /* Zeroed memory that lives until the response is fully sent (freed by the server). One allocation per response;
- * NULL on failure or a second call. Use it for the producer context (a soap_tpl_t). */
+ * NULL on failure or a second call. Use it for the producer context. */
 void *http_resp_alloc(http_resp_t *r, size_t size);
 
 /* ---- server ---- */

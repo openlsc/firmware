@@ -17,7 +17,7 @@
 # What `run` does: BusyBox ntpd in one-shot mode (`ntpd -n -q -p S ...`, killed after 60 s by `timeout` when that
 # applet exists). One shot at a time, not a daemon, on purpose: no resident ntpd process (RAM), no UDP socket
 # kept open on the network (the port audit sees none), and the camera crystal drifts about a second in 6 hours,
-# which is enough for time stamps and the ONVIF/WS-Security window. Until the clock is believable (year 2024 or
+# which is enough for time stamps and TLS certificate dates. Until the clock is believable (year 2024 or
 # later) it retries after 15, 30, 60, 120, 300 then 600 s (the network may still be coming up); once set it syncs
 # again every 6 hours. Low priority: `nice -n 10` when nice exists. The clock is stepped by ntpd (settimeofday);
 # a step during a viewing session shifts the RTCP wall clock once (the stream itself uses the monotonic clock).

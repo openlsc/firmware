@@ -30,12 +30,11 @@
 #include "leds.h"
 #include "control.h"
 #include "video_ctl.h"
-#include "onvif_cfg.h"
 #include "ctl_gate.h"
 #include "ctl_sys.h"
 #include "swdog.h"
 #include "version.h"
-#include "onvif_device.h"
+#include "hostname.h"
 #include "mqtt_svc.h"
 
 #ifndef CONTROL_PORT
@@ -361,13 +360,8 @@ static void do_list(cli_t *c)
     reply(c, "fw.board=%s",    firmware_board());
     {
         char hn[33];
-        onvif_hostname_get(hn);
+        hostname_get(hn);
         reply(c, "sys.hostname=%s", hn);
-    }
-    {
-        char os[ONVIF_STATE_MAX];
-        onvif_svc_state(os, sizeof(os));
-        reply(c, "onvif.state=%s", os);
     }
     {
         char ms[MQTT_STATE_MAX];
@@ -402,18 +396,13 @@ static void do_get(cli_t *c, const char *param)
     else if (!strcmp(param, "ctl.debug"))             reply(c, "ctl.debug=%d", debug_active());
     else if (!strcmp(param, "ctl.clients"))           reply(c, "ctl.clients=%d", clients_connected());
     else if (!strcmp(param, "log.dropped"))           reply(c, "log.dropped=%u", (unsigned)g_log_dropped);
-    /* Not secret (the ONVIF DeviceInformation answers the same): readable by remote peers, no login. */
+    /* Not secret (the RTSP server and the DHCP request show the same): readable by remote peers, no login. */
     else if (!strcmp(param, "fw.version"))            reply(c, "fw.version=%s", firmware_version());
     else if (!strcmp(param, "fw.board"))              reply(c, "fw.board=%s", firmware_board());
     else if (!strcmp(param, "sys.hostname")) {
         char hn[33];
-        onvif_hostname_get(hn);
+        hostname_get(hn);
         reply(c, "sys.hostname=%s", hn);
-    }
-    else if (!strcmp(param, "onvif.state")) {
-        char os[ONVIF_STATE_MAX];
-        onvif_svc_state(os, sizeof(os));
-        reply(c, "onvif.state=%s", os);
     }
     else if (!strcmp(param, "mqtt.state") || !strcmp(param, "mqtt.stats") || !strcmp(param, "mqtt.test")) {
         char ms[192];
@@ -589,8 +578,8 @@ static void do_set_locked(char *resp, size_t cap, const char *param, const char 
  * the unlock so a stuck client cannot hold it. */
 static pthread_mutex_t g_set_lock = PTHREAD_MUTEX_INITIALIZER;
 
-/* The one entry point for every SET, whatever the transport: the 8091 text protocol (do_set) and the ONVIF
- * Imaging service (onvif_imaging.c). Same lock, same setters, same persistence rules: `persist` is true for a
+/* The one entry point for every SET, whatever the transport: the 8091 text protocol (do_set) and MQTT
+ * (mqtt_ops.c). Same lock, same setters, same persistence rules: `persist` is true for a
  * local (loopback) SET, which writes flash (isp_tune_save, night_set_persist, imgq_set_persist); false keeps the
  * change in RAM. msg receives the one-line answer ("OK key=value" or "ERR ..."). Returns 0 for an OK answer,
  * else -1. The answer is written under the lock; callers send it after the call returns. */
@@ -763,18 +752,8 @@ static void handle_control_client(cli_t *c)
         } else if (!strcasecmp(cmd, "QUIT")) {
             reply(c, "OK bye");
             return;
-        } else if (!strcasecmp(cmd, "ONVIF")) {
-            /* loopback only, like DEBUG: starts/stops the HTTP server and WS-Discovery from the flag file */
-            char *a1 = strtok_r(NULL, " ", &sp);
-            if (!c->loopback) reply(c, "ERR ONVIF reload is only allowed from the camera");
-            else if (!a1 || strcasecmp(a1, "reload")) reply(c, "ERR usage: ONVIF reload");
-            else {
-                char os[ONVIF_STATE_MAX];
-                (void)onvif_svc_reload(os, sizeof(os));
-                reply(c, "OK onvif.state=%s", os);
-            }
         } else if (!strcasecmp(cmd, "MQTT")) {
-            /* loopback only, like ONVIF: reload starts/stops the MQTT client from its files; test connects once */
+            /* loopback only, like DEBUG: reload starts/stops the MQTT client from its files; test connects once */
             char *a1 = strtok_r(NULL, " ", &sp);
             if (!c->loopback) reply(c, "ERR MQTT commands are only allowed from the camera");
             else if (a1 && !strcasecmp(a1, "reload")) {

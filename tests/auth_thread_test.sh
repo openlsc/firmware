@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Thread stress test of rtsp_auth.c + cred.c (the state shared by the RTSP thread and the ONVIF HTTP thread):
+# Thread stress test of rtsp_auth.c + cred.c (the state shared by the RTSP thread and another service thread):
 # ThreadSanitizer when the host toolchain supports it, else AddressSanitizer + UBSan. No camera.
 set -euo pipefail
 
@@ -25,6 +25,6 @@ else
 fi
 echo "sanitizer: $SAN"
 "$CC" -std=gnu99 -Wall -Wextra -Werror "${FLAGS[@]}" -I"$SRC" -o "$WORK/auth_thread_test" \
-    "$REPO/tests/native/auth_thread_test.c" "$SRC/cred.c" "$SRC/rtsp_auth.c" "$SRC/md5.c" "$SRC/sha1.c" "$SRC/b64.c" -pthread
+    "$REPO/tests/native/auth_thread_test.c" "$SRC/cred.c" "$SRC/rtsp_auth.c" "$SRC/md5.c" -pthread
 mkdir "$WORK/d"
 TSAN_OPTIONS="halt_on_error=1" "$WORK/auth_thread_test" "$WORK/d"

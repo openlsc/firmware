@@ -79,7 +79,7 @@ check "file mode is 0600" test "$(mode_of "$FILE")" = 600
 check "directory mode is 0700" test "$(mode_of "$CONF/akam")" = 700
 check "no temporary file left behind" test "$(ls -A "$CONF/akam")" = rtsp_auth
 run "$EMPTY" status
-check "status: enabled, no plain copy: not ONVIF-ready" test "$(cat "$OUT")" = "enabled (user viewer, not ONVIF-ready)"
+check "status: enabled, no plain copy: no plain copy" test "$(cat "$OUT")" = "enabled (user viewer, no plain copy)"
 run "$EMPTY" show
 check "show: the user name only" test "$(cat "$OUT")" = "user: viewer"
 check "show never prints the hash" hasnt "$H"
@@ -99,10 +99,10 @@ check "set: file mode 0600" test "$(mode_of "$FILE")" = 600
 check "set: plain-text copy written as user=/pass=" test "$(cat "$PLAIN")" = "user=cam_1
 pass=$SENT"
 check "set: plain-text copy mode 0600" test "$(mode_of "$PLAIN")" = 600
-check "set: the output says the password is stored for ONVIF" has 'so that ONVIF can verify'
+check "set: the output says the password is stored in clear text" has 'need it in clear text'
 check "set: the output never prints the password" hasnt S3NTINEL-pass
 run "$EMPTY" status
-check "status: ONVIF-ready after set" test "$(cat "$OUT")" = "enabled (user cam_1, ONVIF-ready)"
+check "status: plain copy after set" test "$(cat "$OUT")" = "enabled (user cam_1, plain copy)"
 
 # Awkward characters survive byte for byte: backslash, quotes, dollar, colon, spaces.
 # shellcheck disable=SC2016  # literal characters on purpose
@@ -168,7 +168,7 @@ feed "u:akam:$good"   # no final newline
 run "$WORK/in" set-hash
 check "set-hash: line without final newline accepted" test "$RC" = 0
 
-# --- 5b. plain-text copy for ONVIF: set-creds, set-hash, status, disable -------
+# --- 5b. plain-text copy: set-creds, set-hash, status, disable -------
 rm -f "$FILE" "$PLAIN"
 PW='S3NTINEL-p w=d#9:é'
 feed "viewer
@@ -182,10 +182,10 @@ pass=$PW"
 check "set-creds: plain file mode 0600" test "$(mode_of "$PLAIN")" = 600
 check "set-creds: htdigest file mode 0600" test "$(mode_of "$FILE")" = 600
 check "set-creds: exactly the two files" test "$(find "$CONF/akam" -type f | wc -l)" = 2
-check "set-creds: output states that ONVIF needs the stored password" has 'so that ONVIF can verify'
+check "set-creds: output states that the password is stored" has 'need it in clear text'
 check "set-creds: the password is not in the output" hasnt S3NTINEL
 run "$EMPTY" status
-check "status: ONVIF-ready" test "$(cat "$OUT")" = "enabled (user viewer, ONVIF-ready)"
+check "status: plain copy" test "$(cat "$OUT")" = "enabled (user viewer, plain copy)"
 run "$EMPTY" show
 check "show: still only the user" test "$(cat "$OUT")" = "user: viewer"
 
@@ -227,9 +227,9 @@ feed "viewer:akam:$H
 "
 run "$WORK/in" set-hash
 check "set-hash removes the stale plain-text copy" test "$RC" = 0 -a ! -e "$PLAIN"
-check "set-hash: says ONVIF cannot verify" has 'ONVIF cannot verify'
+check "set-hash: says no plain copy is kept" has 'No plain-text copy'
 run "$EMPTY" status
-check "status after set-hash: not ONVIF-ready" test "$(cat "$OUT")" = "enabled (user viewer, not ONVIF-ready)"
+check "status after set-hash: no plain copy" test "$(cat "$OUT")" = "enabled (user viewer, no plain copy)"
 
 # status notices a plain copy that does not match, has the wrong mode or is malformed
 feed "viewer
@@ -237,24 +237,24 @@ Correct-Horse-9
 "
 run "$WORK/in" set-creds
 run "$EMPTY" status
-check "status: ready again" test "$(cat "$OUT")" = "enabled (user viewer, ONVIF-ready)"
+check "status: ready again" test "$(cat "$OUT")" = "enabled (user viewer, plain copy)"
 printf 'user=viewer\npass=Another-pass-9\n' >"$PLAIN"
 chmod 600 "$PLAIN"
 run "$EMPTY" status
-check "status: password differs from the hash: not ONVIF-ready" test "$(cat "$OUT")" = "enabled (user viewer, not ONVIF-ready)"
+check "status: password differs from the hash: no plain copy" test "$(cat "$OUT")" = "enabled (user viewer, no plain copy)"
 printf 'user=other\npass=Correct-Horse-9\n' >"$PLAIN"
 run "$EMPTY" status
-check "status: other user: not ONVIF-ready" test "$(cat "$OUT")" = "enabled (user viewer, not ONVIF-ready)"
+check "status: other user: no plain copy" test "$(cat "$OUT")" = "enabled (user viewer, no plain copy)"
 printf 'user=viewer\npass=Correct-Horse-9\nextra=1\n' >"$PLAIN"
 run "$EMPTY" status
-check "status: extra line: not ONVIF-ready" test "$(cat "$OUT")" = "enabled (user viewer, not ONVIF-ready)"
+check "status: extra line: no plain copy" test "$(cat "$OUT")" = "enabled (user viewer, no plain copy)"
 printf 'user=viewer\npass=Correct-Horse-9\n' >"$PLAIN"
 chmod 644 "$PLAIN"
 run "$EMPTY" status
-check "status: mode 0644: not ONVIF-ready (ak_rtsp refuses it)" test "$(cat "$OUT")" = "enabled (user viewer, not ONVIF-ready)"
+check "status: mode 0644: no plain copy (ak_rtsp refuses it)" test "$(cat "$OUT")" = "enabled (user viewer, no plain copy)"
 chmod 600 "$PLAIN"
 run "$EMPTY" status
-check "status: mode 0600 and matching: ready" test "$(cat "$OUT")" = "enabled (user viewer, ONVIF-ready)"
+check "status: mode 0600 and matching: ready" test "$(cat "$OUT")" = "enabled (user viewer, plain copy)"
 
 # set USER of the camera command also keeps both files, disable removes both
 feed "S3NTINEL-pass9
@@ -281,7 +281,7 @@ run "$EMPTY" status
 check "status: a second line makes the file INVALID (as for ak_rtsp)" test "$RC" = 3
 printf 'u:akam:%s\n' "$good" >"$FILE"
 run "$EMPTY" status
-check "status: valid again" test "$RC" = 0 -a "$(cat "$OUT")" = "enabled (user u, not ONVIF-ready)"
+check "status: valid again" test "$RC" = 0 -a "$(cat "$OUT")" = "enabled (user u, no plain copy)"
 
 # --- 6. disable ---------------------------------------------------------------
 run "$EMPTY" disable
@@ -352,7 +352,7 @@ RC=$?
 check "second move fails: exit 1" test "$RC" = 1
 check "second move fails: explicit message" has 'cannot replace'
 check "second move fails: the htdigest file is the new one (RTSP consistent)" test "$(cat "$FILE")" = "new:akam:$(ha1_of 'new:akam:NewPassw0rd')"
-check "second move fails: the stale plain-text copy is removed (ONVIF fails closed)" test ! -e "$PLAIN"
+check "second move fails: the stale plain-text copy is removed (fails closed)" test ! -e "$PLAIN"
 check "second move fails: no temporary file left" bash -c "! compgen -G '$CONF/akam/*.new.*'"
 fresh_pair
 OLD_AUTH=$(cat "$FILE")

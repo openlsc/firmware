@@ -5,9 +5,9 @@ You need it only if you want sound to come out of the camera.*
 
 Akam can play your voice, or an audio file, on the camera's speaker.
 
-It uses the standard **ONVIF audio backchannel**. ONVIF is the standard that NVRs and apps use to talk to cameras;
-the backchannel is its way to send sound to the camera. It runs on the RTSP port (554, the camera's video port), so
-there is no extra port. Any client that speaks the standard (go2rtc, Frigate through go2rtc, Home Assistant's WebRTC
+It uses the standard **RTSP audio backchannel** (ONVIF Streaming Specification Require header): the client sends
+sound to the camera inside the RTSP session. It runs on the RTSP port (554, the camera's video port), so there is no
+extra port. Any client that speaks it (go2rtc, Frigate through go2rtc, Home Assistant's WebRTC
 card, some NVRs) can talk to the camera. The
 design is in [specs/audio.md](../specs/audio.md), step 1.
 

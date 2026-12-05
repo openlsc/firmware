@@ -33,7 +33,7 @@ typedef enum { RTSP_AUTH_OFF, RTSP_AUTH_ON, RTSP_AUTH_BROKEN } rtsp_auth_mode_t;
 
 /* Thread safety: one mutex inside rtsp_auth.c guards every db and the limiter counters; db_refresh, check,
  * session_ok, db_mode, digest_verify, note_failure and note_success may be called from several threads (RTSP and
- * the ONVIF HTTP server). They never sleep: the limiter delay is returned and the CALLER waits (the HTTP server
+ * any other service). They never sleep: the limiter delay is returned and the CALLER waits (an HTTP server
  * defers the response instead of blocking its poll loop). rtsp_auth_conn_t is the caller's own. rtsp_auth_db_init
  * must run before other threads start. */
 /* Credentials, shared by all connections (one per process). */
@@ -47,7 +47,7 @@ typedef struct {
     unsigned global_fails;   /* failed attempts in the current window */
     int64_t last_fail_us;
     /* what the file looked like when it was last read: while stat() shows the same, the file is not opened again
-     * (every ONVIF request and RTSP request asks for a refresh) */
+     * (every request asks for a refresh) */
     bool sig_valid;
     unsigned long long sig_ino, sig_size;
     long long sig_mtime_s;
@@ -120,7 +120,7 @@ void rtsp_auth_response(char out[33], const char *ha1, const char *nonce,
                         const char *nc, const char *cnonce, const char *method,
                         const char *uri);
 
-/* ---- Reuse by other protocols (ONVIF over HTTP, see cred.h) --------------
+/* ---- Reuse by other protocols (HTTP Digest, see cred.h) -----------------
  * The same credentials file, the same HA1, the same process-wide failure
  * counter. The caller owns the nonce (issue it with rtsp_auth_new_nonce and
  * keep it per connection) and the HTTP framing. */

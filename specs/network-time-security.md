@@ -17,14 +17,14 @@ removed after that validation), Telnet staying off after a Wi-Fi reconnect (neve
 | 554 | TCP | RTSP | open |
 | 8091 | TCP | Control port | open (read-only from the network) |
 | 68 | UDP | DHCP client (`udhcpc`) | open (client) |
-| 80 (configurable) | TCP | ONVIF HTTP | closed until ONVIF is enabled |
-| 3702 | UDP | WS-Discovery | closed until ONVIF is enabled |
 | 21, 23, 24 | TCP | FTP, Telnet, maintenance Telnet | **closed** (never opened in normal operation) |
+| 80 | TCP | none (no HTTP service) | **closed** (not listened on) |
+| 3702 | UDP | none (no device discovery) | **closed** (not bound) |
 | 123 | UDP | NTP client | outbound only, only when NTP is enabled; no listener |
 | MQTT broker port | TCP | MQTT client | outbound only, only when MQTT is enabled |
 
 `tools/hw_tests/akam_hwcheck.sh` (run on the camera from the UART console or the maintenance telnet, read-only) checks TCP listeners, UDP sockets
-(`/proc/net/udp` and `udp6`: only port 68, and 3702 with ONVIF on; ephemeral client ports 32768 to 60999 are listed as
+(`/proc/net/udp` and `udp6`: only port 68; ephemeral client ports 32768 to 60999 are listed as
 information) and a process allow-list: `init syslogd klogd wpa_supplicant udhcpc watchdog ak_rtsp_wrapper ak_rtsp akam_*
 sh ash sleep drop_caches`, plus the short-lived tools Akam's own scripts call (`ntpd timeout nice ps grep logger
 kill cat date wc tail sync mv`). `msgserver` and `cmdserver` are a warning ("vendor daemon, review"); `anyka_ipc`, Telnet
@@ -57,8 +57,7 @@ Started detached by the wrapper. It must never delay or break `ak_rtsp`.
   The patched stock `ethernet.sh` does the same through `show`.
 - DHCP is **not** restarted when the name changes: `udhcpc` removes the address when it starts, which would cut the
   stream. The router sees the new name at the next boot. The installer offers a power cycle.
-- The name is also the ONVIF scope `name/<hostname>`, the MQTT default base topic and client id, and `sys.hostname`.
-  ONVIF `SetHostname` writes the same file.
+- The name is also the MQTT default base topic and client id, and `sys.hostname`.
 - The control port cannot set the host name (read-only key).
 
 ## 4. Time (`akam_ntp.sh`)
@@ -76,7 +75,7 @@ The camera has no RTC and boots in the past. NTP is **off by default**: no file,
   cannot start with a hyphen (it can never be taken as an option by `ntpd`). Anything else is refused (exit 2).
 - `run` uses BusyBox `ntpd -n -q -p S ...` in one-shot mode, killed after 60 s by `timeout` when that applet exists, at
   `nice -n 10`. It is not a daemon: no resident process, no UDP socket kept open, no listener for the port audit. The
-  camera crystal drifts about a second in 6 hours, enough for time stamps and the ONVIF window.
+  camera crystal drifts about a second in 6 hours, enough for time stamps.
 - Until the clock is 2024 or later it retries after 15, 30, 60, 120, 300 and then 600 s (the network may still be coming
   up); once set it syncs again every 6 hours.
 - The clock is stepped by `ntpd`; a step during a viewing session shifts the RTCP wall clock once (the stream itself uses
@@ -133,7 +132,7 @@ read `LOG` lines and see `net.ssid` and `net.mac`. Off at every start, off by it
 |---|---|---|
 | Wi-Fi password | `/etc/config/wpa_supplicant.conf` | Written with `umask 077`, mode 0600 by Akam's tools |
 | RTSP Digest hash | `/etc/config/akam/rtsp_auth` | 0600 |
-| Clear-text stream password (ONVIF) | `/etc/config/akam/credentials` | 0600; refused by the reader when readable by others; opened with `O_NOFOLLOW` |
+| Clear-text stream password | `/etc/config/akam/credentials` | 0600; refused by the reader when readable by others; opened with `O_NOFOLLOW` |
 | MQTT broker password | `/etc/config/akam/mqtt_pass` | 0600; refused when readable by others |
 
 All of these are inside a CONFIG backup. Secrets never appear in `argv`, logs, state files or the control port. There is

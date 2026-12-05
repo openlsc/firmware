@@ -15,7 +15,6 @@ pages are for details, hacking, or when something goes wrong.
 - [Using Akam day to day](using_akam.md): every command and setting, ports, updates, security notes.
 - [Troubleshooting](troubleshooting.md): real problems and their fixes.
 - [Two-way audio](two_way_audio.md): talk through the speaker.
-- [ONVIF](onvif.md): NVRs and ONVIF apps.
 - [MQTT and Home Assistant](mqtt.md).
 
 ## Hack

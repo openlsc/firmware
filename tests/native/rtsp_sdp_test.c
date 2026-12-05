@@ -1,5 +1,5 @@
 /* Host test of src/ak_rtsp/rtsp_sdp.c: the SDP of the server (golden bytes) and
- * the negotiation of the ONVIF backchannel. Build/run: tests/rtsp_sdp_test.sh */
+ * the negotiation of the RTSP audio backchannel (ONVIF Streaming Specification Require header). Build/run: tests/rtsp_sdp_test.sh */
 #include <stdio.h>
 #include <string.h>
 

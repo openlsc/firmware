@@ -68,7 +68,7 @@ NAME="/dev/sdf1" TYPE="part" MOUNTPOINT="[SWAP]"'
 tree sdg 'NAME="/dev/sdg" TYPE="disk" MOUNTPOINT=""'
 tree sdh 'NAME="/dev/sdh" TYPE="disk" FSTYPE="" MOUNTPOINT=""
 NAME="/dev/sdh1" TYPE="part" FSTYPE="ext4" MOUNTPOINT=""
-NAME="/dev/mapper/vault" TYPE="crypt" FSTYPE="ext4" MOUNTPOINT=""'
+NAME="/dev/mapper/cryptdata" TYPE="crypt" FSTYPE="ext4" MOUNTPOINT=""'
 tree sdi 'NAME="/dev/sdi" TYPE="disk" FSTYPE="" MOUNTPOINT=""
 NAME="/dev/sdi1" TYPE="part" FSTYPE="LVM2_member" MOUNTPOINT=""'
 tree sdj 'NAME="/dev/sdj" TYPE="disk" FSTYPE="" MOUNTPOINT=""

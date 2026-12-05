@@ -21,10 +21,6 @@ server pulling RTSP.
 - **Boot and ports:** clean boot after a power cycle; only ports 554 and 8091 listen by default (plus SSH on 22, since removed
   from the image), no UDP listener;
   settings survive a flash.
-- **ONVIF-compatible services:** `tools/hw_tests/onvif_check.py` 34 of 34 checks (including RTSP Digest `DESCRIBE`),
-  WS-Discovery, WS-Security with the camera clock unset, imaging set and get with restore; ONVIF Device Manager on
-  Windows found the camera, logged in, played live video and changed the image. Answers take 18 to 75 ms, with
-  outliers of about 1 s on weak Wi-Fi.
 - **RTSP:** a second client gets 503 while one streams (100 attempts) and the stream is unaffected.
 - **Logs:** the kernel log filter works: syslog about 460 KB a day, about 1.5 days kept in RAM.
 - **RAM soak** (one camera, 15 minutes): same process throughout, no encoder-stall exit, load about 0.1.
@@ -36,7 +32,7 @@ server pulling RTSP.
 | RTSP H.264 1080p video and microphone (15 fps) | RTSP, RTP, SDP, jitter, TCP pacing tests | Yes, two cameras (VLC, ffmpeg, go2rtc over TCP) | VLC over UDP can freeze behind a client firewall: use TCP |
 | RTSP Digest authentication | auth and credential tests | Yes, two cameras | Off by default |
 | One RTSP client, 503 for a second | `rtsp_busy_test.sh` | Yes | Use go2rtc in front for several viewers |
-| Talk through the speaker (ONVIF backchannel) | backchannel, talk, G.711, VAD tests | Yes, two cameras | Needs the video password |
+| Talk through the speaker (RTSP audio backchannel, ONVIF Streaming Specification Require header) | backchannel, talk, G.711, VAD tests | Yes, two cameras | Needs the video password |
 | Microphone off with the speaker on | `audio_sup_test.sh`, `wizard_audio_test.sh` | Not yet | |
 | Status LED, IR LEDs | `leds_test.sh`, `wizard_led_test.sh` | Yes: status on, off, auto; IR auto | |
 | Automatic day/night switching | night logic and ISP tests | Yes, including the night probe | Long runs across dusk and dawn: not yet |
@@ -46,7 +42,6 @@ server pulling RTSP.
 | Control port 8091, read-only from the network | `control_test.sh`, `ctl_sys_test.sh` | Yes: reads work, `SET` refused remotely | |
 | Strict `SET` ranges (`ae.*`, `night.*`, `isp.*`) | `control_test.sh` | Not yet | |
 | Debug mode (`./akam debug on`) | `akam_debug_test.sh` | Not yet on the final image | |
-| ONVIF-compatible services and WS-Discovery | SOAP, WS-Discovery, SHA-1, ONVIF tests | Yes, one camera | Off by default. Not certified, not tested with the ONVIF test tool |
 | MQTT client with Home Assistant discovery | codec (with fuzzing), discovery, fake broker tests | **Not yet.** No camera, no real broker | Off by default |
 | Opt-in NTP | `akam_ntp_test.sh` | Yes, both cameras | The clock starts in 1970 without it |
 | First install from a stock camera (bash wizard) | `wizard_camera_test.sh`, `build_from_kit_test.sh` | Yes, two cameras: backup, flash through the maintenance telnet, boots without the card | Linux bash wizard only |
@@ -73,6 +68,6 @@ bash tests/readme_links_test.sh   # documentation links and `./akam` commands on
 A single test runs on its own, for example `bash tests/swdog_test.sh`. Without the bootstrap, tests that need the
 pinned BusyBox or compiler print `skip:` and are counted as skipped, not passed.
 
-Known flaky under load: `rtsp_backchannel_test.sh` and the thread-count check of `wsd_test.sh` can fail on a busy
+Known flaky under load: `rtsp_backchannel_test.sh` can fail on a busy
 machine (rerun alone). `control_test.sh` and `http_srv_test.sh` use fixed local ports: **do not run two
 `local_check.sh` at once**.

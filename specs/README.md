@@ -45,10 +45,9 @@ A file that mixes levels labels each section. The evidence tables are in `docs/t
 |---|---|
 | [architecture.md](architecture.md) | Hardware, flash map, what Akam replaces, boot chain, processes, persistent config, RAM use, watchdogs, logging |
 | [video-and-streaming.md](video-and-streaming.md) | `ak_rtsp` video pipeline, encoder settings, RTSP server, Digest authentication |
-| [audio.md](audio.md) | Microphone track, speaker output, two-way audio (ONVIF backchannel) |
+| [audio.md](audio.md) | Microphone track, speaker output, two-way audio (RTSP audio backchannel, ONVIF Streaming Specification Require header) |
 | [image-day-night-leds.md](image-day-night-leds.md) | Picture settings, day/night state machine, IR-cut and IR LEDs, status LED |
 | [control-port.md](control-port.md) | TCP port 8091: commands, every key, privacy and write rules |
-| [onvif.md](onvif.md) | ONVIF Profile S subset and WS-Discovery |
 | [mqtt.md](mqtt.md) | MQTT client and Home Assistant discovery |
 | [network-time-security.md](network-time-security.md) | Wi-Fi supervisor, hostname, NTP, Telnet/FTP lockdown, open ports |
 | [kit-and-release.md](kit-and-release.md) | Release kit, signatures, image assembly, release pipeline, size budgets |
@@ -56,10 +55,10 @@ A file that mixes levels labels each section. The evidence tables are in `docs/t
 
 ## Principles that run through all specs
 
-1. Light: one static ARM binary does video, audio, control, ONVIF and MQTT. Optional features cost no thread, socket
+1. Light: one static ARM binary does video, audio, control and MQTT. Optional features cost no thread, socket
    or timer while off. Size and memory budgets are measured, not guessed.
-2. Standards first: RTSP, ONVIF Profile S, MQTT 3.1.1 with Home Assistant discovery. No cloud, no vendor app.
-3. Off by default: RTSP password, ONVIF, MQTT, NTP and remote writes on 8091 are all opt-in.
+2. Standards first: RTSP, MQTT 3.1.1 with Home Assistant discovery. No cloud, no vendor app.
+3. Off by default: RTSP password, MQTT, NTP and remote writes on 8091 are all opt-in.
 4. Only the APP partition is ever rewritten. Bootloader, kernel, root file system and CONFIG are never replaced.
 5. No vendor data is distributed. The user supplies their own dump; images are built locally.
 6. Never claim "validated" for code that was only compiled or host-tested.

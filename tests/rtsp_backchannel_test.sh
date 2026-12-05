@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end host test of the ONVIF audio backchannel through the REAL rtsp.c client loop
+# End-to-end host test of the RTSP audio backchannel (ONVIF Streaming Specification Require header) through the REAL rtsp.c client loop
 # (SmolRTSP, Digest, rtsp_in, talk.c, rtp_in.c, audio_vad.c) over loopback TCP and UDP:
 # plain SDP unchanged, Require handling, 401/551 gating, talk-only and combined sessions,
 # half-duplex mute of the microphone track, UDP transport. Only the hardware is faked.

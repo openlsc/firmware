@@ -32,7 +32,6 @@
 #include "leds.h"
 #include "rtsp.h"
 #include "cred.h"
-#include "onvif_cfg.h"
 #include "rec.h"
 #include "mqtt_svc.h"
 #include "mqtt_ops.h"
@@ -255,7 +254,7 @@ int main(int argc, char **argv)
         return ctl_client_run(8091, argc - 2, argv + 2, stdout);
 
     /* Before any thread exists: the credentials state (htdigest db + failure limiter) and the plain-credential
-     * store are shared by the RTSP loop and the ONVIF HTTP thread, so both are set up once, here. */
+     * store are process-wide, so both are set up once, here. */
     rtsp_auth_shared_init();
     cred_init(NULL, rtsp_auth_shared_db());
 
@@ -410,16 +409,8 @@ int main(int argc, char **argv)
     swdog_beat(SWDOG_BEAT_MAIN);
     swdog_start(audio_out_emergency_off); /* G01: stall watchdog, armed only now that the stream is up */
 
-    /* ONVIF is opt-in (flag file): started only now, after the video and RTSP are up, so it never delays them. Off:
-     * no thread, no socket. The HTTP server binds INADDR_ANY (works before the network is up) and WS-Discovery
-     * retries its multicast join every 5 s until Wi-Fi is there. */
-    {
-        char ostate[ONVIF_STATE_MAX];
-        onvif_svc_reload(ostate, sizeof(ostate));
-        printf("[ak_rtsp] onvif.state=%s\n", ostate);
-    }
-
-    /* MQTT is opt-in too (/etc/config/akam/mqtt): same rule, started after the stream is up. Off: no thread, no
+    /* MQTT is opt-in (/etc/config/akam/mqtt): started only now, after the video and RTSP are up, so it never delays
+     * them. Off: no thread, no
      * socket. On: one thread that connects out to the configured broker and never touches the video path. */
     {
         char mstate[MQTT_STATE_MAX];
@@ -482,7 +473,6 @@ int main(int argc, char **argv)
 
 err:
     mqtt_svc_stop();
-    onvif_svc_stop();
     ledsys_stop();
     night_stop();
 #ifdef AEC_CUSTOM

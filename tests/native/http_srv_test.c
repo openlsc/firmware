@@ -16,7 +16,6 @@
 #include <sys/socket.h>
 
 #include "http_srv.h"
-#include "soap.h"
 
 static int g_failed;
 static void test_defer(int port);
@@ -121,22 +120,55 @@ static void h_addr(const http_req_t *q, http_resp_t *r, void *u)
     http_resp_body_mem(r, b, strlen(b));
 }
 
-static void h_soap(const http_req_t *q, http_resp_t *r, void *u)
+/* A streamed body built from pieces: "<r>", the request body, "</r>" (the request buffer stays valid until the
+ * response is sent), with its producer context in http_resp_alloc memory. An empty body gets a 400. */
+typedef struct {
+    const char *part[3];
+    size_t len[3];
+    int i;
+    size_t off;
+} wrap_t;
+
+static size_t wrap_read(void *ctx, char *buf, size_t cap)
+{
+    wrap_t *w = ctx;
+    size_t n = 0;
+    while (n < cap && w->i < 3) {
+        size_t k = w->len[w->i] - w->off;
+        if (k > cap - n) k = cap - n;
+        if (k) memcpy(buf + n, w->part[w->i] + w->off, k);
+        n += k;
+        w->off += k;
+        if (w->off == w->len[w->i]) {
+            w->i++;
+            w->off = 0;
+        }
+    }
+    return n;
+}
+
+static void h_wrap(const http_req_t *q, http_resp_t *r, void *u)
 {
     (void)u;
-    soap_tpl_t *t = http_resp_alloc(r, sizeof(*t));
-    soap_elem_t op;
-    if (soap_body_op(q->body, q->body_len, &op) != SOAP_OK) {
-        soap_fault_init(t, 0, "ter:InvalidArgs", NULL, "bad <request>");
-        http_resp_set(r, soap_fault_status(0), SOAP_CONTENT_TYPE);
-    } else {
-        soap_tpl_init(t, "<r>{{op}}</r>");
-        char nm[64];
-        snprintf(nm, sizeof nm, "%.*s", (int)op.name.n, op.name.p);
-        soap_tpl_set(t, "op", nm);
-        http_resp_set(r, 200, SOAP_CONTENT_TYPE);
+    wrap_t *w = http_resp_alloc(r, sizeof(*w));
+    if (!w) {
+        http_resp_set(r, 500, "text/plain");
+        return;
     }
-    http_resp_body_stream(r, soap_tpl_len(t), soap_tpl_read, t);
+    if (q->body_len == 0) {
+        w->part[0] = "empty request";
+        w->len[0] = 13;
+        http_resp_set(r, 400, "text/plain");
+    } else {
+        w->part[0] = "<r>";
+        w->len[0] = 3;
+        w->part[1] = q->body;
+        w->len[1] = q->body_len;
+        w->part[2] = "</r>";
+        w->len[2] = 4;
+        http_resp_set(r, 200, "application/xml");
+    }
+    http_resp_body_stream(r, w->len[0] + w->len[1] + w->len[2], wrap_read, w);
 }
 
 static void h_defer(const http_req_t *q, http_resp_t *r, void *u)
@@ -238,7 +270,7 @@ static int expect_closed(int fd, int timeout_ms)
     }
 }
 
-#define POST_SOAP(len, body) "POST /onvif/device_service HTTP/1.1\r\nHost: x\r\nContent-Type: application/soap+xml\r\nContent-Length: " #len "\r\n\r\n" body
+#define POST_WRAP(len, body) "POST /wrap HTTP/1.1\r\nHost: x\r\nContent-Type: application/xml\r\nContent-Length: " #len "\r\n\r\n" body
 
 static void test_dormant_and_basic(int port)
 {
@@ -260,18 +292,16 @@ static void test_dormant_and_basic(int port)
     /* 404 / 405, connection stays usable */
     CHECK(simple(fd, "GET /nothing HTTP/1.1\r\nHost: x\r\n\r\n", &r) == 0 && r.status == 404 && r.clen == 0);
     free(r.body);
-    CHECK(simple(fd, "GET /onvif/device_service HTTP/1.1\r\nHost: x\r\n\r\n", &r) == 0 && r.status == 405 && strstr(r.hdr, "Allow: POST"));
+    CHECK(simple(fd, "GET /wrap HTTP/1.1\r\nHost: x\r\n\r\n", &r) == 0 && r.status == 405 && strstr(r.hdr, "Allow: POST"));
     free(r.body);
     CHECK(simple(fd, "POST /addr HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n", &r) == 0 && r.status == 405 && strstr(r.hdr, "Allow: GET"));
     free(r.body);
     CHECK(simple(fd, "DELETE /echo HTTP/1.1\r\nHost: x\r\n\r\n", &r) == 0 && r.status == 405);
     free(r.body);
-    CHECK(simple(fd, POST_SOAP(0, ""), &r) == 0 && r.status == 400 && strstr(r.hdr, "application/soap+xml") && strstr(r.body, "env:Sender"));
+    CHECK(simple(fd, POST_WRAP(0, ""), &r) == 0 && r.status == 400 && strstr(r.hdr, "text/plain") && strcmp(r.body, "empty request") == 0);
     free(r.body);
-    const char *sb = "<s:Envelope xmlns:s='x'><s:Body><t:Ping xmlns:t='y'/></s:Body></s:Envelope>";
-    char rq[512];
-    snprintf(rq, sizeof rq, "POST /onvif/device_service HTTP/1.1\r\nContent-Length: %zu\r\n\r\n%s", strlen(sb), sb);
-    CHECK(simple(fd, rq, &r) == 0 && r.status == 200 && strcmp(r.body, "<r>t:Ping</r>") == 0);
+    CHECK(simple(fd, POST_WRAP(4, "Ping"), &r) == 0 && r.status == 200 && strstr(r.hdr, "application/xml") &&
+          strcmp(r.body, "<r>Ping</r>") == 0);
     free(r.body);
     /* 401 with WWW-Authenticate, then with an Authorization header */
     CHECK(simple(fd, "GET /auth HTTP/1.1\r\n\r\n", &r) == 0 && r.status == 401 && strstr(r.hdr, "WWW-Authenticate: Digest realm=\"akam\""));
@@ -699,7 +729,7 @@ int main(void)
     CHECK(http_srv_route("/auth", HTTP_M_GET, h_auth, NULL) == 0);
     CHECK(http_srv_route("/addr", HTTP_M_GET, h_addr, NULL) == 0);
     CHECK(http_srv_route("/defer", HTTP_M_GET, h_defer, NULL) == 0);
-    CHECK(http_srv_route("/onvif/device_service", HTTP_M_POST, h_soap, NULL) == 0);
+    CHECK(http_srv_route("/wrap", HTTP_M_POST, h_wrap, NULL) == 0);
     CHECK(http_srv_route("relative", HTTP_M_GET, h_addr, NULL) == -1);
 
     /* dormant: no thread, no fd, nothing listening */

@@ -1,6 +1,6 @@
 /* Thread stress test of the shared authentication state: rtsp_auth.c (one db, limiter, per-connection state) and
- * cred.c (credential store, replay cache), driven from several threads at once the way the RTSP thread and the
- * ONVIF HTTP thread will. Built with ThreadSanitizer when the toolchain has it, else AddressSanitizer (see
+ * cred.c (credential store, HTTP Digest hook, shared limiter), driven from several threads at once the way the RTSP
+ * thread and another service thread would. Built with ThreadSanitizer when the toolchain has it, else AddressSanitizer (see
  * tests/auth_thread_test.sh). Real files in a temporary directory, real clocks.
  * Run: auth_thread_test TEMPDIR */
 #define _GNU_SOURCE
@@ -10,16 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <time.h>
 #include <unistd.h>
-#include "b64.h"
 #include "cred.h"
 #include "md5.h"
 #include "rtsp_auth.h"
-#include "sha1.h"
 
 #define NTHREADS 4
-#define PER_THREAD 30   /* 4 * 30 = 120 distinct nonces: below CRED_NONCE_CACHE, so every good token must pass */
+#define PER_THREAD 30
 
 static char dir[256], cpath[300], apath[300];
 static rtsp_auth_db_t limiter;
@@ -46,29 +43,28 @@ static void put(const char *path, const char *content, mode_t mode)
     rename(tmp, path);
 }
 
+/* An HTTP Digest Authorization value for user viewer, as a client computes it. */
+static void digest_hdr(char *out, size_t cap, const char *pass, const char *uri)
+{
+    char ha1[33], resp[33];
+    md5_hex_cat(ha1, "viewer", ":" RTSP_AUTH_REALM ":", pass, (char *)NULL);
+    rtsp_auth_response(resp, ha1, "00112233445566778899aabbccddeeff", "00000001", "abcdef", "POST", uri);
+    snprintf(out, cap, "Digest username=\"viewer\", realm=\"akam\", nonce=\"00112233445566778899aabbccddeeff\", "
+             "uri=\"%s\", response=\"%s\", qop=auth, nc=00000001, cnonce=\"abcdef\"", uri, resp);
+}
+
 static void *worker(void *arg)
 {
     long id = (long)arg;
-    char created[40], nonce[32], dg[64];
+    char good[512], wrong[512], uri[32];
     for (int i = 0; i < PER_THREAD; i++) {
-        time_t now = time(NULL);
-        struct tm t;
-        gmtime_r(&now, &t);
-        strftime(created, sizeof(created), "%Y-%m-%dT%H:%M:%SZ", &t);
-        uint8_t raw[16] = { (uint8_t)id, (uint8_t)i, 7 };
-        b64_encode(raw, sizeof(raw), nonce, sizeof(nonce));
-        sha1_ctx c;
-        uint8_t d[20];
-        sha1_init(&c);
-        sha1_update(&c, raw, sizeof(raw));
-        sha1_update(&c, created, strlen(created));
-        sha1_update(&c, PASS, strlen(PASS));
-        sha1_final(&c, d);
-        b64_encode(d, 20, dg, sizeof(dg));
+        snprintf(uri, sizeof(uri), "/t%ld/%d", id, i);
+        digest_hdr(good, sizeof(good), PASS, uri);
+        digest_hdr(wrong, sizeof(wrong), "wrong-password", uri);
         unsigned delay;
-        if (!cred_check_wsse("viewer", nonce, created, dg, &delay)) bad("a valid token was refused");
-        if (cred_check_wsse("viewer", nonce, created, dg, &delay)) bad("a replayed token passed");
-        if (cred_check_wsse("viewer", nonce, created, "AAAAAAAAAAAAAAAAAAAAAAAAAAA=", &delay)) bad("a bad digest passed");
+        rtsp_auth_digest_t dd;
+        if (cred_check_http_digest("POST", good, strlen(good), &dd, &delay) != 1) bad("a valid login was refused");
+        if (cred_check_http_digest("POST", wrong, strlen(wrong), &dd, &delay) != 0) bad("a wrong password passed");
 
         /* RTSP side: own connection state, shared db */
         rtsp_auth_conn_t conn;
@@ -83,7 +79,6 @@ static void *worker(void *arg)
         (void)cred_have_plain();
         (void)cred_auth_enabled();
         rtsp_auth_db_refresh(&limiter);
-        rtsp_auth_digest_t dd;
         cred_check_http_digest("POST", "Digest username=\"viewer\"", 24, &dd, &delay);
         cred_note_failure(&delay);
         rtsp_auth_note_success(&limiter);

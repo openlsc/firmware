@@ -69,7 +69,7 @@ track's RTP timestamp. The video RTP clock is 90 kHz.
 | Library | SmolRTSP (pinned commit, MIT) for message parsing and RTP transports |
 | URL | `rtsp://<ip>:554/`. The server does not check the path; any path reaches the same stream |
 | Methods | `OPTIONS, DESCRIBE, SETUP, PLAY, TEARDOWN, GET_PARAMETER`. `OPTIONS` also serves as keep-alive |
-| Track ids | `streamid=0` video, `streamid=1` microphone audio, `streamid=2` ONVIF backchannel |
+| Track ids | `streamid=0` video, `streamid=1` microphone audio, `streamid=2` RTSP audio backchannel (ONVIF Streaming Specification Require header) |
 | Transports | TCP interleaved (`RTP/AVP/TCP;unicast;interleaved=a-b`) and UDP (`RTP/AVP/UDP;unicast;client_port=...`). Audio uses the same transport kind as video |
 | Clients | One at a time |
 
@@ -175,7 +175,8 @@ USER:akam:HA1        HA1 = md5hex("USER:akam:PASSWORD"), 32 lowercase hex digits
 
 - A failure is a malformed header or a wrong response (not a missing header, not `stale`). One process-wide counter
   resets after 60 s without failure. Delay before the 401: failures 1 and 2: 0; 3: 500 ms; 4: 1 s; 5 and more: 2 s.
-  Five failures on one connection close it. The limiter is shared with ONVIF (`cred.c`).
+  Five failures on one connection close it. The limiter lives in `cred.c`, where another service using
+  the same login (none in the image today) would share it.
 - Log lines `[ak_rtsp] auth: ...` give the reason, the counter and the client address. They never contain the typed
   user name, the header, the response, the password or the HA1.
 - Known limits: with one client slot, a LAN host can retake the slot by reconnecting in a loop (network access control
@@ -188,15 +189,15 @@ Installed at `/usr/sbin/akam_rtsp_auth.sh`; run as root on the camera. POSIX sh 
 
 | Command | Effect |
 |---|---|
-| `status` | `enabled (user NAME, ONVIF-ready \| not ONVIF-ready)`, `disabled`, or `INVALID` (exit 3) |
+| `status` | `enabled (user NAME, plain copy \| no plain copy)`, `disabled`, or `INVALID` (exit 3) |
 | `show` | `user: NAME` or `disabled` |
 | `set USER` | Asks the password twice without echo (at least 8 characters), writes both files |
 | `set-creds` | Reads two stdin lines (user, password) and writes both files. This is what the installer uses: the password is typed on the PC and never appears in `argv` |
-| `set-hash` | Legacy. Reads one `USER:akam:HA1` line, writes only the htdigest file and removes the clear-text copy (ONVIF is then not ready) |
+| `set-hash` | Legacy. Reads one `USER:akam:HA1` line, writes only the htdigest file and removes the clear-text copy |
 | `disable` | Removes both files |
 
 Password length is 8 to 128 characters. The second file, `/etc/config/akam/credentials` (`user=NAME`, `pass=PASSWORD`,
-mode 0600), exists because ONVIF WS-Security needs the clear text. `set`, `set-creds` and `disable` keep both files in
+mode 0600), holds the clear text for a protocol that cannot use a hash; no service in the image reads it today. `set`, `set-creds` and `disable` keep both files in
 step. The control port never reads or writes either file.
 
 Exit status: 0 ok, 1 failure, 2 usage, 3 invalid file.

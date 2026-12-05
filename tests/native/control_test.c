@@ -24,7 +24,6 @@
 #include "ctl_sys.h"
 #include "control.h"
 #include "isp_tune.h"
-#include "onvif_cfg.h"
 #include "mqtt_svc.h"
 
 static int g_failed;
@@ -103,12 +102,6 @@ int  ledsys_ctl_set(const char *k, const char *v, char *m, size_t c)
 }
 void ledsys_ctl_list(void (*e)(void *, const char *), void *a) { e(a, "led.stub=5"); }
 
-/* onvif_cfg stub: the real state machine is tested in onvif_svc_test.c */
-static char g_onvif_state[ONVIF_STATE_MAX] = "off";
-static int  g_onvif_reloads;
-int  onvif_svc_reload(char *s, size_t c) { g_onvif_reloads++; snprintf(g_onvif_state, sizeof(g_onvif_state), "on:8080"); snprintf(s, c, "%s", g_onvif_state); return 0; }
-void onvif_svc_state(char *s, size_t c) { snprintf(s, c, "%s", g_onvif_state); }
-void onvif_svc_stop(void) {}
 /* mqtt_svc stub: the real service is tested in mqtt_svc_test.c */
 static char g_mqtt_state[MQTT_STATE_MAX] = "off";
 static int  g_mqtt_reloads, g_mqtt_tests, g_mqtt_fail;
@@ -127,7 +120,7 @@ void mqtt_svc_stop(void) {}
 void mqtt_svc_flush(unsigned ms) { (void)ms; }
 const char *firmware_version(void) { return "b1-test"; }
 const char *firmware_board(void) { return "av130"; }
-void onvif_hostname_get(char *out) { strcpy(out, "akam-test"); }
+void hostname_get(char *out) { strcpy(out, "akam-test"); }
 
 /* ctl_sys stub: two metrics, one of them hostile (an SSID with a quote, '=', a space and CR/LF). */
 static const char *const k_stub_keys[] = { "sys.stub", "net.ssid" };
@@ -375,7 +368,7 @@ static void test_server(void)
         "isp.saturation=0\nisp.contrast=0\nisp.brightness=0\nisp.sharpness=0\n"
         "venc.minqp=28 (read-only)\nvenc.maxqp=43 (read-only)\n"
         "night.stub=1\nled.stub=5\naudio.out_stub=2\nimgq.stub=3\nmd.stub=7\nota.state=idle\ntalk.stub=4\nvideo.stub=5\n"
-        "sys.stub=6\nnet.ssid=my \"net\"=x??y\nctl.clients=1\nctl.debug=0\nfw.version=b1-test\nfw.board=av130\nsys.hostname=akam-test\nonvif.state=off\nmqtt.state=off\n.\n");
+        "sys.stub=6\nnet.ssid=my \"net\"=x??y\nctl.clients=1\nctl.debug=0\nfw.version=b1-test\nfw.board=av130\nsys.hostname=akam-test\nmqtt.state=off\n.\n");
     ask(c, "GET sys.stub", out, sizeof(out));
     CHECK_STR(out, "sys.stub=6\n");
     ask(c, "GET net.ssid", out, sizeof(out));      /* CR/LF in a value never splits the reply */
@@ -468,10 +461,10 @@ static void test_server(void)
         CHECK_STR(out, "isp.brightness=0\n");
         ask(c, "SET isp.contrast 0", out, sizeof(out));
         CHECK(access(ISP_TUNE_FILE, F_OK) != 0);
-        /* H1: every isp.* setter ran under isp_cfg_lock (8091 SET, ONVIF path and the saved-picture apply) */
+        /* H1: every isp.* setter ran under isp_cfg_lock (8091 SET, MQTT path and the saved-picture apply) */
         CHECK(g_isp_unlocked_calls == 0);
     }
-    /* control_apply_setting is the entry point of the ONVIF Imaging service: same code as SET, persist is explicit */
+    /* control_apply_setting is the entry point of the other control paths (MQTT): same code as SET, persist is explicit */
     {
         char msg[128], val[16];
         isp_tune_t t;
@@ -522,19 +515,6 @@ static void test_server(void)
     ask(c, "SET venc.minqp 1", out, sizeof(out));
     CHECK(!strncmp(out, "ERR venc.minqp is read-only in this version", 43));
 
-    ask(c, "GET onvif.state", out, sizeof(out));
-    CHECK_STR(out, "onvif.state=off\n");
-    ask(c, "ONVIF", out, sizeof(out));
-    CHECK(!strncmp(out, "ERR usage", 9));
-    ask(c, "ONVIF bogus", out, sizeof(out));
-    CHECK(!strncmp(out, "ERR usage", 9) && g_onvif_reloads == 0);
-    ask(c, "onvif reload", out, sizeof(out));
-    CHECK_STR(out, "OK onvif.state=on:8080\n");
-    CHECK(g_onvif_reloads == 1);
-    ask(c, "GET onvif.state", out, sizeof(out));
-    CHECK_STR(out, "onvif.state=on:8080\n");
-    snprintf(g_onvif_state, sizeof(g_onvif_state), "off");
-    g_onvif_reloads = 0;
 
     /* MQTT: reload and test from loopback only, state readable by all */
     ask(c, "GET mqtt.state", out, sizeof(out));
@@ -611,16 +591,12 @@ static void test_server(void)
             CHECK_STR(out, "ae.speed=7\n");
             ask(r, "DEBUG on", out, sizeof(out));
             CHECK(!strncmp(out, "ERR DEBUG is loopback-only", 26));
-            ask(r, "ONVIF reload", out, sizeof(out));      /* refused remotely, never reloads */
-            CHECK(!strncmp(out, "ERR ", 4) && g_onvif_reloads == 0);
             ask(r, "MQTT reload", out, sizeof(out));       /* refused remotely, never reloads */
             CHECK(!strncmp(out, "ERR ", 4) && g_mqtt_reloads == 0);
             ask(r, "MQTT test", out, sizeof(out));
             CHECK(!strncmp(out, "ERR ", 4) && g_mqtt_tests == 0);
             ask(r, "GET mqtt.state", out, sizeof(out));   /* readable by all */
             CHECK_STR(out, "mqtt.state=off\n");
-            ask(r, "GET onvif.state", out, sizeof(out));   /* readable by all */
-            CHECK_STR(out, "onvif.state=off\n");
             ask(r, "DEBUG status", out, sizeof(out));
             CHECK(!strncmp(out, "ERR ", 4));
             ask(r, "GET ctl.debug", out, sizeof(out));

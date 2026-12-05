@@ -19,7 +19,7 @@
 #define MD_SETTLE_TICKS  6 /* samples skipped after start-up and after a day/night switch (3 s) */
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-static int         g_enabled = 0; /* opt-in, like ONVIF and MQTT */
+static int         g_enabled = 0; /* opt-in, like MQTT */
 static char        g_sensitivity[8] = "medium";
 static md_params_t g_params;
 static md_state_t  g_state;

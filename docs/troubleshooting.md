@@ -3,8 +3,8 @@
 **What this page is for:** something does not work (no network, no video, a password refused, a card problem)
 and you want the fix. Look for your symptom in the headings below.
 
-Words used here: **RTSP** is the protocol the camera uses to send its video (port 554); **ONVIF** is a standard
-that NVRs (network video recorders) and apps use to find a camera; **MQTT** is a messaging protocol used by home
+Words used here: **RTSP** is the protocol the camera uses to send its video (port 554); **NVR** is a network
+video recorder; **MQTT** is a messaging protocol used by home
 automation; **UART** is the serial port on the camera's board used for recovery.
 
 Real problems met while installing and using Akam, with their fixes. Start with `./akam doctor`
@@ -128,7 +128,8 @@ need.
 
 ## Talk (two-way audio) does not work
 
-`./akam talk` and the go2rtc / Home Assistant microphone button use the ONVIF audio backchannel on port 554.
+`./akam talk` and the go2rtc / Home Assistant microphone button use the RTSP audio backchannel (ONVIF Streaming Specification
+Require header) on port 554.
 The camera offers it only with the video password on (`./akam rtsp-auth status`), audio out enabled and
 `audio.talk_enable=1`; otherwise it answers `551 Option not supported` and clients fall back to plain
 video. A second client gets `503` while another one is connected (the same single-client limit as above: let
@@ -141,7 +142,7 @@ configuration examples are in [two-way audio](two_way_audio.md).
 - `./akam video` shows the saved values and warns "saved but not running yet" while they differ from what the running encoder uses.
 - Allowed values: bitrate 500 to 3000 kbit/s (it is a ceiling for the variable-bitrate encoder, not a fixed rate: a still scene stays well under it), fps 10, 15, 20 or 25 (the frame rates for which the sensor timing was checked on a real camera: it delivered exactly that rate over RTSP with no encoder error; 30 was tested too and is refused because the picture came out dark, grainy and nearly grey), key frame interval 1 to 4 seconds (shorter = quicker start of a viewer and faster recovery after a lost packet, bigger stream). A bad line in the file is ignored with a line in the log and that value stays at its default.
 - What a higher frame rate costs (20 or 25 fps): the longest exposure is one frame time, so it gets shorter (25 fps: 40 ms instead of 66 ms at 15 fps). In daylight the picture is the same as at 15 fps, but in dim light it gets darker and grainier, and night mode starts earlier. With a bitrate cap, each frame gets fewer bits at the same cap: raise the cap (`./akam video bitrate N`) if the Wi-Fi allows it, or the picture gets softer. Night mode always runs at 10 fps, whatever is configured. If dim scenes look worse than before, go back to `./akam video fps 15`.
-- Resolution (always 1920x1080) and flip/mirror (ceiling mount) cannot be changed in this version; ONVIF clients are told the configured bitrate, frame rate and GOP length (the key frame interval).
+- Resolution (always 1920x1080) and flip/mirror (ceiling mount) cannot be changed in this version.
 - If the picture is wrong after a change (no video, a reboot loop): remove the file from a root shell on the camera (`rm /etc/config/akam/video`) and restart `ak_rtsp`, or run `./akam video bitrate 1536 fps 15 gop 2`.
 
 ## VLC cannot open the stream, or hardware decoding fails
@@ -177,8 +178,9 @@ login. Check it:
 - **Forgot the password:** the wizard cannot show it (root can read `/etc/config/akam/credentials` from a
   root shell on the camera, but do not rely on it). `./akam rtsp-auth disable` removes it (and the stored copy),
   `./akam rtsp-auth set` sets a new one.
-- **`not ONVIF-ready` in `status`:** the camera has the RTSP login but not the clear-text copy that ONVIF needs
-  (set by an older image or by hand); run `./akam rtsp-auth set` again.
+- **`no plain copy` in `status`:** the camera has the RTSP login but not the clear-text copy
+  `/etc/config/akam/credentials` (set by an older image or by hand). No service in the image reads that copy today;
+  `./akam rtsp-auth set` writes it again.
 - **`INVALID` in `status`:** the credentials file is damaged. The camera then refuses every request
   until you run `./akam rtsp-auth set` or `disable`.
 - **A player that was working stops after you changed the password:** expected; it is disconnected and
@@ -218,53 +220,12 @@ you already have (`./akam get-kit --kit FILE`) or run the bootstrap offline
 `HTTPS_PROXY=http://proxy.example:3128 ./akam get-kit`. SOCKS proxies are not supported; use an HTTP
 CONNECT proxy via `HTTPS_PROXY`. Localhost and loopback addresses are never sent through the proxy.
 
-## An ONVIF app does not find the camera
+## An NVR or app does not find the camera
 
-ONVIF is off unless you turned it on, and it needs the video password (this arrived in the same release as the
-`./akam onvif` command; an older image has no ONVIF). Check:
-
-```bash
-./akam onvif status      # "enabled, port 80", "password: set", "state: ..."
-./akam onvif enable      # if it says disabled (set the password first: ./akam rtsp-auth set)
-```
-
-If it is enabled and the app still lists nothing, discovery is the usual culprit: it uses UDP multicast
-(`239.255.255.250:3702`), which many Wi-Fi access points, guest networks and VLANs filter, and a firewall on the
-PC or the NVR can drop the reply. Put the app and the camera on the same subnet, allow UDP 3702 on the app's
-machine, then add the camera by hand with its address: `<camera-ip>`, port 80 (or the port you chose), and the
-video user name and password. Adding by address does not need discovery. A "not authorized" answer means the
-user name or password is wrong, or the app's clock is more than 5 minutes off the camera's while the camera
-clock is set. With ONVIF on, 80/tcp and 3702/udp are expected to be open on the camera (`./akam step verify` checks it);
-without it only 22, 554 and 8091 are.
-
-**ONVIF login fails** (ODM or an NVR says "not authorized", or the camera is found but the device is refused):
-
-- Run `./akam rtsp-auth set` again, even if a password exists: ONVIF checks the clear-text copy
-  `/etc/config/akam/credentials`, which older setups do not have. `./akam rtsp-auth status` must say `ONVIF-ready`.
-- `./akam onvif status` should show the state `on:<port>`. `no_password` means the copy is missing or invalid;
-  `error:port_in_use` means another service holds the port (pick another with `./akam onvif enable 8080`).
-- Use the same user name and password as the video stream. If the camera clock is set (NTP) and the app's clock
-  differs by more than 5 minutes, the WS-Security login is refused: fix the clock on either side.
-- With the video password off, ONVIF reads are open but reboot, time and name changes are always refused.
-- The device address to add by hand is `http://<camera-ip>/onvif/device_service` (add `:PORT` for a port other than
-  80). ONVIF was validated on one camera with ONVIF Device Manager ([testing status](testing-status.md)): please report what your app does.
-
-**Check the whole ONVIF surface from a PC** (Python 3, standard library only, no install): replays what ONVIF Device
-Manager does on first contact (WS-Discovery, Device, Media and Imaging calls, the refusal of a request without a
-password) and prints one line per call with its time:
-
-```bash
-python3 -I tools/hw_tests/onvif_check.py 192.0.2.10 viewer --rtsp --no-imaging
-```
-
-It asks for the video password without echo. `--rtsp` also does an RTSP DESCRIBE with Digest login on the stream URI
-and expects `200` and an H264 video line; `--yes-imaging` changes the brightness for 5 s and restores it (RAM only),
-`--no-imaging` skips that, `--no-discovery` skips the multicast probe. Without a password the camera answers HTTP 401
-with an empty body and a `WWW-Authenticate` header: that is the expected refusal, shown as `ok`. If the tool prints
-"the camera clock is not set", run `./akam ntp set`: the camera has no battery clock and boots in the past.
-A call that now and then takes about 1 s while most take 25 to 75 ms is Wi-Fi round-trip jitter (compare with
-`ping 192.0.2.10`), not a slow ONVIF server.
-
+The camera has no device discovery: add it by hand as a generic RTSP camera with its address,
+`rtsp://<user>:<password>@<camera-ip>:554/` (any path gives the same stream; URL-encode special characters of the
+password). Only 554 and 8091 listen; 80/tcp and 3702/udp are closed. go2rtc, Frigate and Home Assistant all take
+the RTSP address.
 
 ## The router still shows the old camera name
 
@@ -292,7 +253,7 @@ lines from the camera itself, as `./akam led` does). No confirmation is asked:
 ./akam audio beep             #    A short 1 kHz tone (about 1 s); fails with "audio out is not running" when the speaker is off
 ./akam audio off              # 3. Speaker off (at once, and it stays off after a reboot)
 ./akam audio on               #    Speaker on; the camera says when it only starts after a reboot
-./akam audio talk off         #    Soft switch of the network talk (ONVIF backchannel); `on` to allow it again
+./akam audio talk off         #    Soft switch of the network talk (RTSP audio backchannel); `on` to allow it again
 ./akam audio mic off          #    Microphone off: never opened, no audio track in the stream (needs a reboot); `mic on` undoes it
 ```
 
@@ -363,7 +324,7 @@ cycle the camera. With the microphone off the capture device is never opened and
 The camera has no battery clock: it starts in the past after every power cut. Nothing sets it unless you ask:
 `./akam ntp set ntp.example.net` (you choose the server: there is no default one; your router's address works, up to 3 servers) makes it ask those servers at start-up
 and every 6 hours (UDP 123, outgoing only); `./akam ntp status` shows the clock and `./akam ntp off` removes the
-setting. If `./akam ntp status` still shows a year near 1970, the camera cannot reach the server (outgoing UDP 123 is blocked, or the name does not resolve): try your router's address or an IPv4 address. Without a clock the WS-Security time window of ONVIF logins is not checked (the replay cache still is) and
+setting. If `./akam ntp status` still shows a year near 1970, the camera cannot reach the server (outgoing UDP 123 is blocked, or the name does not resolve): try your router's address or an IPv4 address. Without a clock
 the RTCP sender reports carry a wrong date; the video itself is not affected. `GET sys.time_set` on port 8091 is
 `1` once the year is 2024 or later. The helper is `/usr/sbin/akam_ntp.sh`, it logs to `/tmp/akam_ntp.log`.
 

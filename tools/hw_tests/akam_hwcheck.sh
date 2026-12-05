@@ -146,57 +146,6 @@ port_addrs() { # addresses listening on port $1, space separated
     echo "${out# }"
 }
 
-# ONVIF (akam_onvif.sh): the flag /etc/config/akam/onvif holds "enabled=1|0" and "port=N" (absent = off).
-# Off: 80/tcp and 3702/udp must be closed. On: the HTTP port (80 by default) must listen, 3702/udp should
-# (multicast WS-Discovery), and port 80 stays closed when another port was chosen.
-onvif_udp_listening() { # is UDP port $1 bound? (/proc/net/udp: local_address is HEXIP:HEXPORT)
-    _hx=$(printf '%04X' "$1")
-    [ -r "$ROOT/proc/net/udp" ] || return 2
-    while read -r _sl la _rest; do
-        case $la in *:"$_hx") return 0 ;; esac
-    done < "$ROOT/proc/net/udp"
-    return 1
-}
-check_onvif_ports() {
-    of=${AKAM_ONVIF_FILE:-$ROOT/etc/config/akam/onvif}
-    on=0
-    op=80
-    if [ -r "$of" ]; then
-        while IFS= read -r ol || [ -n "$ol" ]; do
-            case $ol in
-                enabled=1) on=1 ;;
-                port=*)
-                    ov=${ol#port=}
-                    case $ov in ''|*[!0-9]*) ;; *) [ "${#ov}" -le 5 ] && [ "$ov" -ge 1 ] && [ "$ov" -le 65535 ] && op=$ov ;; esac
-                    ;;
-            esac
-        done < "$of"
-    fi
-    if [ "$on" = 1 ]; then
-        a=$(port_addrs "$op")
-        if [ -n "$a" ]; then pass "ONVIF is on: port $op listening ($a)"; else fail "ONVIF is on but port $op is not listening"; fi
-        onvif_udp_listening 3702; ur=$?
-        case $ur in
-            0) pass "ONVIF is on: UDP 3702 (WS-Discovery) bound" ;;
-            1) warn "ONVIF is on but UDP 3702 is not bound (discovery will not find the camera; add it by address)" ;;
-            *) unk "UDP sockets not readable: 3702 not checked" ;;
-        esac
-        if [ "$op" != 80 ]; then
-            a=$(port_addrs 80)
-            if [ -z "$a" ]; then pass "port 80 closed"; else fail "port 80 listening ($a): ONVIF uses port $op"; fi
-        fi
-    else
-        a=$(port_addrs 80)
-        if [ -z "$a" ]; then pass "port 80 closed (ONVIF off)"
-        elif [ "$maint" = 1 ]; then warn "port 80 listening ($a) while the maintenance flag is present"
-        else fail "port 80 listening ($a): must be closed while ONVIF is off (akam_onvif.sh enable opens it)"; fi
-        if onvif_udp_listening 3702; then
-            if [ "$maint" = 1 ]; then warn "UDP 3702 bound while ONVIF is off, with the maintenance flag present"
-            else fail "UDP 3702 bound while ONVIF is off"; fi
-        fi
-    fi
-}
-
 # ---------------------------------------------------------------- MQTT (G17)
 # MQTT is off by default (akam_mqtt.sh): no file, or enabled=0, means ak_rtsp has no MQTT thread and no socket, so it
 # must hold no outbound TCP connection. On, it holds exactly one (to the broker). "Outbound" = a TCP socket of ak_rtsp
@@ -261,13 +210,12 @@ check_ports() {
         a=$(port_addrs $p)
         if [ -n "$a" ]; then pass "port $p listening ($a)"; else fail "port $p not listening"; fi
     done
-    for p in 21 22 23 24; do
+    for p in 21 22 23 24 80; do
         a=$(port_addrs $p)
         if [ -z "$a" ]; then pass "port $p closed"
         elif [ "$maint" = 1 ]; then warn "port $p listening ($a) while the maintenance flag is present"
         else fail "port $p listening ($a): must be closed"; fi
     done
-    check_onvif_ports
     a=$(port_addrs 8091)
     [ -n "$a" ] && info "8091 listen address: $a (must be LAN only)"
     return 0
@@ -367,8 +315,7 @@ check_procs() {
 }
 
 # ---------------------------------------------------------------- UDP sockets (G14)
-# Every bound UDP socket (/proc/net/udp and udp6) must be explained. 3702 belongs to ONVIF and is judged by
-# check_onvif_ports above; 68 is the DHCP client (udhcpc); ports 32768 to 60999 are ephemeral client sockets (DNS,
+# Every bound UDP socket (/proc/net/udp and udp6) must be explained. 68 is the DHCP client (udhcpc); ports 32768 to 60999 are ephemeral client sockets (DNS,
 # NTP of ./akam ntp, the UDP transport of an RTSP session) and are only reported; anything else is a listener
 # nobody audited: FAIL (WARN while the maintenance flag is present). The owner is looked up through the socket
 # inode in /proc/<pid>/fd when the shell can read it (best effort).
@@ -412,7 +359,6 @@ check_udp() {
         case $seen in *" $up "*) continue ;; esac
         seen="$seen$up "
         case $up in
-            3702) continue ;;
             68) info "UDP 68 bound (DHCP client)"; continue ;;
         esac
         if [ "$up" -ge 32768 ] && [ "$up" -le 60999 ]; then
@@ -422,7 +368,7 @@ check_udp() {
         bad=1
         who=$(udp_owner "$ui")
         if [ "$maint" = 1 ]; then warn "UDP $up bound ($who) while the maintenance flag is present: not an expected listener"
-        else fail "UDP $up bound ($who): not an expected listener (only 68, 3702 with ONVIF on, and ephemeral client ports)"; fi
+        else fail "UDP $up bound ($who): not an expected listener (only 68 and ephemeral client ports)"; fi
     done < "$WORK/udp"
     [ "$bad" = 1 ] || pass "no unexpected UDP listener"
     return 0
@@ -602,7 +548,7 @@ check_rtsp_auth() {
         *[!0-9a-f]*) warn "RTSP auth: INVALID credentials file (hash is not 32 lowercase hex characters): ak_rtsp refuses every protected request"; return 0 ;;
     esac
     info "RTSP auth: enabled (user $ra_u, Digest)"
-    info "talk: offered on port 554 to ONVIF backchannel clients (audio.talk_enable and audio out permitting)"
+    info "talk: offered on port 554 to RTSP audio backchannel clients (audio.talk_enable and audio out permitting)"
     ra_m=$(mode_of "$f")
     case ${ra_m%% *} in
         *00) ;;
@@ -817,7 +763,6 @@ check_facts
 section "manual tests still to do (not automated)"
 cat <<'MSG'
     - microphone audible, night mode/IR cut, H.264 1080p stream in a player
-    - 80/tcp and 3702/udp: closed by default; open only after ./akam onvif enable
     - MQTT (akam_mqtt.sh set): off = ak_rtsp holds no outbound TCP connection; on = exactly one (to the broker)
     - 8091: LIST / GET from the PC (read-only), SET refused, SET after akam_debug.sh on
     - boot without microSD, Wi-Fi auto-reconnect, Telnet never reachable

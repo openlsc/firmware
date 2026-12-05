@@ -9,8 +9,6 @@
  *   GET <param>           -> "<param>=<value>" or "ERR ..."
  *   SET <param> <value>   -> "OK <param>=<value>" or "ERR ..."
  *   DEBUG on [min]|off|status  (loopback only) -> remote writes allowed for min minutes
- *   ONVIF reload          (loopback only) -> "OK onvif.state=<state>": re-read /etc/config/akam/onvif and start/stop
- *                         the ONVIF HTTP server and WS-Discovery (onvif_cfg.h); GET onvif.state is readable by all
  *   MQTT reload|test      (loopback only) -> "OK mqtt.state=<state>" re-reads /etc/config/akam/mqtt and starts/stops the
  *                         MQTT client (mqtt_svc.h); "OK mqtt.test=running" starts a one-shot broker test whose result
  *                         is "GET mqtt.test" (running|ok|error:<reason>); GET mqtt.state and mqtt.stats are readable by all
@@ -36,7 +34,7 @@ void control_stop(void);
 /* After the ISP is up (once, from main): apply the saved isp.* picture settings (isp_tune.h). */
 void control_apply_saved_isp(void);
 
-/* Shared setter/getter for the other control paths (ONVIF Imaging, onvif_imaging.c). control_apply_setting runs
+/* Shared setter/getter for the other control paths (MQTT, mqtt_ops.c). control_apply_setting runs
  * the same code as an 8091 SET under the same lock; persist != 0 writes flash like a loopback SET, 0 is RAM only.
  * Returns 0 when msg holds an "OK ..." answer, else -1 (msg holds "ERR ..."). control_get_setting answers the
  * isp.brightness/contrast/saturation/sharpness values and night.mode as text (0, or -1 for another key).

@@ -26,7 +26,7 @@ Status: this file is a list of gaps, not a promise or a schedule.
 | P1 | Go assistant flash paths never run on hardware | Update, restore, telnet backup and flash, first install, the SD writer (all OSes) |
 | P1 | Native image builder never flashed | `akam image --builder native` is opt-in; the hardware gate (a flash on a spare camera with UART) is open, and the QEMU boot check was not done |
 | P2 | SD firmware update is unsigned | With the maintenance flag on a card, any `*.bin` flashes the camera. Accepted as physical access; no in-camera signature check is planned |
-| P2 | Secrets in backups | The CONFIG dump holds the Wi-Fi password, the stream hash and the clear-text ONVIF password. Backups are private by permissions only |
+| P2 | Secrets in backups | The CONFIG dump holds the Wi-Fi password, the stream hash and the clear-text copy of the stream password. Backups are private by permissions only |
 
 ## 3. Hardware test debt
 
@@ -53,7 +53,7 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 
 | Pri | Gap | Detail |
 |---|---|---|
-| P1 | No fuzzing of the SOAP and HTTP parsers | Parsers are bounded and unit-tested, but not fuzzed. Do this before enabling ONVIF in a release image by default |
+| P1 | No fuzzing of the HTTP parsers | Parsers are bounded and unit-tested, but not fuzzed. Do this before any HTTP service is enabled in a release image |
 | P1 | MQTT has no TLS | The broker password travels in clear. A TLS client (for example BearSSL, with a user-provided CA or fingerprint pin) was designed but is not built; it must stay inside the size budget |
 | P2 | Hardening flags | Stack protector only on network-facing objects; no PIE (`-static-pie` untried), no static analysis in the test script |
 | P2 | RTSP Digest uses MD5 without `qop` | Chosen for client compatibility (VLC/live555, go2rtc). Does not protect against an active attacker on the path |
@@ -66,7 +66,7 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 | P2 | Sub-stream and extra resolutions | The encoder, ISP crop and DMA pool are sized for 1920x1080 only |
 | P2 | Mirror and flip | The ISP flip ioctl number is known; its payload and the sensor register sequence are not |
 | P2 | More than one RTSP viewer | One client at a time by design (go2rtc restreams) |
-| P2 | Snapshot (JPEG), ONVIF Events and motion detection | No JPEG path; motion would be frame differencing on the sub-channel luma or encoder frame-size spikes, off by default |
+| P2 | Snapshot (JPEG) and motion detection | No JPEG path; motion would be frame differencing on the sub-channel luma or encoder frame-size spikes, off by default |
 | P2 | On-screen display (timestamp) and time zone | The vendor OSD module is not used; needs a reverse-engineering session and a clock |
 | P2 | Hostname change without power cycle | `udhcpc` cannot be restarted live without dropping the address |
 | P2 | 30 fps | Tested, refused: the picture is dark and grainy |

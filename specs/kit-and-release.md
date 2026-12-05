@@ -208,8 +208,8 @@ label each platform `tested` or `untested`.
 | Artifact | Budget | Notes |
 |---|---|---|
 | APP image | Exactly 5,242,880 bytes | The squashfs content is about 2.6 MB; the build fails when the image comes within one block of the limit (unless `AKAM_ALLOW_TIGHT=1`) |
-| `ak_rtsp` stripped | About 0.33 MB | Features are measured: ONVIF +60 to 110 KB, MQTT about +39 KB (+23 KB without DNS), backchannel about +13 KB. A feature that costs more than twice its estimate, or 200 KB of RAM, stops for a decision |
-| Stack protector | Costs +3.1 % on every object (+10.2 KB), over the 2 % budget; applied only to the objects that parse untrusted input (ONVIF, SOAP, HTTP, `rtsp_auth`, `control`): +1.06 % | `_FORTIFY_SOURCE`, RELRO and PIE do not apply to static non-PIE musl |
+| `ak_rtsp` stripped | About 0.33 MB | Features are measured: MQTT about +39 KB (+23 KB without DNS), backchannel about +13 KB. A feature that costs more than twice its estimate, or 200 KB of RAM, stops for a decision |
+| Stack protector | Costs +3.1 % on every object (+10.2 KB), over the 2 % budget; applied only to the objects that parse untrusted input (HTTP, `rtsp_auth`, `control`): +1.06 % (measured on an earlier, larger set of parsers) | `_FORTIFY_SOURCE`, RELRO and PIE do not apply to static non-PIE musl |
 | RAM | Idle RSS and per-feature deltas are recorded per feature; video frame rate and bitrate must not change beyond measurement noise with all optional features idle | Not yet measured on a camera |
 | Go assistant binary | 12 MiB hard, 11 MiB soft per target | Measured 9.5 to 10.8 MiB with go1.27.3 (re-measure with the pinned Go); later features pushed windows/amd64 and darwin/amd64 past 11 MiB |
 | Assistant archive | 5 MiB per target | |

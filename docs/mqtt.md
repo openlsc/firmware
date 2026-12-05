@@ -6,7 +6,7 @@ only want to watch the video.*
 **MQTT** is a light messaging protocol for home automation; a **broker** (for example Mosquitto) is the server that
 passes the messages around. Akam can publish the camera to an MQTT broker and take a few commands from it. Home Assistant finds the camera by itself
 (MQTT discovery): one device with its sensors and controls. It is **optional and off by default**. Without it the camera
-has no MQTT code running: no thread, no socket, no timer. The video stream (RTSP) and ONVIF work without it.
+has no MQTT code running: no thread, no socket, no timer. The video stream (RTSP) works without it.
 
 Status: **tested on the host only** (packet codec, discovery documents, a fake broker, the helper script, the assistant
 and the wizard). It has not run on a real camera yet: the checks to make are in [section 8](#8-hardware-checks).
@@ -59,8 +59,7 @@ An invalid or missing file means MQTT stays off. The files survive reflashes of 
 
 ## 3. What Home Assistant gets
 
-One device named after the camera (`akam-XXXX`), identified by the Wi-Fi MAC address (so it merges with the ONVIF
-integration's device when both are used). The MAC is part of the discovery messages, which go only to your broker.
+One device named after the camera (`akam-XXXX`), identified by the Wi-Fi MAC address. The MAC is part of the discovery messages, which go only to your broker.
 
 | Entity | Type | Camera key | Values |
 |---|---|---|---|
@@ -106,7 +105,7 @@ The limits survive a reconnect (a new session does not refill the buckets), so r
 | `BASE/<entity>/set` | commands (select, number, switch and button entities only) |
 | `homeassistant/<component>/akam_<mac>/<entity>/config` | the retained discovery documents |
 
-Controls are published at once when they change, also when the change was made elsewhere (`./akam led`, ONVIF, an app):
+Controls are published at once when they change, also when the change was made elsewhere (`./akam led`, an app):
 the camera checks them every 2 seconds. Sensors are published every 30 seconds.
 
 ## 4. Security

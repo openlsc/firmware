@@ -45,7 +45,7 @@ static int default_rng(void *buf, size_t n)
 
 int (*rtsp_auth_rng)(void *buf, size_t n) = default_rng;
 
-/* One mutex guards every rtsp_auth_db_t (the RTSP thread and the ONVIF HTTP thread share the process-wide one) and
+/* One mutex guards every rtsp_auth_db_t (the RTSP thread and any other service thread share the process-wide one) and
  * the limiter counters. Public entry points take it; the *_l functions below assume it is held. Nothing in here
  * sleeps or does I/O other than the small credentials file read: the limiter delay is returned, never slept. */
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;

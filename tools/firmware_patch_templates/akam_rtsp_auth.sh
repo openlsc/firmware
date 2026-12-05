@@ -2,7 +2,7 @@
 # akam_rtsp_auth.sh -- manage the optional RTSP Digest authentication of ak_rtsp.
 #
 # Installed as /usr/sbin/akam_rtsp_auth.sh (mode 755). Run it in a shell on the camera, as root:
-#   akam_rtsp_auth.sh status           enabled (user NAME, ONVIF-ready | not ONVIF-ready) | disabled | INVALID
+#   akam_rtsp_auth.sh status           enabled (user NAME, plain copy | no plain copy) | disabled | INVALID
 #   akam_rtsp_auth.sh show             the user name only ("user: NAME") or "disabled"
 #   akam_rtsp_auth.sh set USER         asks for the password twice, without echo (>= 8 chars)
 #   akam_rtsp_auth.sh set-creds        reads TWO lines on stdin, USER then PASSWORD (for a front end
@@ -10,7 +10,7 @@
 #                                      AND the plain-text copy
 #   akam_rtsp_auth.sh set-hash         reads ONE line "USER:akam:HA1" on stdin (legacy; writes the
 #                                      htdigest file only and removes the plain-text copy, which
-#                                      could no longer match: ONVIF is then not ready)
+#                                      could no longer match)
 #   akam_rtsp_auth.sh disable          removes both files: no authentication any more
 # Exit status: 0 ok, 1 failure, 2 usage, 3 status/show found an INVALID file.
 #
@@ -18,8 +18,8 @@
 # persistent, mode 0600, directory 0700):
 #     USER:akam:HA1        HA1 = md5hex("USER:akam:PASSWORD"), 32 lowercase hex
 # A second file, /etc/config/akam/credentials (same mode and directory), holds the
-# clear-text password for the protocols that cannot work from the hash (ONVIF
-# WS-Security PasswordDigest; specs/onvif.md):
+# clear-text password for protocols that cannot work from the hash (none in the
+# image today; see src/ak_rtsp/cred.h):
 #     user=NAME
 #     pass=PASSWORD        (8 to 128 characters, no control character)
 # set, set-creds and disable keep the two files in step. The password is never put
@@ -127,7 +127,7 @@ install_line() {
 
 # install_both USER HA1 PASSWORD: stage both files, then move them into place, htdigest FIRST and the plain-text
 # copy second. If the first move fails nothing has changed. If the second fails the new htdigest file is in place
-# and the old plain-text copy no longer matches it: that copy is removed, so ONVIF WS-Security fails closed (no
+# and the old plain-text copy no longer matches it: that copy is removed, so a protocol that reads it fails closed (no
 # plain credentials) instead of accepting the old password; RTSP already uses the new one.
 install_both() {
     prepare_dir
@@ -144,7 +144,7 @@ install_both() {
     if ! mv -f "$_t2" "$PLAIN_FILE" 2>/dev/null; then
         rm -f "$_t2" "$PLAIN_FILE"
         sync
-        die "cannot replace $PLAIN_FILE: the RTSP password is changed but ONVIF has no plain-text copy (ONVIF refuses logins); run set again"
+        die "cannot replace $PLAIN_FILE: the RTSP password is changed but there is no plain-text copy any more; run set again"
     fi
     sync
     tmp_guard_off
@@ -178,10 +178,10 @@ read_current() {
     return 0
 }
 
-# onvif_ready: the plain-text copy exists, is exactly "user=NAME" / "pass=PASSWORD", has the mode 0600
+# plain_ready: the plain-text copy exists, is exactly "user=NAME" / "pass=PASSWORD", has the mode 0600
 # ak_rtsp insists on, and agrees with the htdigest file (md5 of NAME:akam:PASSWORD is its HA1).
 # Needs read_current to have succeeded.
-onvif_ready() {
+plain_ready() {
     [ -f "$PLAIN_FILE" ] || return 1
     _lsl=$(ls -ld "$PLAIN_FILE" 2>/dev/null) || return 1
     case $_lsl in -rw-------* | -r--------*) ;; *) return 1 ;; esac
@@ -206,8 +206,8 @@ do_status() {
     read_current
     case $? in
         0)
-            if onvif_ready; then echo "enabled (user $CUR_USER, ONVIF-ready)"
-            else echo "enabled (user $CUR_USER, not ONVIF-ready)"; fi
+            if plain_ready; then echo "enabled (user $CUR_USER, plain copy)"
+            else echo "enabled (user $CUR_USER, no plain copy)"; fi
             ;;
         1) echo "disabled" ;;
         *) echo "INVALID (ak_rtsp refuses every protected request; run set or disable)"; return 3 ;;
@@ -274,7 +274,7 @@ do_set() {
     _p1=
     _p2=
     echo "RTSP authentication enabled for user $_user (Digest, realm $REALM)."
-    echo "The password is also stored on the camera ($PLAIN_FILE, readable by root only) so that ONVIF can verify it."
+    echo "The password is also stored on the camera ($PLAIN_FILE, readable by root only), for protocols that need it in clear text."
     echo "Stream URL: rtsp://$_user:PASSWORD@<camera-ip>:554/  (URL-encode special characters)"
 }
 
@@ -291,7 +291,7 @@ do_set_creds() {
     install_both "$_u" "$_ha1" "$_p"
     _p=
     echo "RTSP authentication enabled for user $_u (Digest, realm $REALM)."
-    echo "The password is also stored on the camera ($PLAIN_FILE, readable by root only) so that ONVIF can verify it."
+    echo "The password is also stored on the camera ($PLAIN_FILE, readable by root only), for protocols that need it in clear text."
 }
 
 do_set_hash() {
@@ -309,7 +309,7 @@ do_set_hash() {
     valid_hash "$_h" || die "the hash must be 32 lowercase hex characters"
     install_line "$_u:$REALM:$_h"
     echo "RTSP authentication enabled for user $_u (Digest, realm $REALM)."
-    echo "No plain-text copy of the password: ONVIF cannot verify it (use set-creds or set)."
+    echo "No plain-text copy of the password is kept (set-creds or set write one)."
 }
 
 case ${1:-} in

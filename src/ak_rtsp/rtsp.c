@@ -210,7 +210,7 @@ typedef struct {
     /* Digest authentication state of this connection (see rtsp_auth.h). */
     rtsp_auth_conn_t auth;
 
-    /* ONVIF audio backchannel (streamid=2, specs/audio.md): the client
+    /* RTSP audio backchannel (ONVIF Streaming Specification Require header; streamid=2, specs/audio.md): the client
      * sends G.711 RTP to the camera. Set up by SETUP, started by PLAY, ended by
      * TEARDOWN, RTCP BYE or the end of the connection. Interleaved (TCP) or UDP. */
     bool bc_setup;
@@ -448,7 +448,7 @@ static bool find_header_ci(const SmolRTSP_HeaderMap *m, const char *name, CharSl
 }
 
 /* ------------------------------------------------------------------------
- * ONVIF audio backchannel (specs/audio.md)
+ * RTSP audio backchannel (ONVIF Streaming Specification Require header), specs/audio.md
  * ------------------------------------------------------------------------ */
 
 /* The request carries "Require: www.onvif.org/ver20/backchannel". */
@@ -608,7 +608,7 @@ static void bc_udp_receive(Client *client, rtsp_idle_t *idle) {
 
 static void Client_describe(VSelf, SmolRTSP_Context *ctx, const SmolRTSP_Request *req) {
     VSELF(Client);
-    /* ONVIF backchannel: only for a client that asks for it (Require header). */
+    /* RTSP audio backchannel: only for a client that asks for it (Require header). */
     rtsp_bc_decision_t bc = rtsp_backchannel_decide(request_requires_backchannel(req),
                                                     talk_allowed(self),
                                                     audio_out_talk_available());
@@ -1620,7 +1620,7 @@ static int in_on_interleaved(void *user, uint8_t channel, const uint8_t *data, s
 #define TX_RESYNC_STALL_MS 1000
 
 /* Set the process-wide credentials state up. Called ONCE from main() before any thread starts (the RTSP loop,
- * the control port and the ONVIF HTTP server all use it afterwards under rtsp_auth.c's mutex); idempotent. */
+ * the control port and any other service use it afterwards under rtsp_auth.c's mutex); idempotent. */
 void rtsp_auth_shared_init(void)
 {
     static bool ready;
@@ -1641,7 +1641,7 @@ void rtsp_auth_tick(bool force)
     ctl_sys_note_rtsp_auth((int)rtsp_auth_db_refresh(&g_auth));
 }
 
-/* The process-wide credentials state, for cred_init(): ONVIF shares the RTSP failure limiter and its htdigest
+/* The process-wide credentials state, for cred_init(): another service shares the RTSP failure limiter and its htdigest
  * data. rtsp_auth_shared_init() must have run (main does it first); every access is under rtsp_auth.c's mutex. */
 rtsp_auth_db_t *rtsp_auth_shared_db(void)
 {

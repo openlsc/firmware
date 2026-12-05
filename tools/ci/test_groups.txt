@@ -82,3 +82,6 @@ native power_logic_test.sh
 native ptz_logic_test.sh
 native rec_logic_test.sh
 native timesync_test.sh
+shell av100_app2_test.sh
+native aux_aic_ota_test.sh
+native installer_setupd_test.sh

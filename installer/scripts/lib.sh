@@ -1,0 +1,106 @@
+# lib.sh: helpers shared by the installer scripts. Sourced, never run. BusyBox ash on both cameras: use awk, not
+# grep/sed/head (the solar camera's busybox has none of them). Never log a password or key.
+#
+# Paths can be overridden by the host tests (dev/test_scripts.sh); on the camera they are unset.
+# Every applet runs from /bin/busybox through symlinks in /tmp: on the indoor camera /usr is the APP partition that
+# gets overwritten, so nothing may be loaded from /usr once the write starts.
+bbpath() {
+  [ -x "$BB" ] || return 0
+  mkdir -p /tmp/inst-bb
+  for _a in awk cat chmod cp dd kill ln ls md5sum mkdir mknod mount mv reboot rm sleep sync umount usleep ifconfig killall setsid wc; do
+    [ -e /tmp/inst-bb/$_a ] || ln -s "$BB" /tmp/inst-bb/$_a 2>/dev/null
+  done
+  PATH=/tmp/inst-bb:$PATH; export PATH
+}
+BB=${INST_BB:-/bin/busybox}
+MTD=${INST_MTD:-/proc/mtd}
+DEV=${INST_DEV:-/dev}
+DROP=${INST_DROP:-/proc/sys/vm/drop_caches}
+CARDLOG=${CARDLOG:-}
+[ -n "${INST_TEST:-}" ] || bbpath
+
+up() { read _u _x < /proc/uptime; echo "$_u"; }
+log() {
+  echo "[$(up)] $*"
+  if [ -n "$CARDLOG" ]; then echo "[$(up)] $*" >> "$CARDLOG"; sync; fi
+}
+step() { log "STEP $*"; }
+die() { log "FAILED: $*"; exit 1; }
+md5() { md5sum "$1" 2>/dev/null | awk '{print $1}'; }
+# ans KEY: the value from the answers file setupd wrote (empty when not given).
+ans() { awk -v k="$1" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$DIR/answers"; }
+# kv FILE KEY: the same for any key=value file (info, payload facts).
+kv() { awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$1" 2>/dev/null; }
+pids() { for _p in /proc/[0-9]*; do _c=; read _c < $_p/comm 2>/dev/null; [ "$_c" = "$1" ] && echo ${_p#/proc/}; done; }
+kill9() { for _k in $(pids "$1"); do kill -9 $_k 2>/dev/null; done; }
+# write_secret PATH: stdin to PATH with mode 0600, atomically.
+write_secret() { umask 077; cat > "$1.new" && chmod 600 "$1.new" && mv "$1.new" "$1"; }
+
+# flash_md5 N: md5 of partition mtdN read from the chip (raw char device, page cache dropped).
+flash_md5() {
+  sync; echo 3 > $DROP 2>/dev/null
+  if [ -c $DEV/mtd$1 ]; then md5 $DEV/mtd$1; else md5 $DEV/mtdblock$1; fi
+}
+
+# part NAME [SIZE_HEX]: the mtd number of the partition called NAME (and of that size), or nothing.
+part() {
+  awk -v n="\"$1\"" -v s="$2" '$4 == n && (s == "" || $2 == s) { sub("mtd", "", $1); sub(":", "", $1); print $1; exit }' $MTD
+}
+
+# backup_flash DEST: every partition of /proc/mtd into DEST/mtdN-NAME.bin, each read twice (block device into the
+# file, then the raw chip) and compared, up to three tries. Writes DEST/MD5SUMS last, so a backup without it is incomplete.
+backup_flash() {
+  mkdir -p "$1" || die "cannot create $1"
+  rm -f "$1/MD5SUMS" "$1/MD5SUMS.part"
+  for _n in $(awk '/^mtd[0-9]+:/ { sub("mtd", "", $1); sub(":", "", $1); print $1 }' $MTD); do
+    _name=$(awk -v d="mtd$_n:" '$1 == d { gsub("\"", "", $4); print $4 }' $MTD)
+    _f="$1/mtd$_n-$_name.bin"
+    # A partition the running system writes (CONFIG) can change between the reads: up to three tries.
+    for _try in 1 2 3; do
+      cat $DEV/mtdblock$_n > "$_f" || die "reading mtd$_n failed"
+      sync
+      _a=$(md5 "$_f"); _b=$(flash_md5 $_n)
+      [ -n "$_a" ] && [ "$_a" = "$_b" ] && break
+      log "mtd$_n ($_name): the two reads differ ($_a / $_b), try $_try"
+      _a=
+    done
+    [ -n "$_a" ] || die "mtd$_n ($_name): the reads never matched; flash not touched"
+    echo "$_a  mtd$_n-$_name.bin" >> "$1/MD5SUMS.part"
+    log "backup mtd$_n $_name ok ($_a)"
+  done
+  mv "$1/MD5SUMS.part" "$1/MD5SUMS" && sync
+}
+
+# backup_dir CARD MODEL MAC: a fresh directory name under CARD/backup.
+backup_dir() {
+  _d="$1/backup/$2-$(echo "$3" | awk '{ gsub(":", ""); print tolower($0) }')"
+  if [ -e "$_d" ]; then _i=2; while [ -e "$_d.$_i" ]; do _i=$((_i+1)); done; _d="$_d.$_i"; fi
+  echo "$_d"
+}
+
+# --- what the running firmware supports (settings-only mode). Each feature is offered only when the camera's own
+# firmware has the piece that reads that setting; the result is limited to the card's list for the model. ---
+# has_str FILE STRING: FILE (text or binary) contains STRING.
+has_str() { awk -v s="$2" 'index($0, s) { f = 1; exit } END { exit !f }' "$1" 2>/dev/null; }
+# feat_and HAVE ALLOWED: the features of ALLOWED (comma list, its order) that are also in HAVE.
+feat_and() { echo "$2" | awk -v have=",$1," -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && index(have, "," $i ",")) { if (o != "") o = o ","; o = o $i } } END { print o }'; }
+# indoor_features ROOT ALLOWED: OpenLSC keeps one helper per setting in /usr/sbin; ak_rtsp reads md; akam_npu = person.
+indoor_features() {
+  _f=wifi
+  [ -f "$1/usr/sbin/akam_hostname.sh" ] && _f=$_f,hostname
+  [ -f "$1/usr/sbin/akam_mqtt.sh" ] && _f=$_f,mqtt
+  [ -f "$1/usr/sbin/akam_ntp.sh" ] && _f=$_f,ntp
+  [ -f "$1/usr/sbin/akam_rtsp_auth.sh" ] && _f=$_f,rtsp
+  if has_str "$1/usr/bin/ak_rtsp" /etc/config/akam/md; then _f=$_f,md; [ -f "$1/usr/bin/akam_npu" ] && _f=$_f,person; fi
+  feat_and "$_f" "$2"
+}
+# solar_features MAIN_SH ALLOWED: our image's main.sh imports each card file it supports (step 6).
+solar_features() {
+  _f=
+  has_str "$1" '$P/wifi.env' && _f=$_f,wifi
+  has_str "$1" '$P/mqtt.env' && _f=$_f,mqtt
+  has_str "$1" '$P/ntp.conf' && _f=$_f,ntp
+  has_str "$1" '$P/aic-mqtt.conf' && _f=$_f,aic_mqtt
+  has_str "$1" '$P/power.conf' && _f=$_f,power
+  feat_and "${_f#,}" "$2"
+}

@@ -1,0 +1,66 @@
+# Camera installer card
+
+One SD card for both LSC cameras. In a camera on stock firmware it opens a Wi-Fi access point with a setup page, asks for
+the settings that camera supports, backs up the whole flash to the card, writes OpenLSC and restarts. On a
+camera that already runs OpenLSC it only writes the settings. On a camera whose firmware it does not know, it
+writes nothing and offers a flash backup instead (every partition read twice, plus INFO.txt, in `backup/` on the card).
+
+| | Indoor (LSC 3215672.3 and .2, AV130) | Solar (LSC 3225730, AV100) |
+|---|---|---|
+| Stock hook | `_ht_ap_mode.conf` + `hostapd` (service.sh / wifi_driver.sh ap) | `test_shell/go` (check_test_shell.sh) |
+| Settings-only hook | the same, with `AKAM_MAINTENANCE` on the card | the image's main.sh (to do) |
+| Access point | static hostapd 2.11 from the card (stock wpa_supplicant has no AP support); udhcpd | AIC8800 OSLINK 0x66; setupd's own DHCP |
+| Page | http://172.14.10.1/ | http://192.168.66.1/ |
+| Firmware | APP (mtd7) with flash_tool | APP2 (cat + raw read-back) |
+| Settings | written to CONFIG directly | written to the card's `akam/` for main.sh to import |
+
+## Build
+
+    sh installer/dev/container-build.sh      # podman or docker: tests + static ARM setupd in installer/out/
+    sh installer/hostapd/build.sh            # podman or docker: static hostapd 2.11 (+ libnl-tiny) in installer/out/
+    python3 -I installer/build-card.py --image --indoor-stock INDOOR-APP.bin       # installer/out/camera-installer.img.xz (+ .sha256)
+    python3 -I installer/build-card.py --dir /media/card --indoor-stock INDOOR-APP.bin   # or onto a mounted, empty FAT32 card
+
+`CONTAINER=docker` selects docker for the two container builds. The card build needs mtools for `--image`.
+
+Tests: `installer/dev/container-build.sh` runs them all in a throwaway alpine:3.21 container (BusyBox ash for the
+camera scripts, xxd, zig and qemu-arm come from apk; the openlsc-dev image has none of the first three): `dev/test_scripts.sh`
+(install-indoor.sh, install-solar.sh, backup-only.sh and the feature detection against fake flash partitions),
+`setupd/test/test_setupd.c` (form parsing, field validation, DHCP), and `dev/smoke.sh` against setupd built for
+the host and for ARM (under qemu-arm). It mounts the whole repository, since setupd is built with
+`firmware/core/http_srv.c` and `firmware/common/time32_shim.c` and the script tests read the solar image's main.sh.
+
+The build prints the setup network's name and passphrase (also in SETUP.txt on the card). Inputs default to this
+repository's build outputs: the indoor image from `firmware/board/av130/build_firmware.sh`, `firmware/core/flash_tool`,
+the solar image from `firmware/board/av100/compose.py` (`build/av100/app2-candidate/`) and `dist/aux/{hbfeed,osl}`
+from `firmware/aux/build.sh`. Stock firmware is never part of this repository: `--indoor-stock` is the APP partition
+(mtd7) from the owner's own flash backup, and the solar stock APP2 comes from the owner's backup through compose.py.
+Every input is checked against pinned digests.
+
+## Layout
+
+- `setupd/` static C web UI (the firmware's `firmware/core/http_srv.c`), form validation (`fields.c`), DHCP server, `ui.html`.
+- `scripts/` camera-side shell: `indoor-start.sh`/`solar-start.sh` (facts, AP, setupd) and
+  `install-indoor.sh`/`install-solar.sh` (backup, settings, flash, disarm, restart), `backup-only.sh` (flash backup
+  for unknown firmware, no writes). indoor-start.sh also leaves Wi-Fi diagnostics in `installer/log/diag/`.
+- `hostapd/` static hostapd build (pinned hostapd 2.11 tarball and libnl-tiny commit).
+- `card/` the hook files that go to the card root.
+- `dev/` container build, script tests with fake flash, setupd smoke test.
+
+## Features shown
+
+On a stock camera the page offers what the image on the card supports (`features` in payload facts). In settings-only
+mode it offers only what the running firmware can read: indoor = OpenLSC's helper per setting in /usr/sbin
+(akam_ntp.sh, akam_mqtt.sh, …), md when ak_rtsp reads /etc/config/akam/md, person with akam_npu; solar = the card
+files the image's /bin/main.sh imports. setupd refuses fields outside that list.
+
+Not offered (yet): the camera relay identity (it goes onto the card as `akam/relay/` by hand, see
+`firmware/board/av100/overlay/bin/main.sh` step 6), and the AIC8800 firmware update (connected standby is deferred).
+
+## Not proven on hardware yet
+
+- Solar AP: the 0x66 payload layout, whether the AIC hands out addresses itself, which inbound port reaches the host.
+- Indoor AP: proven on a stock LSC 3215672.2 with the card's hostapd. Not yet tried on OpenLSC (station mode fighting
+  the AP in settings-only mode). The .2 stock APP (6.2802.61.133) is accepted as a second stock image next to the .3
+  (6.2802.78.158).
+- Solar: battery parsing from `osl` output.

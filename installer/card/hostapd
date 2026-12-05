@@ -1,0 +1,12 @@
+#!/bin/sh
+# Installer hook for the indoor camera (LSC 3215672.3). Stock service.sh copies this file to /tmp/hostapd when the card
+# holds _ht_ap_mode.conf, and wifi_driver.sh runs it as "/tmp/hostapd /etc/config/hostapd.conf -B" with the card on
+# /mnt (OpenLSC does the same only while AKAM_MAINTENANCE is on the card). It must return quickly: it copies the
+# installer to RAM and leaves the rest to indoor-start.sh in the background.
+I=/tmp/inst
+rm -rf $I && mkdir -p $I || exit 0
+cp -r /mnt/installer/bin /mnt/installer/scripts /mnt/installer/ap.conf $I/ 2>/dev/null
+chmod 755 $I/bin/* 2>/dev/null
+cp "$1" $I/hostapd.conf 2>/dev/null
+( /bin/busybox setsid /bin/sh $I/scripts/indoor-start.sh </dev/null >/tmp/inst-start.log 2>&1 & )
+exit 0

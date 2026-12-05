@@ -1,0 +1,10 @@
+#!/bin/sh
+# Installer hook for the solar camera (LSC 3225730). The stock SD runner (check_test_shell.sh) runs every visible file
+# in test_shell/ as root, once per boot, with the card on /tmp/sdcard. Copies the installer to RAM and returns;
+# solar-start.sh does the rest in the background. Keep this the only visible file in test_shell/.
+I=/tmp/inst
+rm -rf $I && mkdir -p $I || exit 0
+cp -r /tmp/sdcard/installer/bin /tmp/sdcard/installer/scripts /tmp/sdcard/installer/ap.conf $I/ 2>/dev/null
+chmod 755 $I/bin/* 2>/dev/null
+( /bin/busybox setsid /bin/sh $I/scripts/solar-start.sh </dev/null >/tmp/inst-start.log 2>&1 & )
+exit 0

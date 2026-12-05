@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stock /sbin/reboot ran "iot reset" through app_boot, which this image does not have. Here: flush, then stop
+# everything that sends the OSLINK heartbeat; the AIC resets the board about 5 s after the last tick (killing
+# ak_rtsp also reboots the AIC). main.sh does not restart the heartbeat while /tmp/akam.reboot exists. If the board
+# is still up after 10 s, fall back to the kernel's own reboot.
+PATH=/bin:/sbin:/usr/bin:/usr/sbin; export PATH
+: >> /tmp/akam.reboot              # no touch in this busybox
+/bin/busybox sync
+/usr/bin/killall -9 ak_rtsp hbfeed 2>/dev/null
+sleep 10
+exec /bin/busybox reboot -f

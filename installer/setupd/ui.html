@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Camera setup</title>
+<style>
+:root{color-scheme:light dark;--fg:#1d1d1f;--bg:#f5f5f7;--card:#fff;--mute:#6e6e73;--acc:#0a66c2;--bad:#b3261e;--line:#d2d2d7}
+@media (prefers-color-scheme:dark){:root{--fg:#f5f5f7;--bg:#111;--card:#1c1c1e;--mute:#a1a1a6;--acc:#4ea1ff;--bad:#ff6b5e;--line:#3a3a3c}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg)}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:1.4em;margin:8px 0 4px}h2{font-size:1.05em;margin:0 0 8px}
+.sub{color:var(--mute);margin:0 0 16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 12px}
+label{display:block;margin:8px 0 2px;font-size:.92em;color:var(--mute)}
+input[type=text],input[type=password],input[type=number],select{width:100%;padding:9px 10px;font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px}
+.row{display:flex;gap:10px}.row>div{flex:1}
+.check{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;color:var(--fg)}
+.check input{margin-top:4px}
+.warn{color:var(--bad)}.hint{color:var(--mute);font-size:.88em;margin:6px 0 0}
+button{width:100%;padding:12px;font:inherit;font-weight:600;color:#fff;background:var(--acc);border:0;border-radius:10px}
+button:disabled{opacity:.5}
+pre{white-space:pre-wrap;word-break:break-word;font-size:.8em;max-height:50vh;overflow:auto;margin:0}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1 id="title">Camera setup</h1>
+<p class="sub" id="facts">Reading the camera…</p>
+<p class="warn" id="problem" hidden></p>
+
+<form id="f" hidden autocomplete="off">
+<section data-feature="wifi"><h2>Wi-Fi to join</h2>
+ <label for="wifi_ssid">Network name</label>
+ <input type="text" id="wifi_ssid" name="wifi_ssid" list="ssids" maxlength="32" required>
+ <datalist id="ssids"></datalist>
+ <label for="wifi_pass">Password</label>
+ <input type="password" id="wifi_pass" name="wifi_pass" maxlength="63">
+ <p class="hint">2.4 GHz only. Leave the password empty for an open network.</p>
+</section>
+
+<section data-feature="hostname"><h2>Name</h2>
+ <label for="hostname">Host name</label>
+ <input type="text" id="hostname" name="hostname" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9-]*">
+</section>
+
+<section data-feature="mqtt"><h2>MQTT broker <span class="hint">(optional)</span></h2>
+ <div class="row"><div><label for="mqtt_host">Host</label><input type="text" id="mqtt_host" name="mqtt_host" maxlength="63"></div>
+ <div style="flex:.45"><label for="mqtt_port">Port</label><input type="number" id="mqtt_port" name="mqtt_port" min="1" max="65535" placeholder="1883"></div></div>
+ <div class="row"><div><label for="mqtt_user">User</label><input type="text" id="mqtt_user" name="mqtt_user" maxlength="32"></div>
+ <div><label for="mqtt_pass">Password</label><input type="password" id="mqtt_pass" name="mqtt_pass" maxlength="128"></div></div>
+ <p class="hint" data-feature="aic_mqtt">On this camera the user name is also the topic base.</p>
+ <p class="hint" id="mqttindoor" hidden>Only needed for Home Assistant. Leave empty to skip. Topics go under akam/&lt;host name&gt;/.</p>
+</section>
+
+<section data-feature="aic_mqtt"><h2>Standby wake (Wi-Fi chip MQTT)</h2>
+ <p class="hint">The Wi-Fi chip keeps its own broker session while the camera sleeps. It needs an IPv4 address, and a different address or port than the camera's own MQTT above.</p>
+ <div class="row"><div><label for="aic_host">Broker IPv4</label><input type="text" id="aic_host" name="aic_host" maxlength="15" inputmode="decimal"></div>
+ <div style="flex:.45"><label for="aic_port">Port</label><input type="number" id="aic_port" name="aic_port" min="1" max="65535"></div></div>
+ <label for="aic_client">Client ID</label><input type="text" id="aic_client" name="aic_client" maxlength="32">
+ <div class="row"><div><label for="aic_user">User</label><input type="text" id="aic_user" name="aic_user" maxlength="32"></div>
+ <div><label for="aic_pass">Password</label><input type="password" id="aic_pass" name="aic_pass" maxlength="64"></div></div>
+</section>
+
+<section data-feature="ntp"><h2>Time servers</h2>
+ <label for="ntp1">NTP servers (up to 3)</label>
+ <input type="text" id="ntp1" name="ntp1" maxlength="63" placeholder="pool.ntp.org">
+ <input type="text" id="ntp2" name="ntp2" maxlength="63" style="margin-top:6px">
+ <input type="text" id="ntp3" name="ntp3" maxlength="63" style="margin-top:6px">
+</section>
+
+<section data-feature="rtsp"><h2>Stream login</h2>
+ <div class="row"><div><label for="rtsp_user">User</label><input type="text" id="rtsp_user" name="rtsp_user" maxlength="32"></div>
+ <div><label for="rtsp_pass">Password (8+)</label><input type="password" id="rtsp_pass" name="rtsp_pass" maxlength="128"></div></div>
+ <p class="hint">Leave empty for no RTSP password.</p>
+</section>
+
+<section data-feature="md"><h2>Detection</h2>
+ <label class="check"><input type="checkbox" name="md_enabled" value="1" checked> Motion detection on the camera</label>
+ <label class="check" data-feature="person"><input type="checkbox" name="person_detect" value="1" checked> Person detection</label>
+</section>
+
+<section data-feature="power"><h2>Battery</h2>
+ <label class="check"><input type="checkbox" name="autosleep" value="1" checked> Sleep when idle</label>
+ <div class="row"><div><label for="awake_s">Stay awake after boot (s)</label><input type="number" id="awake_s" name="awake_s" min="30" max="3600" placeholder="600"></div>
+ <div><label for="event_s">After an event (s)</label><input type="number" id="event_s" name="event_s" min="10" max="600" placeholder="60"></div></div>
+ <label class="check" data-feature="rec"><input type="checkbox" name="rec_enabled" value="1" checked> Record events to the SD card</label>
+</section>
+
+<section id="flashbox"><h2 id="flashtitle">Install</h2>
+ <p id="flashtext"></p>
+ <label class="check"><input type="checkbox" name="confirm" value="1" required> <span id="confirmtext">Go ahead</span></label>
+</section>
+<button id="go" type="submit">Install</button>
+<p class="warn" id="err" hidden></p>
+</form>
+
+<section id="bk" hidden><h2>Back up this camera's flash</h2>
+ <p>The camera copies every flash partition to this card, reads each one twice and compares the reads. Nothing is written to the camera and it keeps running. Takes a few minutes; afterwards the copy is in <code>backup/</code> on the card.</p>
+ <label class="check"><input type="checkbox" id="bkconfirm"> <span>Copy the flash to the card</span></label>
+ <button id="bkgo" type="button" style="margin-top:12px" disabled>Back up</button>
+ <p class="warn" id="bkerr" hidden></p>
+</section>
+
+<section id="progress" hidden><h2 id="ptitle">Installing…</h2>
+ <p class="hint" id="pnote">Keep the camera powered. Do not remove the card.</p>
+ <pre id="log"></pre>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+let info={};
+function feats(){return (info.features||'').split(',').filter(Boolean)}
+function show(){
+  const on=new Set(feats());
+  document.querySelectorAll('[data-feature]').forEach(e=>{
+    const ok=on.has(e.dataset.feature); e.hidden=!ok;
+    e.querySelectorAll('input,select').forEach(i=>i.disabled=!ok);
+  });
+}
+async function load(){
+  let r;
+  try{r=await fetch('/api/info',{cache:'no-store'});info=await r.json()}catch(e){$('facts').textContent='The camera does not answer.';return}
+  const model={indoor:'LSC 3215672',solar:'LSC 3225730 (solar)'}[info.model]||info.model||'unknown camera';
+  $('title').textContent='Set up '+model;
+  const bits=[info.mac&&'MAC '+info.mac, info.firmware&&'firmware: '+info.firmware, info.battery&&'battery '+info.battery+' %', info.aic&&'Wi-Fi chip: '+info.aic];
+  $('facts').textContent=bits.filter(Boolean).join(' · ');
+  if(info.problem){$('problem').textContent=info.problem;$('problem').hidden=false}
+  if(info.started){progress(info.job);return}
+  if(info.mode==='blocked'){$('bk').hidden=false;return}
+  const dl=$('ssids');(info.scan||[]).forEach(s=>{const o=document.createElement('option');o.value=s.ssid;o.label=s.rssi?s.ssid+' ('+s.rssi+')':s.ssid;dl.appendChild(o)});
+  if(info.hostname)$('hostname').value=info.hostname;
+  $('mqttindoor').hidden=info.model!=='indoor';
+  const ours=info.mode==='ours';
+  $('flashtitle').textContent=ours?'Save settings':'Install';
+  $('flashtext').textContent=ours
+    ?'This camera already runs our firmware. Only the settings are written, then it restarts.'
+    :'The camera first copies its whole flash to this card and checks the copy, then writes the new firmware and restarts. This takes a few minutes.';
+  $('confirmtext').textContent=ours?'Write these settings and restart':'Back up the flash and install the new firmware';
+  $('go').textContent=ours?'Save and restart':'Install';
+  show();$('f').hidden=false;
+}
+$('f').addEventListener('submit',async ev=>{
+  ev.preventDefault();$('err').hidden=true;$('go').disabled=true;
+  const body=new URLSearchParams();
+  for(const [k,v] of new FormData($('f'))){if(typeof v==='string'&&v!==''&&!body.has(k))body.append(k,v)}
+  document.querySelectorAll('#f input[type=checkbox]').forEach(c=>{if(!c.disabled&&!c.checked&&c.name!=='confirm')body.set(c.name,'0')});
+  try{
+    const r=await fetch('/api/install',{method:'POST',body});const j=await r.json();
+    if(!r.ok){throw new Error(j.error||('HTTP '+r.status))}
+    progress('install');
+  }catch(e){$('err').textContent=e.message;$('err').hidden=false;$('go').disabled=false}
+});
+$('bkconfirm').addEventListener('change',()=>{$('bkgo').disabled=!$('bkconfirm').checked});
+$('bkgo').addEventListener('click',async()=>{
+  $('bkerr').hidden=true;$('bkgo').disabled=true;
+  try{
+    const r=await fetch('/api/backup',{method:'POST',body:new URLSearchParams({confirm:'1'})});const j=await r.json();
+    if(!r.ok){throw new Error(j.error||('HTTP '+r.status))}
+    progress('backup');
+  }catch(e){$('bkerr').textContent=e.message;$('bkerr').hidden=false;$('bkgo').disabled=false}
+});
+let misses=0;
+async function progress(job){
+  const bk=job==='backup';
+  $('f').hidden=true;$('bk').hidden=true;$('progress').hidden=false;
+  if(bk){$('ptitle').textContent='Backing up…';$('pnote').textContent='Keep the camera powered. Do not remove the card.'}
+  for(;;){
+    try{
+      const r=await fetch('/api/status',{cache:'no-store'});const s=await r.json();misses=0;
+      $('log').textContent=s.log;$('log').scrollTop=1e9;
+      if(s.exit!==null){
+        if(bk){$('ptitle').textContent=s.exit===0?'Backup done — power the camera off and take the card out':'Backup stopped (code '+s.exit+')';return}
+        $('ptitle').textContent=s.exit===0?'Done — the camera restarts now':'Stopped (code '+s.exit+')';
+        return;
+      }
+    }catch(e){if(++misses>5){$('ptitle').textContent='Connection lost — the camera is restarting or updating. Check installer/log on the card.';return}}
+    await new Promise(r=>setTimeout(r,2000));
+  }
+}
+load();
+</script>
+</main></body></html>

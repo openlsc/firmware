@@ -2,3 +2,12 @@
 # Docs, help texts, tests, fixtures and goldens must use RFC 5737 documentation ranges only:
 # 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24. Only add a file here for a functional
 # constant of the code (not an example), with a comment saying why.
+# The LSC 3225730 (solar) camera's own access point address (stock firmware, OSLINK WIFI_AP_START, see
+# docs/av100/oslink.md): the installer must use it, and the AV100 docs describe it and the stock udhcpd pools.
+installer/build-card.py
+installer/README.md
+installer/scripts/solar-start.sh
+installer/setupd/test/test_setupd.c
+docs/av100/hardware.md
+docs/av100/README.md
+docs/av100/oslink.md

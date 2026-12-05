@@ -44,6 +44,9 @@
 .vscode/
 .idea/
 bin/
+# the AV100 image overlay is source, not a build output
+!/firmware/board/av100/overlay/bin/
+!/firmware/board/av100/overlay/usr/bin/
 obj/
 *.user
 *.tmp

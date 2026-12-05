@@ -847,7 +847,7 @@ static void single_init(void)
 {
     static const ao_ops_t ops = { real_open, real_ioctl, real_write, real_close,
                                   real_now_us, real_sleep_us, NULL };
-    static const ao_cfg_t cfg = { "/dev/pcmC0D0p", "/etc/config/akam" };
+    static const ao_cfg_t cfg = { "/dev/pcmC0D0p", "/etc/config/openlsc" };
     ao_init(&g_ao, &ops, &cfg);
     ao_load_config(&g_ao);
 }

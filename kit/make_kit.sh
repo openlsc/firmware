@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Build the Akam release kit of ONE camera model: akam-kit-<model>-<version>.tar.xz + SHA256SUMS.
+# Build the OpenLSC release kit of ONE camera model: openlsc-kit-<model>-<version>.tar.xz + SHA256SUMS.
 #
 #   kit/make_kit.sh [--model ID] [--out DIR] [--no-build]
 #
 # --model ID: the model id (a file kit/models/ID.txt; default: the only model of the registry).
 # The kit carries that file as supported_hardware.txt and the id as "model=ID" in MANIFEST.txt.
 #
-# The kit holds ONLY Akam's own files: ARM binaries built here (ak_rtsp,
-# camera-relay, flash_tool, akam-verify), the image overlay (wrapper, ini, akam_*.sh), the
+# The kit holds ONLY OpenLSC's own files: ARM binaries built here (ak_rtsp,
+# camera-relay, flash_tool, openlsc-verify), the image overlay (wrapper, ini, openlsc_*.sh), the
 # service.sh patch, flash/hwcheck scripts and the licence texts. It never
 # contains anything from a camera dump or from the vendor firmware. The user
 # supplies their own APP dump and assembles the image locally (spec section 4).
@@ -15,23 +15,23 @@
 # Steps: clean build -> strip copies -> time64 machine-code gate on ak_rtsp AND
 # camera-relay (blocking) -> normalised tree -> MANIFEST.txt + SHA256SUMS
 # inside the kit -> reproducible tarball -> SHA256SUMS next to the tarball.
-# Signing is a separate step (ssh-keygen -Y sign -n akam-release SHA256SUMS; verify_kit.sh --allowed-signers checks it).
+# Signing is a separate step (ssh-keygen -Y sign -n openlsc-release SHA256SUMS; verify_kit.sh --allowed-signers checks it).
 #
-# Which Akam files go into the image (overlay, patch, links) is listed ONCE, in
+# Which OpenLSC files go into the image (overlay, patch, links) is listed ONCE, in
 # kit/image_files.txt; tests/kit_test.sh checks build_firmware.sh against it.
 # kit/models/<model>.txt is copied into the kit as supported_hardware.txt and hashed in MANIFEST.txt.
 #
 # Environment (all optional):
 #   SOURCE_DATE_EPOCH     build timestamp (default: commit date of HEAD)
-#   AKAM_KIT_VERSION      firmware version string (default: git describe --always)
-#   AKAM_KIT_ALLOW_DIRTY=1  build from a dirty tree (never for a release)
-#   AKAM_KIT_NO_BUILD=1   same as --no-build: use the prebuilt inputs below
-#   Any of these, or AKAM_KIT_CHECK_TIME32, marks the kit "kit_grade=test" in
+#   OPENLSC_KIT_VERSION      firmware version string (default: git describe --always)
+#   OPENLSC_KIT_ALLOW_DIRTY=1  build from a dirty tree (never for a release)
+#   OPENLSC_KIT_NO_BUILD=1   same as --no-build: use the prebuilt inputs below
+#   Any of these, or OPENLSC_KIT_CHECK_TIME32, marks the kit "kit_grade=test" in
 #   MANIFEST.txt; verify_kit.sh refuses such a kit unless --allow-test-kit is given.
 #   AK_RTSP_BIN, FLASH_TOOL_BIN,
-#   CAMERA_RELAY_BIN (+ LICENSE.mbedtls next to it), AKAM_VERIFY_BIN
+#   CAMERA_RELAY_BIN (+ LICENSE.mbedtls next to it), OPENLSC_VERIFY_BIN
 #   SMOLRTSP_DIR, MUSL_COPYRIGHT, ZIG_LICENSE    licence sources (as build_firmware.sh)
-#   AKAM_KIT_CHECK_TIME32 alternative gate command (tests only)
+#   OPENLSC_KIT_CHECK_TIME32 alternative gate command (tests only)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -44,7 +44,7 @@ log() { echo "make_kit: $*"; }
 
 OUT="$ROOT/dist/kit"
 MODEL=""
-NO_BUILD="${AKAM_KIT_NO_BUILD:-0}"
+NO_BUILD="${OPENLSC_KIT_NO_BUILD:-0}"
 while [ $# -gt 0 ]; do
     case "$1" in
         --out) [ $# -ge 2 ] || die "--out needs a directory"; OUT=$2; shift ;;
@@ -67,13 +67,13 @@ COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)" || die "not a git checkout
 # dirty too, they could be picked up by the build.
 KIT_GRADE=release
 if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then
-    [ "${AKAM_KIT_ALLOW_DIRTY:-0}" = 1 ] || die "working tree is not clean (uncommitted or untracked files; set AKAM_KIT_ALLOW_DIRTY=1 for a non-release test kit)"
+    [ "${OPENLSC_KIT_ALLOW_DIRTY:-0}" = 1 ] || die "working tree is not clean (uncommitted or untracked files; set OPENLSC_KIT_ALLOW_DIRTY=1 for a non-release test kit)"
     KIT_GRADE="test"
 fi
-[ "${AKAM_KIT_ALLOW_DIRTY:-0}" != 1 ] || KIT_GRADE="test"
+[ "${OPENLSC_KIT_ALLOW_DIRTY:-0}" != 1 ] || KIT_GRADE="test"
 [ "$NO_BUILD" != 1 ] || KIT_GRADE="test"
-[ -z "${AKAM_KIT_CHECK_TIME32:-}" ] || KIT_GRADE="test"
-VERSION="${AKAM_KIT_VERSION:-$(git -C "$ROOT" describe --always 2>/dev/null)}"
+[ -z "${OPENLSC_KIT_CHECK_TIME32:-}" ] || KIT_GRADE="test"
+VERSION="${OPENLSC_KIT_VERSION:-$(git -C "$ROOT" describe --always 2>/dev/null)}"
 case "$VERSION" in '' | *[!A-Za-z0-9._+-]*) die "bad version string '$VERSION' (allowed: A-Z a-z 0-9 . _ + -)" ;; esac
 EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}"
 case "$EPOCH" in '' | *[!0-9]*) die "SOURCE_DATE_EPOCH must be an integer" ;; esac
@@ -88,7 +88,7 @@ if [ -z "$MODEL" ]; then
 fi
 { printf '%s\n' "$MODEL" | grep -qE '^[a-z0-9]+(-[a-z0-9]+)*$' && [ "${#MODEL}" -ge 3 ] && [ "${#MODEL}" -le 40 ]; } \
     || die "bad model id '$MODEL' (lowercase a-z 0-9 and single '-', 3 to 40 characters)"
-KITNAME="akam-kit-$MODEL-$VERSION"
+KITNAME="openlsc-kit-$MODEL-$VERSION"
 # Always the pinned toolchain, never "whatever zig-* directory happens to be there".
 PINNED_ZIG_DIR="$ROOT/tools/.toolchain/zig-$ZIG_VERSION-x86_64-linux"
 PINNED_ZIG="$PINNED_ZIG_DIR/zig"
@@ -108,16 +108,16 @@ if [ "$NO_BUILD" != 1 ]; then
     rm -rf "$ROOT/dist/camera-relay"
     bash "$ROOT/firmware/relay/build_camera_relay.sh" >/dev/null
     CAMERA_RELAY_BIN="$ROOT/dist/camera-relay/camera-relay"
-    log "building akam-verify"
+    log "building openlsc-verify"
     make -C "$ROOT/firmware/verify" clean >/dev/null
-    make -C "$ROOT/firmware/verify" akam-verify >/dev/null
-    AKAM_VERIFY_BIN="$ROOT/firmware/verify/akam-verify"
+    make -C "$ROOT/firmware/verify" openlsc-verify >/dev/null
+    OPENLSC_VERIFY_BIN="$ROOT/firmware/verify/openlsc-verify"
 fi
 AK_RTSP_BIN="${AK_RTSP_BIN:-}"
 FLASH_TOOL_BIN="${FLASH_TOOL_BIN:-}"
 CAMERA_RELAY_BIN="${CAMERA_RELAY_BIN:-}"
-AKAM_VERIFY_BIN="${AKAM_VERIFY_BIN:-}"
-for v in AK_RTSP_BIN FLASH_TOOL_BIN CAMERA_RELAY_BIN AKAM_VERIFY_BIN; do
+OPENLSC_VERIFY_BIN="${OPENLSC_VERIFY_BIN:-}"
+for v in AK_RTSP_BIN FLASH_TOOL_BIN CAMERA_RELAY_BIN OPENLSC_VERIFY_BIN; do
     [ -f "${!v}" ] || die "$v is not a file (build first, or set it with --no-build)"
 done
 CAMERA_RELAY_DIR="$(dirname "$CAMERA_RELAY_BIN")"
@@ -125,7 +125,7 @@ SMOLRTSP_DIR="${SMOLRTSP_DIR:-$ROOT/firmware/smolrtsp}"
 MUSL_COPYRIGHT="${MUSL_COPYRIGHT:-$PINNED_ZIG_DIR/lib/libc/musl/COPYRIGHT}"
 ZIG_LICENSE="${ZIG_LICENSE:-$PINNED_ZIG_DIR/LICENSE}"
 LICENSES=(
-    "LICENSE.akam:$ROOT/LICENSE"
+    "LICENSE.openlsc:$ROOT/LICENSE"
     "THIRD_PARTY_NOTICES.md:$ROOT/THIRD_PARTY_NOTICES.md"
     "LICENSE.mbedtls:$CAMERA_RELAY_DIR/LICENSE.mbedtls"
     "LICENSE.musl:$MUSL_COPYRIGHT"
@@ -157,8 +157,8 @@ strip_copy() {
         install -m 755 "$src" "$dst" # not an ELF (test stub)
         return 0
     fi
-    if [ -n "${AKAM_STRIP:-}" ]; then
-        $AKAM_STRIP "$src" "$dst.tmp" || die "AKAM_STRIP failed on $src"
+    if [ -n "${OPENLSC_STRIP:-}" ]; then
+        $OPENLSC_STRIP "$src" "$dst.tmp" || die "OPENLSC_STRIP failed on $src"
     else
         local z="${ZIG:-$PINNED_ZIG}"
         [ -x "$z" ] || die "no strip tool (zig objcopy): run tools/build/bootstrap.sh"
@@ -171,10 +171,10 @@ strip_copy() {
 strip_copy "$AK_RTSP_BIN" "$KIT/bin/ak_rtsp"
 strip_copy "$CAMERA_RELAY_BIN" "$KIT/bin/camera-relay"
 strip_copy "$FLASH_TOOL_BIN" "$KIT/bin/flash_tool"
-strip_copy "$AKAM_VERIFY_BIN" "$KIT/bin/akam-verify"
+strip_copy "$OPENLSC_VERIFY_BIN" "$KIT/bin/openlsc-verify"
 
 # --- time64 gate (blocking), on the files that go into the kit ------------------------
-GATE_TOOL="${AKAM_KIT_CHECK_TIME32:-$ROOT/tools/build/check_time32.sh}"
+GATE_TOOL="${OPENLSC_KIT_CHECK_TIME32:-$ROOT/tools/build/check_time32.sh}"
 log "time64 gate on ak_rtsp and camera-relay"
 if ! bash "$GATE_TOOL" --require-263 "$KIT/bin/ak_rtsp" "$KIT/bin/camera-relay"; then
     die "time64 gate FAILED: the binaries would misbehave on the camera's kernel (docs/how-it-works.md). No kit written."
@@ -215,8 +215,8 @@ done
 
 # SOURCES.txt: where every input comes from (source offer).
 {
-    echo "Akam source offer"
-    echo "akam_repository=https://github.com/openlsc/firmware"
+    echo "OpenLSC source offer"
+    echo "openlsc_repository=https://github.com/openlsc/firmware"
     echo "source_commit=$COMMIT"
     echo "The complete corresponding sources are the git tree at that commit."
     echo
@@ -239,7 +239,7 @@ BAD="$( (grep -rIlE -e 'BEGIN [A-Z0-9 ]*PRIVATE KEY' "$KIT" 2>/dev/null || true
     grep -rl --binary-files=binary -e 'hsqs' "$KIT/scripts" "$KIT/overlay" "$KIT/patches" "$KIT/licenses" 2>/dev/null || true) | sort -u)"
 [ -z "$BAD" ] || die "forbidden content in the kit (key, image, vendor or toolkit file):
 $BAD"
-[ "$(find "$KIT/bin" -type f -printf "%f\n" | LC_ALL=C sort | tr "\n" " ")" = 'ak_rtsp akam-verify camera-relay flash_tool ' ] || die "unexpected content in bin/"
+[ "$(find "$KIT/bin" -type f -printf "%f\n" | LC_ALL=C sort | tr "\n" " ")" = 'ak_rtsp camera-relay flash_tool openlsc-verify ' ] || die "unexpected content in bin/"
 
 # --- normalise ----------------------------------------------------------------------------
 find "$KIT" -type d -exec chmod 755 {} +
@@ -249,7 +249,7 @@ sha() { sha256sum "$1" | cut -d' ' -f1; }
 {
     echo "kit_format=$KIT_FORMAT"
     echo "kit_grade=$KIT_GRADE"
-    echo "akam_version=$VERSION"
+    echo "openlsc_version=$VERSION"
     echo "model=$MODEL"
     echo "source_commit=$COMMIT"
     echo "built_utc=$BUILT_UTC"

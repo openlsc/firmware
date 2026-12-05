@@ -14,8 +14,8 @@
  * One producer and one consumer may run concurrently (a small internal
  * mutex guards the indices; neither side ever blocks on I/O). No malloc.
  */
-#ifndef AKAM_AUDIO_JITTER_H
-#define AKAM_AUDIO_JITTER_H
+#ifndef OPENLSC_AUDIO_JITTER_H
+#define OPENLSC_AUDIO_JITTER_H
 
 #include <pthread.h>
 #include <stddef.h>
@@ -56,4 +56,4 @@ size_t   audio_jitter_level_ms(audio_jitter_t *j);
 uint32_t audio_jitter_underruns(audio_jitter_t *j);
 uint32_t audio_jitter_drops(audio_jitter_t *j);
 
-#endif /* AKAM_AUDIO_JITTER_H */
+#endif /* OPENLSC_AUDIO_JITTER_H */

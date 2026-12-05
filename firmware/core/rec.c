@@ -27,9 +27,8 @@
 #include "rtp_clock.h"
 #include "timesync.h"
 
-#define REC_CONF     "/etc/config/akam/rec"
+#define REC_CONF     "/etc/config/openlsc/rec"
 #define CARD         "/tmp/sdcard"
-#define REC_DIR      CARD "/akam/rec"
 #define Q_BYTES      (1536 * 1024)
 #define MAX_ENTRIES  8192
 #define FILE_PORT    8092
@@ -90,9 +89,20 @@ static int64_t now_ms(void)
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/* The card's directory: openlsc/, or akam/ on a card prepared for an Akam install (kept while it has no openlsc/; the
+ * same rule as main.sh's P). Re-checked on every use, so a card swapped at run time is followed; the two answers are
+ * string constants, safe to use from any thread. */
+static const char *card_dir(void)
+{
+    struct stat st;
+    if (stat(CARD "/openlsc", &st) == 0) return CARD "/openlsc";
+    if (stat(CARD "/akam", &st) == 0 && S_ISDIR(st.st_mode)) return CARD "/akam";   /* for Akam installs */
+    return CARD "/openlsc";
+}
+
 static void path_of(const char *name, int uploaded, char *out, size_t cap)
 {
-    snprintf(out, cap, REC_DIR "/%s%s.akc", name, uploaded ? "-u" : "");
+    snprintf(out, cap, "%s/rec/%s%s.akc", card_dir(), name, uploaded ? "-u" : "");
 }
 
 /* ---- settings ---- */
@@ -164,11 +174,13 @@ static const char *card_probe(void)
 /* Write test: a file created, written, synced and removed. */
 static int card_writable(void)
 {
-    const char *p = CARD "/akam/.rec-probe";
-    mkdir(CARD "/akam", 0755);
+    const char *dir = card_dir();
+    char p[64];
+    snprintf(p, sizeof(p), "%s/.rec-probe", dir);
+    mkdir(dir, 0755);
     int fd = open(p, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0) return 0;
-    int ok = write(fd, "akam\n", 5) == 5 && fsync(fd) == 0;
+    int ok = write(fd, "probe\n", 6) == 6 && fsync(fd) == 0;
     close(fd);
     return unlink(p) == 0 && ok;
 }
@@ -284,9 +296,11 @@ static void add_entry_locked(const char *name, int uploaded, uint64_t bytes)
 
 static void scan(void)
 {
-    mkdir(CARD "/akam", 0755);
-    mkdir(REC_DIR, 0755);
-    DIR *d = opendir(REC_DIR);
+    char rdir[48];
+    snprintf(rdir, sizeof(rdir), "%s/rec", card_dir());
+    mkdir(card_dir(), 0755);
+    mkdir(rdir, 0755);
+    DIR *d = opendir(rdir);
     if (!d) return;
     struct dirent *de;
     int n = 0;
@@ -296,7 +310,7 @@ static void scan(void)
     while ((de = readdir(d))) {
         if (strlen(de->d_name) != 8) continue;
         char dpath[64];
-        snprintf(dpath, sizeof(dpath), REC_DIR "/%s", de->d_name);
+        snprintf(dpath, sizeof(dpath), "%s/%s", rdir, de->d_name);
         DIR *dd = opendir(dpath);
         if (!dd) continue;
         struct dirent *fe;
@@ -310,7 +324,7 @@ static void scan(void)
             if (rec_name_parse(rel, 0, base, &up) != 0) continue;
             char full[96];
             struct stat st;
-            snprintf(full, sizeof(full), REC_DIR "/%s", rel);
+            snprintf(full, sizeof(full), "%s/%s", rdir, rel);
             if (stat(full, &st) != 0) continue;
             if (st.st_size <= REC_HDR_LEN) { unlink(full); files--; continue; } /* opened, nothing written */
             pthread_mutex_lock(&g_lock);
@@ -340,7 +354,7 @@ static int rotate_one(void)
     if (unlink(p) != 0 && errno != ENOENT) printf("[rec] could not delete %s: %s\n", p, strerror(errno));
     else printf("[rec] card full: deleted %s clip %s\n", v.uploaded ? "uploaded" : "NOT uploaded", v.name);
     char day[64];
-    snprintf(day, sizeof(day), REC_DIR "/%.8s", v.name);
+    snprintf(day, sizeof(day), "%s/rec/%.8s", card_dir(), v.name);
     rmdir(day); /* only when empty */
     return 0;
 }
@@ -377,7 +391,7 @@ static int clip_open(void)
     int fd = -1;
     for (int tries = 0; tries < 5 && fd < 0; tries++) {
         if (rec_name_make(tv.tv_sec, ++g_seq, name) != 0) return -1;
-        snprintf(day, sizeof(day), REC_DIR "/%.8s", name);
+        snprintf(day, sizeof(day), "%s/rec/%.8s", card_dir(), name);
         mkdir(day, 0755);
         path_of(name, 0, path, sizeof(path));
         fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
@@ -813,12 +827,10 @@ static void serve_file(int fd, const char *name)
     stream_path(fd, p);
 }
 
-/* The field log main.sh keeps on the card (akam/log/: *.log this boot, *.prev .. *.prev3 the boots before, *.odd the
+/* The field log main.sh keeps on the card (openlsc/log/: *.log this boot, *.prev .. *.prev3 the boots before, *.odd the
  * last unusual wake, *.nonet the last boot without a network), for a hang that needed a power cycle: read through the
- * relay like the clips. "bench/NAME" reads the bench mirror in akam/logs/. Names: letters, then one dot, then letters
- * and digits; nothing else (no path). */
-#define LOG_DIR   CARD "/akam/log"
-#define BENCH_DIR CARD "/akam/logs"
+ * relay like the clips. "bench/NAME" reads the bench mirror in openlsc/logs/. Names: letters, then one dot, then letters
+ * and digits; nothing else (no path). Both live in card_dir() (akam/ on a card of an Akam install). */
 static int log_name_ok(const char *s)
 {
     int dot = 0, n = 0;
@@ -835,7 +847,7 @@ static void serve_log(int fd, const char *name)
     if (bench) name += 6;
     if (!log_name_ok(name)) { reply(fd, 400, "bad log name\n"); return; }
     char p[96];
-    snprintf(p, sizeof(p), "%s/%s", bench ? BENCH_DIR : LOG_DIR, name);
+    snprintf(p, sizeof(p), "%s/%s/%s", card_dir(), bench ? "logs" : "log", name);
     stream_path(fd, p);
 }
 
@@ -844,7 +856,10 @@ static void serve_logs(int fd)
 {
     char out[2048];
     size_t n = 0;
-    const char *dirs[2] = { LOG_DIR, BENCH_DIR }, *pre[2] = { "", "bench/" };
+    const char *pre[2] = { "", "bench/" };
+    char dirs[2][48];
+    snprintf(dirs[0], sizeof(dirs[0]), "%s/log", card_dir());
+    snprintf(dirs[1], sizeof(dirs[1]), "%s/logs", card_dir());
     for (int d = 0; d < 2; d++) {
         DIR *dp = opendir(dirs[d]);
         if (!dp) { n += (size_t)snprintf(out + n, sizeof(out) - n, "# %s: none\n", dirs[d]); continue; }

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2012  # ls -ld is what the camera script uses too (no stat on BusyBox): the test mirrors it
-# Host tests for akam_mqtt.sh (camera script, run under busybox sh when available) in a fake root ($AKAM_ROOT). A fake
+# Host tests for openlsc_mqtt.sh (camera script, run under busybox sh when available) in a fake root ($OPENLSC_ROOT). A fake
 # `ak_rtsp` plays "ak_rtsp ctl <line>". Nothing touches hardware or the network. The broker password is a sentinel
 # that must never appear in any output or in the settings file.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-MQ=$REPO/firmware/board/av130/akam_mqtt.sh
+MQ=$REPO/firmware/board/av130/openlsc_mqtt.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif command -v busybox >/dev/null 2>&1; then SH_UNDER_TEST="busybox sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -61,12 +61,12 @@ chmod +x "$WORK/ak_rtsp"
 mkdir "$WORK/bin"
 printf '#!/bin/sh\nexit 0\n' >"$WORK/bin/sleep"
 chmod +x "$WORK/bin/sleep"
-export FAKE_LOG=$WORK/log AKAM_RTSP_BIN=$WORK/ak_rtsp
+export FAKE_LOG=$WORK/log OPENLSC_RTSP_BIN=$WORK/ak_rtsp
 R=$WORK/root
-export AKAM_ROOT=$R
-CFG=$R/etc/config/akam/mqtt
-PW=$R/etc/config/akam/mqtt_pass
-D=$R/etc/config/akam
+export OPENLSC_ROOT=$R
+CFG=$R/etc/config/openlsc/mqtt
+PW=$R/etc/config/openlsc/mqtt_pass
+D=$R/etc/config/openlsc
 mkdir -p "$R/etc/config"
 run() { PATH="$WORK/bin:$PATH" "${SHCMD[@]}" "$MQ" "$@" 2>&1; }
 # run_quiet ARGS...: no stdin, no output, exit status of the helper
@@ -106,7 +106,7 @@ eq "status: exit 0" "$rc" 0
 contains "status: enabled" "$out" "MQTT: enabled"
 contains "status: broker" "$out" "broker: 192.0.2.10:1883, user bob"
 contains "status: password set" "$out" "password: set"
-contains "status: options defaults" "$out" "discovery on, prefix homeassistant, base topic akam/<hostname>"
+contains "status: options defaults" "$out" "discovery on, prefix homeassistant, base topic openlsc/<hostname>"
 lacks "status: no password in the output" "$out" "$SECRET"
 
 # --- options are kept across set, and written by option
@@ -127,6 +127,17 @@ for bad in "base_topic /x" "base_topic a//b" "base_topic a+b" "base_topic a/" "c
     eq "option '$bad': usage error 2" "$rc" 2
 done
 eq "refused options left the file alone" "$(grep -c . "$CFG")" 9
+for bad in "node_prefix a.b" "node_prefix abcdefghijklmnopq" "node_prefix"; do
+    # shellcheck disable=SC2086
+    run option $bad >/dev/null
+    eq "option '$bad': usage error 2" "$?" 2
+done
+# node_prefix: the Home Assistant ids; a camera migrated from an Akam install has node_prefix=akam, kept by set
+run option node_prefix akam >/dev/null
+eq "option node_prefix: written last" "$(tail -n 1 "$CFG")" "node_prefix=akam"
+contains "status: node prefix shown" "$(run status)" "node prefix akam"
+runpw "$SECRET" set broker.lan 1884 alice >/dev/null
+eq "set again keeps node_prefix" "$(grep -c '^node_prefix=akam$' "$CFG")" 1
 
 # --- disable keeps the settings, forget deletes them
 : >"$FAKE_LOG"
@@ -220,7 +231,7 @@ for pair in "refused_credentials:refused the user name or password" "connect:not
     contains "test ${pair%%:*}: reason" "$out" "${pair#*:}"
 done
 rm -f "$FAKE_LOG.n"
-out=$(AKAM_MQTT_TEST_TRIES=3 FAKE_TEST="running" run test); rc=$?
+out=$(OPENLSC_MQTT_TEST_TRIES=3 FAKE_TEST="running" run test); rc=$?
 eq "test that never ends: exit 1" "$rc" 1
 contains "test that never ends: says so" "$out" "no result after 3 seconds"
 export FAKE_MODE=old
@@ -249,7 +260,7 @@ eq "invalid file: status exit 3" "$rc" 3
 contains "invalid file: INVALID shown" "$out" "INVALID"
 for bad in 'enabled=1\n' 'host=h\n' 'enabled=1\nhost=h\nport=0\n' 'enabled=1\nhost=h\nport=99999\n' 'enabled=1\nenabled=1\nhost=h\n' \
     'enabled=1\nhost=h\nbogus=1\n' 'enabled=1\nhost=h\n\n' 'enabled=1\nhost=h\nuser=a b\n' 'enabled=1\nhost=h\ninterval=5\n' \
-    'enabled=1\nhost=h\ndiscovery=1\n' 'enabled=1\nhost=h\nbase_topic=/x\n' 'enabled=1\nhost=h\npass=secret\n' 'enabled=1\nhost=h\nuser=-\n'; do
+    'enabled=1\nhost=h\ndiscovery=1\n' 'enabled=1\nhost=h\nbase_topic=/x\n' 'enabled=1\nhost=h\npass=secret\n' 'enabled=1\nhost=h\nuser=-\n' 'enabled=1\nhost=h\nnode_prefix=a/b\n' 'enabled=1\nhost=h\nnode_prefix=\n'; do
     # shellcheck disable=SC2059
     printf "$bad" >"$CFG"
     run status >/dev/null
@@ -278,5 +289,5 @@ for u in "" bogus "disable now" "status x" "forget now" "test now" "on"; do
     eq "usage '$u': exit 2" "$rc" 2
 done
 
-echo "akam_mqtt_test: $PASS passed, $FAIL failed"
+echo "openlsc_mqtt_test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

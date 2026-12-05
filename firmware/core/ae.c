@@ -232,7 +232,7 @@ int ae_init_isp_params(void)
      * This is the DAY config; night.c reconfigures to {10fps, vts=3426}
      * when it engages night mode (values seen in an isp_hook capture of
      * the stock firmware). */
-    const uint32_t cfg_fps = (uint32_t)video_fps(); /* 15 unless /etc/config/akam/video says 10, 20 or 25 (video_cfg.h) */
+    const uint32_t cfg_fps = (uint32_t)video_fps(); /* 15 unless /etc/config/openlsc/video says 10, 20 or 25 (video_cfg.h) */
     uint32_t frame_rate[4] = {cfg_fps, (uint32_t)video_day_vts(), 8, cfg_fps};
     if (isp_tunnel(ISP_INNER_SET_FRAME_RATE, frame_rate) == 0)
         printf("[ae] SET_FRAME_RATE OK (%ufps, vts=%d)\n", cfg_fps, video_day_vts());

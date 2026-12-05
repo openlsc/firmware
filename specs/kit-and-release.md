@@ -1,6 +1,6 @@
 # Kit and release
 
-Akam ships as a **kit** of its own files plus PC-side assistant binaries. The kit never contains a camera image or any
+OpenLSC ships as a **kit** of its own files plus PC-side assistant binaries. The kit never contains a camera image or any
 vendor content. The user's PC combines the kit with the user's own backup to build the image locally. This file covers the
 kit, its checksums and signature, how the installer verifies it, how the image is assembled from it, the release
 pipeline, and the size budgets.
@@ -9,30 +9,30 @@ Status: **host-tested only**. No release is published yet. A kit built from a de
 `kit_grade=test`.
 
 There are two release families with independent versions and tags (both start at 0.1.0): the **firmware** (`firmware-vX.Y.Z`:
-one kit per camera model, the source) and the **assistant** (`assistant-vX.Y.Z`: the six `akam` binaries). The bash wizard
+one kit per camera model, the source) and the **assistant** (`assistant-vX.Y.Z`: the six `openlsc` binaries). The bash wizard
 ships with the source and follows the assistant version; the firmware version is recorded in every kit `MANIFEST.txt` and in
 the image.
 
 ## 1. Kit contents
 
-A kit is the tarball `akam-kit-<model>-X.Y.Z.tar.xz` for ONE camera model (`<model>` is the model id, see section 4; X.Y.Z is
+A kit is the tarball `openlsc-kit-<model>-X.Y.Z.tar.xz` for ONE camera model (`<model>` is the model id, see section 4; X.Y.Z is
 the firmware version, plain semver, without a prefix; `get-kit` depends on that exact name). Its top directory is
-`akam-kit-<model>-X.Y.Z`.
+`openlsc-kit-<model>-X.Y.Z`.
 
 | Path in the kit | Content |
 |---|---|
-| `bin/ak_rtsp`, `bin/akam-verify`, `bin/camera-relay`, `bin/flash_tool` | Stripped ARM binaries (static musl, built with the pinned Zig). Exactly these four |
-| `overlay/` | Files copied into the APP tree: `sbin/ak_rtsp_wrapper.sh`, `sbin/akam_*.sh`, `local/_ht_process.ini`, `bin/akam-ota`, `local/akam/keys/release.pub` (no links) |
+| `bin/ak_rtsp`, `bin/openlsc-verify`, `bin/camera-relay`, `bin/flash_tool` | Stripped ARM binaries (static musl, built with the pinned Zig). Exactly these four |
+| `overlay/` | Files copied into the APP tree: `sbin/ak_rtsp_wrapper.sh`, `sbin/openlsc_*.sh`, `local/_ht_process.ini`, `bin/openlsc-ota`, `local/openlsc/keys/release.pub` (no links) |
 | `patches/` | `patch_service_sh.sh`, `patch_ethernet_hostname.sh` (host tools run at image build time) |
 | `scripts/flash/` | The tracked scripts of `tools/flash_scripts/` (flash and restore helpers) |
-| `scripts/hwcheck/akam_hwcheck.sh` | The read-only hardware check |
-| `licenses/` | `LICENSE.akam`, `THIRD_PARTY_NOTICES.md`, Mbed TLS, musl, Zig, SmolRTSP and its four dependencies |
+| `scripts/hwcheck/openlsc_hwcheck.sh` | The read-only hardware check |
+| `licenses/` | `LICENSE.openlsc`, `THIRD_PARTY_NOTICES.md`, Mbed TLS, musl, Zig, SmolRTSP and its four dependencies |
 | `supported_hardware.txt` | The registry entry of the kit's model (`kit/models/<model>.txt`): validated, reported and untested stock firmware fingerprints |
 | `SOURCES.txt` | Source offer: repository, source commit, pinned third-party inputs with hashes |
 | `MANIFEST.txt` | Build record (below) |
 | `SHA256SUMS` | Inner list: every file except `MANIFEST.txt` |
 
-Which Akam files go into the image is listed once, in `kit/image_files.txt` (`file <mode> <kit path> <image
+Which OpenLSC files go into the image is listed once, in `kit/image_files.txt` (`file <mode> <kit path> <image
 path> <source>` and `link <target> <kit path> <image path>`). `tests/kit_test.sh` builds an image with
 `build_firmware.sh` and fails if it disagrees with the list.
 
@@ -41,11 +41,11 @@ The kit build refuses forbidden content: any private key, `*_host_key*`, `id_rsa
 
 ### MANIFEST.txt
 
-`key=value` lines: `kit_format` (1), `kit_grade` (`release` or `test`), `akam_version` (the firmware version), `model` (the
+`key=value` lines: `kit_format` (1), `kit_grade` (`release` or `test`), `openlsc_version` (the firmware version), `model` (the
 camera model id), `source_commit`, `built_utc`, `deps_lock_sha256`, `zig_version`, `target` (`arm-linux-musleabi`),
 `time64_gate=pass`, the gate tool hash and disassembler, `supported_hardware_sha256`, `supported_hardware` (counts per
 status). `model` is required, appears exactly once, follows the model id rule of section 4, must equal the `model=` header of
-`supported_hardware.txt` and gives the top directory name (`akam-kit-<model>-<akam_version>`).
+`supported_hardware.txt` and gives the top directory name (`openlsc-kit-<model>-<openlsc_version>`).
 
 `kit_format` stays 1: `model=` was added before the first public release, so no kit without it was ever published, and the
 assistant and the verifiers simply require it. Bump `KIT_FORMAT` in `make_kit.sh` and `SUPPORTED_KIT_FORMATS` in
@@ -55,12 +55,12 @@ installer and a kit; the model decides which camera a kit is for.
 
 ### Build gates
 
-- `ak_rtsp`, `flash_tool` and `akam-verify` are rebuilt from clean; `camera-relay` is rebuilt with
+- `ak_rtsp`, `flash_tool` and `openlsc-verify` are rebuilt from clean; `camera-relay` is rebuilt with
   `firmware/relay/build_camera_relay.sh`.
 - **time64 gate** (blocking): `tools/build/check_time32.sh --require-263` on `ak_rtsp` and `camera-relay`. If it fails no
   kit is written. See [architecture.md](architecture.md) section 8.
 - The tree MUST be clean (no uncommitted and no untracked file) and on the commit to release. Anything else
-  (`AKAM_KIT_ALLOW_DIRTY`, `--no-build`, a gate override) yields `kit_grade=test`.
+  (`OPENLSC_KIT_ALLOW_DIRTY`, `--no-build`, a gate override) yields `kit_grade=test`.
 - The tarball is reproducible for identical inputs: sorted names, fixed mtime from `SOURCE_DATE_EPOCH`, owner 0/0,
   `xz -9e -T1`. Two separate compilations of `ak_rtsp` are not byte-identical because it embeds a build number and
   timestamp.
@@ -72,16 +72,16 @@ A release has **one** `SHA256SUMS` (sorted, `sha256sum` format) covering all its
 lists the six binaries and their archives and the licences. A single release cannot hold two files named `SHA256SUMS`, so
 the kit check looks up only the kit's own line.
 
-- Signature: `ssh-keygen -Y sign -n akam-release` with a dedicated Ed25519 release key kept outside the repository
+- Signature: `ssh-keygen -Y sign -n openlsc-release` with a dedicated Ed25519 release key kept outside the repository
   (`sign_kit.sh` refuses a key inside it and never reads or copies it).
-- Trust: `tools/release/allowed_signers` in `ssh-keygen` format, principal and namespace both `akam-release`:
-  `akam-release namespaces="akam-release" ssh-ed25519 AAAA... akam-release`. The Go assistant embeds a copy; a test fails
+- Trust: `tools/release/allowed_signers` in `ssh-keygen` format, principal and namespace both `openlsc-release`:
+  `openlsc-release namespaces="openlsc-release" ssh-ed25519 AAAA... openlsc-release`. The Go assistant embeds a copy; a test fails
   when the two differ. The public key is also quoted in the README and the release notes so it can be cross-checked from
   another channel.
 
 ## 3. Verification by the installer (`get-kit`, `verify_kit.sh`)
 
-`get-kit` downloads `akam-kit-<model>-X.Y.Z.tar.xz`, `SHA256SUMS` and `SHA256SUMS.sig` from the GitHub release
+`get-kit` downloads `openlsc-kit-<model>-X.Y.Z.tar.xz`, `SHA256SUMS` and `SHA256SUMS.sig` from the GitHub release
 `firmware-vX.Y.Z` (HTTPS only; `SHA256SUMS` and the signature are limited to 1 MiB), or uses `--kit FILE`. The model is the
 camera's recorded model (or `--model`); without `--version` the newest firmware release that has a kit for it is used.
 `verify_kit.sh` (bash 3.2 compatible; nothing from the kit is executed) then checks, for a tarball:
@@ -135,7 +135,7 @@ Anything not listed is unknown and treated as `untested`. Today: one `validated`
 stock APP sha256, BusyBox 1.30.1), one `untested` for the `3215672.2` boards, and a catch-all `untested` line.
 The verdict is decided by the stock APP sha256; the kernel line only warns; the partition table must always match.
 A model with no validated record gets no kit. A model missing from a newer firmware release simply does not see that
-release: the assistant lists only the `firmware-v*` releases that carry `akam-kit-<model>-X.Y.Z.tar.xz` for the camera's
+release: the assistant lists only the `firmware-v*` releases that carry `openlsc-kit-<model>-X.Y.Z.tar.xz` for the camera's
 model.
 
 ## 5. Release pipeline
@@ -148,7 +148,7 @@ equivalent (shellcheck, every `tests/*_test.sh`, tracked-file hygiene; it prints
 | Step | Tool | Result |
 |---|---|---|
 | Release key (once) | `ssh-keygen -t ed25519`, then one commit adding the key to `allowed_signers` and the assistant's embedded copy, and quoting it in the README and release notes | Trust anchor |
-| Prepare the commit | Set the version of the family (`kit/firmware_version`; or `var version` in `tools/assistant/cmd/akam/main.go` and `AKAM_WIZARD_VERSION` in `./akam`); write the `CHANGELOG.md` section `## [<family> X.Y.Z]`; review `kit/models/` and the two notes templates; push to `origin/main` | Clean tree, tag not yet existing |
+| Prepare the commit | Set the version of the family (`kit/firmware_version`; or `var version` in `tools/assistant/cmd/openlsc/main.go` and `OPENLSC_WIZARD_VERSION` in `./openlsc`); write the `CHANGELOG.md` section `## [<family> X.Y.Z]`; review `kit/models/` and the two notes templates; push to `origin/main` | Clean tree, tag not yet existing |
 | Build | `tools/release/make_release.sh firmware X.Y.Z` and/or `assistant X.Y.Z` | `dist/release/<family>-vX.Y.Z/` and `<family>-vX.Y.Z-notes.md` |
 | Hardware check | Build an image from each kit (not a development tree); flash one validated camera of that model with a verified stock backup and a UART adapter at hand; run `verify`. Assistant: run the binary against a camera | Real results go into the `CHANGELOG.md` section |
 | Draft | `tools/release/publish.sh draft dist/release/<family>-vX.Y.Z` | Draft release with every file except the signature, sha256 checked against the local files |
@@ -156,15 +156,15 @@ equivalent (shellcheck, every `tests/*_test.sh`, tracked-file hygiene; it prints
 
 `make_release.sh <family> X.Y.Z` refuses: a dirty tree, a bad version, an existing tag of that family, a default version of
 the family that is not `X.Y.Z`, a placeholder or missing key, an embedded `allowed_signers` that differs, a `CHANGELOG.md`
-without the section, a directory that already holds a signature, and the build overrides (`AKAM_ALLOW_ANY_GO`,
-`AKAM_STRIP`, `ZIG`, `AKAM_TARGETS`, ...). The combined single-tag mode no longer exists.
+without the section, a directory that already holds a signature, and the build overrides (`OPENLSC_ALLOW_ANY_GO`,
+`OPENLSC_STRIP`, `ZIG`, `OPENLSC_TARGETS`, ...). The combined single-tag mode no longer exists.
 
-- *firmware*: runs `make_kit.sh --model <id>` (`AKAM_KIT_VERSION=X.Y.Z`) for every file of `kit/models/`, and
-  gathers (`gather_release.sh`) the kits, `akam-firmware-X.Y.Z-src.tar.gz` (`git archive`), `LICENSE`,
+- *firmware*: runs `make_kit.sh --model <id>` (`OPENLSC_KIT_VERSION=X.Y.Z`) for every file of `kit/models/`, and
+  gathers (`gather_release.sh`) the kits, `openlsc-firmware-X.Y.Z-src.tar.gz` (`git archive`), `LICENSE`,
   `THIRD_PARTY_NOTICES.md` and `SHA256SUMS`; runs `verify_kit.sh --allow-unsigned` on every kit.
-- *assistant*: runs `build_assistant.sh` (`AKAM_VERSION=X.Y.Z`) and gathers the six binaries and archives
-  (`akam-linux-amd64`, `akam-linux-arm64`, `akam-darwin-amd64`, `akam-darwin-arm64`, `akam-windows-amd64.exe`,
-  `akam-windows-arm64.exe`; `.tar.gz` for Linux and macOS, `.zip` for Windows, holding `akam[.exe]`, `LICENSE`,
+- *assistant*: runs `build_assistant.sh` (`OPENLSC_VERSION=X.Y.Z`) and gathers the six binaries and archives
+  (`openlsc-linux-amd64`, `openlsc-linux-arm64`, `openlsc-darwin-amd64`, `openlsc-darwin-arm64`, `openlsc-windows-amd64.exe`,
+  `openlsc-windows-arm64.exe`; `.tar.gz` for Linux and macOS, `.zip` for Windows, holding `openlsc[.exe]`, `LICENSE`,
   `THIRD_PARTY_NOTICES.md`), `LICENSE`, `THIRD_PARTY_NOTICES.md` and `SHA256SUMS`.
 
 Both check every line, refuse any camera image or dump (`*.squashfs`, `*.sqfs`, `*.bin`, `*.img`, `mtd*`), and write the
@@ -175,7 +175,7 @@ stamped `X.Y.Z-test`, the directory holds `TEST_BUILD_NOT_PUBLISHABLE.txt`, and 
 `--check-signed` (run by `publish.sh sign-and-publish`, or alone: `make_release.sh --check-signed <family> X.Y.Z`) verifies that
 the signature checks against `allowed_signers`, that the embedded copy is identical, every `SHA256SUMS` line, that the notes
 have no placeholder left and quote the key, and, for the assistant, that all six binaries contain the key and that
-`akam-linux-amd64 version` reports `X.Y.Z` (on a Linux amd64 host); for the firmware, that every kit and the source tarball
+`openlsc-linux-amd64 version` reports `X.Y.Z` (on a Linux amd64 host); for the firmware, that every kit and the source tarball
 come from the current commit, that the notes quote each kit sha256 and that `verify_kit.sh` accepts every kit without
 `--allow-unsigned`.
 
@@ -200,14 +200,14 @@ Go version.
 no checkout or home path is embedded, records the flags, and writes archives with `mkarchive` (standard library only):
 fixed mtime from `SOURCE_DATE_EPOCH` (default the commit date), owner 0/0, no names, sorted entries. Reproducibility:
 two builds give the same `SHA256SUMS` (for a given Go release, since `compress/flate` output may change between releases).
-Signing of Windows and macOS binaries is reserved (`AKAM_SIGN_WINDOWS`, `AKAM_SIGN_MACOS`) and not done. The release notes
+Signing of Windows and macOS binaries is reserved (`OPENLSC_SIGN_WINDOWS`, `OPENLSC_SIGN_MACOS`) and not done. The release notes
 label each platform `tested` or `untested`.
 
 ## 6. Size budgets
 
 | Artifact | Budget | Notes |
 |---|---|---|
-| APP image | Exactly 5,242,880 bytes | The squashfs content is about 2.6 MB; the build fails when the image comes within one block of the limit (unless `AKAM_ALLOW_TIGHT=1`) |
+| APP image | Exactly 5,242,880 bytes | The squashfs content is about 2.6 MB; the build fails when the image comes within one block of the limit (unless `OPENLSC_ALLOW_TIGHT=1`) |
 | `ak_rtsp` stripped | About 0.33 MB | Features are measured: MQTT about +39 KB (+23 KB without DNS), backchannel about +13 KB. A feature that costs more than twice its estimate, or 200 KB of RAM, stops for a decision |
 | Stack protector | Costs +3.1 % on every object (+10.2 KB), over the 2 % budget; applied only to the objects that parse untrusted input (HTTP, `rtsp_auth`, `control`): +1.06 % (measured on an earlier, larger set of parsers) | `_FORTIFY_SOURCE`, RELRO and PIE do not apply to static non-PIE musl |
 | RAM | Idle RSS and per-feature deltas are recorded per feature; video frame rate and bitrate must not change beyond measurement noise with all optional features idle | Not yet measured on a camera |

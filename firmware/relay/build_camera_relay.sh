@@ -38,10 +38,10 @@ rm -rf "$work"
 mkdir -p "$src" "$obj" "$dist"
 tar -xjf "$archive" -C "$src" --strip-components=1
 
-cc=("$ZIG" cc -target "$AKAM_TARGET" -mcpu="$AKAM_MCPU")
+cc=("$ZIG" cc -target "$OPENLSC_TARGET" -mcpu="$OPENLSC_MCPU")
 # Strip absolute build paths from the binary (reproducibility).
 flags=(-std=gnu99 -Os -mfloat-abi=soft -ffunction-sections -fdata-sections
-    "-ffile-prefix-map=$src=mbedtls" "-ffile-prefix-map=$root=akam"
+    "-ffile-prefix-map=$src=mbedtls" "-ffile-prefix-map=$root=openlsc"
     "-I$here" "-I$src/include" '-DMBEDTLS_CONFIG_FILE="relay_mbedtls_config.h"')
 
 log "Mbed TLS $MBEDTLS_VERSION"
@@ -57,11 +57,11 @@ log "relay.c and the time32 shim"
 "${cc[@]}" "${flags[@]}" -static -o "$work/camera-relay" "$obj/relay-main.o" "$obj/time32_shim.o" "${objs[@]}" \
     -pthread -Wl,--gc-sections || die "link failed"
 
-if [ "${AKAM_ALLOW_UNCHECKED_TIME64:-0}" = 1 ]; then
-    log "warning: time64 machine code check SKIPPED (AKAM_ALLOW_UNCHECKED_TIME64=1)"
+if [ "${OPENLSC_ALLOW_UNCHECKED_TIME64:-0}" = 1 ]; then
+    log "warning: time64 machine code check SKIPPED (OPENLSC_ALLOW_UNCHECKED_TIME64=1)"
 else
     "$root/tools/build/check_time32.sh" --require-263 "$work/camera-relay" \
-        || die "time64 check failed for camera-relay (gdb is required; AKAM_ALLOW_UNCHECKED_TIME64=1 skips it)"
+        || die "time64 check failed for camera-relay (gdb is required; OPENLSC_ALLOW_UNCHECKED_TIME64=1 skips it)"
 fi
 rm -f "$dist/camera-relay"
 "$ZIG" objcopy --strip-all "$work/camera-relay" "$dist/camera-relay"

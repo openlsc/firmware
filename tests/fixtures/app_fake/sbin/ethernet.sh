@@ -1,6 +1,6 @@
 #!/bin/sh
 # SYNTHETIC fixture (no vendor content): only mimics the shape of the stock
-# DHCP start-up code that akam patches at build time.
+# DHCP start-up code that openlsc patches at build time.
 get_ip_from_ap()
 {
     DHCP=1

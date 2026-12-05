@@ -2,9 +2,9 @@
  * the image today), the shared failure limiter, HTTP Digest checks through the
  * htdigest file and a per-peer lockout, for an HTTP service built on
  * http_srv.h. The RTSP Digest login keeps using its htdigest file
- * (rtsp_auth.h); `akam_rtsp_auth.sh set-creds` writes both.
+ * (rtsp_auth.h); `openlsc_rtsp_auth.sh set-creds` writes both.
  *
- * File /etc/config/akam/credentials (CONFIG partition, mode 0600, directory
+ * File /etc/config/openlsc/credentials (CONFIG partition, mode 0600, directory
  * 0700, owned by root or the running user), text, one `key=value` per line,
  * LF line ends, at most CRED_FILE_MAX bytes:
  *     user=NAME        1..32 of A-Z a-z 0-9 . _ @ + -   (same rule as rtsp_auth)
@@ -28,7 +28,7 @@
 #include "rtsp_auth.h"
 
 #ifndef CRED_PATH /* tests point it at a temporary file */
-#define CRED_PATH "/etc/config/akam/credentials"
+#define CRED_PATH "/etc/config/openlsc/credentials"
 #endif
 #define CRED_USER_MAX RTSP_AUTH_USER_MAX
 #define CRED_PASS_MAX 128
@@ -67,7 +67,7 @@ bool cred_have_plain(void);
  * NUL-terminated copies (sizes CRED_USER_MAX + 1, CRED_PASS_MAX + 1). */
 int cred_parse(const char *text, size_t len, char *user, char *pass);
 
-/* HTTP Digest (RFC 2617, MD5, realm akam) for a service over HTTP: the htdigest
+/* HTTP Digest (RFC 2617, MD5, realm openlsc) for a service over HTTP: the htdigest
  * credentials of rtsp_auth.c, no plain password needed. hdr is the value of
  * the Authorization header (not NUL terminated), method the HTTP method.
  * Verifies user, realm, algorithm and response; on success fills *d so that

@@ -1,8 +1,8 @@
 # Build the Image From Your Own Dump (advanced, from source)
 
-**Advanced / manual procedure, and optional.** Most people use the prebuilt kit through `./akam` (see the
-[README](../../README.md#install-quick-start)): `./akam get-kit` then `./akam image`. Build from source only to audit
-or change the code, or if no kit is available (`./akam build` drives the same steps).
+**Advanced / manual procedure, and optional.** Most people use the prebuilt kit through `./openlsc` (see the
+[README](../../README.md#install-quick-start)): `./openlsc get-kit` then `./openlsc image`. Build from source only to audit
+or change the code, or if no kit is available (`./openlsc build` drives the same steps).
 
 All build steps run on the PC (Arch Linux x86-64 is the reference host) and never touch the camera.
 Nothing here ships a vendor image: the APP tree comes from **your own** `mtdblock7.bin`
@@ -76,13 +76,13 @@ Reads `tools/build/deps.lock` and downloads, with a SHA-256 check on every downl
 
 The script is idempotent and refuses to overwrite a locally modified `firmware/smolrtsp`.
 `--print-plan` shows what would be fetched for this host without downloading; `--offline` (or
-`AKAM_OFFLINE=1`) uses `tools/.cache` only and fails clearly if something is missing. Transient
+`OPENLSC_OFFLINE=1`) uses `tools/.cache` only and fails clearly if something is missing. Transient
 failures (HTTP 5xx/429, network errors) are retried with exponential backoff.
 
 ## 3. Build `ak_rtsp` and `flash_tool`
 
 ```bash
-. tools/build/env.sh                      # exports ZIG, AKAM_CC, ... and puts the pinned zig on PATH
+. tools/build/env.sh                      # exports ZIG, OPENLSC_CC, ... and puts the pinned zig on PATH
 make -C firmware/core ak_rtsp flash_tool
 file firmware/core/ak_rtsp                  # expect: ELF 32-bit LSB executable, ARM, EABI5, statically linked
 readelf -A firmware/core/ak_rtsp            # expect ARM926EJ-S / v5TE and no VFP attributes (soft-float)
@@ -96,8 +96,8 @@ not modified).
 ## 5. Extract your APP partition
 
 ```bash
-mkdir -p ~/akam-work
-unsquashfs -d ~/akam-work/app_extracted ~/akam-backup/mtdblock7.bin
+mkdir -p ~/openlsc-work
+unsquashfs -d ~/openlsc-work/app_extracted ~/openlsc-backup/mtdblock7.bin
 ```
 
 This is `APP_EXTRACTED`: the tree the camera mounts on `/usr` (`bin/`, `sbin/`, `local/`, `lib/`, ...).
@@ -110,7 +110,7 @@ audit helper `audit_remote_services.sh` is **not in the tree yet** (`build_firmw
 absent), so do it by hand:
 
 ```bash
-grep -rnE 'telnetd|utelnetd|ftpd|tcpsvd|bftpd|vsftpd|sshd|httpd|lighttpd' ~/akam-work/app_extracted/sbin ~/akam-work/app_extracted/local
+grep -rnE 'telnetd|utelnetd|ftpd|tcpsvd|bftpd|vsftpd|sshd|httpd|lighttpd' ~/openlsc-work/app_extracted/sbin ~/openlsc-work/app_extracted/local
 ```
 
 The Telnet/FTP patch assumes the daemons are started from `sbin/service.sh` in the APP, and the build gate
@@ -120,25 +120,25 @@ validated units (Telnet and FTP were closed after boot); on another unit read th
 
 ## 6. Compression: xz (default) or gzip
 
-`AKAM_SQUASHFS_COMP` selects the SquashFS compressor (`AKAM_SQUASH_COMP` is accepted as an alias):
+`OPENLSC_SQUASHFS_COMP` selects the SquashFS compressor (`OPENLSC_SQUASH_COMP` is accepted as an alias):
 
 | Value | Notes |
 |---|---|
-| `xz` (default) | Same format as the stock APP: xz, 128 KiB blocks, **no BCJ filter** (verified with `unsquashfs -s` on a real dump; ROOTFS is xz too and the running kernel mounts it, so xz SquashFS support is certain). Chosen as the default so the flash uses exactly the stock format, and validated on hardware. `AKAM_XZ_BCJ=1` adds `-Xbcj arm` (about 45 KB smaller, but the stock image does not use it, so kernel support is unproven). |
+| `xz` (default) | Same format as the stock APP: xz, 128 KiB blocks, **no BCJ filter** (verified with `unsquashfs -s` on a real dump; ROOTFS is xz too and the running kernel mounts it, so xz SquashFS support is certain). Chosen as the default so the flash uses exactly the stock format, and validated on hardware. `OPENLSC_XZ_BCJ=1` adds `-Xbcj arm` (about 45 KB smaller, but the stock image does not use it, so kernel support is unproven). |
 | `gzip` | Opt-in. The format the upstream project reports having flashed and booted. Kernel analysis of the real KERNEL dump (Linux 4.4.302, `mtdblock4`) found the SquashFS `zlib`, `lzo`, `xz` and `lz4` decompressor tables and `zlib_inflate`, so gzip is expected to work too, but only xz is proven on this unit. |
 
 Sizes measured against a real APP dump (4,739,612 bytes used in the stock xz image): gzip 3,067,904 bytes
 (2,174,976 free of 5,242,880), xz with BCJ 2,449,408 (2,793,472 free), xz without BCJ about 2,494,000.
 
-Check what your own dump uses: `unsquashfs -s ~/akam-backup/mtdblock7.bin`. Use the default `xz`
+Check what your own dump uses: `unsquashfs -s ~/openlsc-backup/mtdblock7.bin`. Use the default `xz`
 (same format as the stock APP). Building both and comparing sizes in `build_report.txt`
-is cheap: `AKAM_SQUASHFS_COMP=gzip` with a different `FW_DIR`.
+is cheap: `OPENLSC_SQUASHFS_COMP=gzip` with a different `FW_DIR`.
 
 ## 7. Build the image
 
 ```bash
-APP_EXTRACTED=~/akam-work/app_extracted \
-FW_DIR=~/akam-work/out \
+APP_EXTRACTED=~/openlsc-work/app_extracted \
+FW_DIR=~/openlsc-work/out \
     bash firmware/board/av130/build_firmware.sh
 ```
 
@@ -153,16 +153,16 @@ Environment variables (all optional), from the script header:
 | `FW_DIR` | Output directory (default `firmware/board/av130`) |
 | `AK_RTSP_BIN` | `ak_rtsp` binary (default `firmware/core/ak_rtsp`) |
 | `ZIG_LICENSE`, `MUSL_COPYRIGHT` | Licence texts shipped in the image (default: from the pinned Zig tarball) |
-| `AKAM_SQUASHFS_COMP` | `xz` (default) or `gzip` |
-| `AKAM_ALLOW_UNSTRIPPED=1` | Install ELF binaries unstripped when no strip tool is found (default: fatal; the pinned `zig` from `tools/.toolchain/` is found automatically) |
-| `AKAM_ALLOW_TIGHT=1` | Accept an image within one block (131072 bytes) of the partition size |
+| `OPENLSC_SQUASHFS_COMP` | `xz` (default) or `gzip` |
+| `OPENLSC_ALLOW_UNSTRIPPED=1` | Install ELF binaries unstripped when no strip tool is found (default: fatal; the pinned `zig` from `tools/.toolchain/` is found automatically) |
+| `OPENLSC_ALLOW_TIGHT=1` | Accept an image within one block (131072 bytes) of the partition size |
 | `KEEP_PATCHED=1` | Reuse an existing `app_patched/` instead of copying the tree again |
 | `SOURCE_DATE_EPOCH` | Fixed timestamp for the SquashFS (default: now) |
 
 What the script does, in order: copies the tree to `$FW_DIR/app_patched/`; removes `bin/anyka_ipc`;
 installs the wrapper and the single-entry `_ht_process.ini`, the stripped `ak_rtsp`, `camera-relay`,
-`flash_tool`, `akam-verify`, `akam-ota` and the release public key, the
-`akam_*.sh` helpers, the licence texts under `/usr/local/akam/` (`LICENSE.akam`, `.mbedtls`, `.musl`, `.zig`, `.smolrtsp`, its four dependencies, `THIRD_PARTY_NOTICES.md`) and a `MANIFEST.txt`; patches `sbin/service.sh`
+`flash_tool`, `openlsc-verify`, `openlsc-ota` and the release public key, the
+`openlsc_*.sh` helpers, the licence texts under `/usr/local/openlsc/` (`LICENSE.openlsc`, `.mbedtls`, `.musl`, `.zig`, `.smolrtsp`, its four dependencies, `THIRD_PARTY_NOTICES.md`) and a `MANIFEST.txt`; patches `sbin/service.sh`
 ([what it removes](no-remote-shell.md#1-what-is-removed-at-build-time)); refuses an image in which any text file
 still starts a Telnet/FTP server ([build gate](no-remote-shell.md#2-the-build-gate)); checks modes and refuses any
 private-key material in the tree; runs `mksquashfs -b 131072 -all-root -noappend`; unpacks the result
@@ -176,7 +176,7 @@ size guard; pads with `0xFF` to the partition size; verifies the padding.
 The APP partition is 5 242 880 bytes. The check runs on the SquashFS **before** padding:
 
 - larger than 5 242 880: fatal, nothing is padded;
-- less than 131 072 bytes (one block) free: fatal unless `AKAM_ALLOW_TIGHT=1`.
+- less than 131 072 bytes (one block) free: fatal unless `OPENLSC_ALLOW_TIGHT=1`.
 
 The padded image is then checked to be exactly 5 242 880 bytes, to start with the SquashFS bytes and to
 contain nothing but `0xFF` afterwards. The free space on a real APP is **unknown until you build from
@@ -194,7 +194,7 @@ your dump** (the stock `anyka_ipc`, about 5.9 MB uncompressed, is removed; `ak_r
 | `new_app_<comp>.squashfs`, `app_patched/` | Intermediate files |
 
 Read `build_report.txt` and `service_sh.diff` completely. In particular check the `warnings:` count and
-that the diff shows the telnet/FTP launch lines commented out with `# AKAM-DISABLED:`.
+that the diff shows the telnet/FTP launch lines commented out with `# OPENLSC-DISABLED:`.
 
 ### If the build stops on `service.sh`
 
@@ -209,7 +209,7 @@ launch outside the patched lines; the message names the file and line.
 ## 8. Record the hashes
 
 ```bash
-cd ~/akam-work/out
+cd ~/openlsc-work/out
 sha256sum -c ak_rtsp_firmware_*.squashfs.sha256
 ```
 

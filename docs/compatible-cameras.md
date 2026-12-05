@@ -1,9 +1,9 @@
 # Compatible cameras
 
-**Will Akam run on my camera?** Read this page before you flash anything.
+**Will OpenLSC run on my camera?** Read this page before you flash anything.
 
-Akam has run on real cameras of **one** model: the LSC Smart Indoor 1080p, article `3215672.3` (two units). Everything
-else is untested, and a camera with a different flash layout is refused by the installer. What Akam does on the
+OpenLSC has run on real cameras of **one** model: the LSC Smart Indoor 1080p, article `3215672.3` (two units). Everything
+else is untested, and a camera with a different flash layout is refused by the installer. What OpenLSC does on the
 supported camera: [features](features.md).
 
 ## Is my camera compatible?
@@ -12,7 +12,7 @@ supported camera: [features](features.md).
    codes such as `3215672.3  SI D26228`. Photos: [hacking guide](hacking.md#photos-of-the-board); the photo
    [images/8.jpg](../images/8.jpg) shows a `3215672.2` label.
 2. Look for the article number in the table below.
-3. Run `./akam`. Its `backup` and `image` steps show a verdict from
+3. Run `./openlsc`. Its `backup` and `image` steps show a verdict from
    [`kit/models/`](../kit/models/) (one file per camera model). The verdict is decided by the
    **sha256 of your stock APP partition**: a match with a validated line continues; anything else is "untested" (a
    warning and an explicit yes). The kernel line is compared and only warns. The flash layout is checked separately:
@@ -24,13 +24,13 @@ If you are not sure, do not flash. Make the backup (it changes nothing on the ca
 
 ## Cameras
 
-Legend: validated = an Akam image was flashed and ran on real units. Untested = may work, may brick. Not supported =
+Legend: validated = an OpenLSC image was flashed and ran on real units. Untested = may work, may brick. Not supported =
 not expected to work.
 
 | Status | Camera | Article no. and SI code | Notes |
 |---|---|---|---|
 | validated | LSC Smart Indoor 1080p (sold at Action) | `3215672.3`, SI `D26228` | 2 units tested, see below |
-| untested | LSC Smart Indoor 1080p (sold at Action) | `3215672.2`, SI `B26101` / `C26101` | The upstream project ran its `ak_rtsp` on a unit of this model. Akam's installer and image were never run on it |
+| untested | LSC Smart Indoor 1080p (sold at Action) | `3215672.2`, SI `B26101` / `C26101` | The upstream project ran its `ak_rtsp` on a unit of this model. OpenLSC's installer and image were never run on it |
 | not supported | Other Anyka or Tuya cameras | any | `ak_rtsp` is specific to the AK3918AV130 SoC and the GC20C3 sensor. Older rectangular boards (AK3918EV200, GK7102) use other register maps and layouts. The wizard warns and refuses a different flash layout |
 
 **The validated model**
@@ -45,7 +45,7 @@ not expected to work.
 
 ## What identifies a model
 
-Akam is built for one hardware design, so "same model" means all of these match:
+OpenLSC is built for one hardware design, so "same model" means all of these match:
 
 | What | How to read it |
 |---|---|
@@ -61,7 +61,7 @@ Every camera model has a short, stable **model id**, the name of its file in
 [`kit/models/`](../kit/models/) (`<model-id>.txt`). The only one today is
 **`lsc-indoor-1080p-ak3918`** (LSC Smart Indoor 1080p, article `3215672.3`, Anyka AK3918AV130). The rule: lowercase
 `a-z`, `0-9` and `-`, 3 to 40 characters, of the shape `<brand>-<form>-<resolution>-<soc>`. The id never changes once a
-release carries it: it is part of the kit file name (`akam-kit-<model-id>-X.Y.Z.tar.xz`) and of the kit itself
+release carries it: it is part of the kit file name (`openlsc-kit-<model-id>-X.Y.Z.tar.xz`) and of the kit itself
 (`model=<model-id>` in its `MANIFEST.txt`). The same hardware sold under another article number keeps its id; a different
 board, SoC, flash layout or stock firmware family gets a new one.
 
@@ -69,8 +69,8 @@ What the model file holds: the display name, the article numbers, the SoC, the f
 requires, and the stock firmware fingerprints (kernel string, sha256 of the stock APP, squashfs format, BusyBox) each with a
 status: `validated`, `reported` or `untested`.
 
-`akam` recognises the model of your camera from the stock firmware of your backup (or from the manifest of an Akam camera),
-shows it in `akam status`, lists only the firmware releases that have a kit for it, and refuses a kit made for another
+`openlsc` recognises the model of your camera from the stock firmware of your backup (or from the manifest of an OpenLSC camera),
+shows it in `openlsc status`, lists only the firmware releases that have a kit for it, and refuses a kit made for another
 model. A model that a newer firmware release no longer ships simply does not see that release.
 
 ## Adding a new model
@@ -83,7 +83,7 @@ Several LSC cameras are planned; a new model needs real hardware, not only a new
 2. **Registry entry.** Add `kit/models/<model-id>.txt` (copy the existing file and read its comment): the header,
    and a record with the fingerprints, status `untested` at first. Add it to `tools/assistant/internal/assets/sources.txt` and
    run `go generate ./internal/assets` so that the assistant embeds it (a test fails otherwise).
-3. **Validation.** Build an image from a kit of that model, flash a real unit, run `./akam verify` and the checks of the
+3. **Validation.** Build an image from a kit of that model, flash a real unit, run `./openlsc verify` and the checks of the
    [testing status](testing-status.md). Only then change the record to `validated`: a kit is only built for a model that has
    a validated record.
 4. **Release.** The next firmware release builds one kit per file of the registry (`tools/release/make_release.sh firmware
@@ -96,11 +96,11 @@ Whether it works or not, a report helps, especially for a camera that is not in 
 - the article number and the code printed on the label (for example `3215672.3`, `SI D26228`);
 - the SoC, from the camera: `cat /proc/cpuinfo` (on the UART console or the maintenance shell);
 - the partition table: `cat /proc/mtd`, and the kernel line: `uname -a`;
-- the wizard's hardware verdict, shown by `./akam backup` and `./akam image`, and the output of `./akam status`;
-- on a camera that already runs Akam, the output of the read-only check script, which changes nothing:
-  `sh /mnt/akam_hwcheck.sh` from the UART console or the maintenance shell, with `tools/hw_tests/akam_hwcheck.sh` copied
-  to the card (`./akam verify` runs it for you);
-- what you did, what you saw, and the end of the log in `~/.local/state/akam/` (redacted).
+- the wizard's hardware verdict, shown by `./openlsc backup` and `./openlsc image`, and the output of `./openlsc status`;
+- on a camera that already runs OpenLSC, the output of the read-only check script, which changes nothing:
+  `sh /mnt/openlsc_hwcheck.sh` from the UART console or the maintenance shell, with `tools/hw_tests/openlsc_hwcheck.sh` copied
+  to the card (`./openlsc verify` runs it for you);
+- what you did, what you saw, and the end of the log in `~/.local/state/openlsc/` (redacted).
 
 **Never attach your backup, dumps, images or keys**, and remove Wi-Fi names, passwords, MAC addresses and IP addresses
 from anything you post. **Always take a full backup first** and keep it on two media

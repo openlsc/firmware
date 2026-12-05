@@ -327,7 +327,7 @@ int osl_deep_sleep(void)
     memset(req, 0, sizeof(req));
     req[0] = 300 & 0xff;
     req[1] = 300 >> 8;
-    memcpy(req + 2, "akam", 4);
+    memcpy(req + 2, "akam", 4);   /* the tag of the frame proven on the AIC (Akam-era bytes; main.sh sends the same) */
     return send_frame(0x18, req, sizeof(req));
 }
 

@@ -11,7 +11,7 @@
 # so the groups together are "all".
 # Exit 0 only when every step passes. Prints "LOCAL CHECK: OK (N tests, M skipped)".
 # A test is counted as skipped when it exits 0 and prints a line starting with "skip:" or "SKIP:".
-# AKAM_CI=1 (set by GitHub CI, never by default): a test that skipped because a tool or the pinned toolchain is
+# OPENLSC_CI=1 (set by GitHub CI, never by default): a test that skipped because a tool or the pinned toolchain is
 # missing (a line "skip..." that says "not installed", "absent", "missing", "no host C compiler"...) FAILS,
 # so a runner without gdb-multiarch, qemu-user, xmllint... cannot turn a safety gate into a silent pass.
 # Skips that depend on the host (running as root, no extracted APP dump, binaries not built) stay allowed.
@@ -106,12 +106,12 @@ fi
 
 # ---------------------------------------------------------------- 2. tests
 host_say bold "== tests"
-if [ -n "${AKAM_BUSYBOX:-}" ]; then
-    echo "camera-side tests use pinned BusyBox: $AKAM_BUSYBOX"
+if [ -n "${OPENLSC_BUSYBOX:-}" ]; then
+    echo "camera-side tests use pinned BusyBox: $OPENLSC_BUSYBOX"
 else
     echo "pinned BusyBox absent (run tools/build/bootstrap.sh): camera-side tests may skip"
 fi
-# A skip line (any indentation) that names a missing tool or toolchain: a failure under AKAM_CI=1.
+# A skip line (any indentation) that names a missing tool or toolchain: a failure under OPENLSC_CI=1.
 CI_SKIP_FAIL='^[[:space:]]*skip(-part)?[: -].*(not installed|not available|absent|missing|not checked out|no host C compiler|no BusyBox|cannot encode|has no (zstd|lzo|lz4))'
 T_RUN=0
 T_PASS=0
@@ -145,10 +145,10 @@ for t in "$REPO"/tests/*_test.sh; do
         fi
         tail -n 25 "$LOGDIR/$name.log" | sed 's/^/      | /'
         note_fail "test $name"
-    elif [ "${AKAM_CI:-0}" = 1 ] && grep -q -i -E "$CI_SKIP_FAIL" "$LOGDIR/$name.log"; then
+    elif [ "${OPENLSC_CI:-0}" = 1 ] && grep -q -i -E "$CI_SKIP_FAIL" "$LOGDIR/$name.log"; then
         T_FAIL=$((T_FAIL + 1))
-        host_say red "FAIL  $name (AKAM_CI=1: skipped for a missing tool: $(grep -m1 -i -E "$CI_SKIP_FAIL" "$LOGDIR/$name.log"))"
-        note_fail "test $name skipped under AKAM_CI=1 (install the missing tool on the runner)"
+        host_say red "FAIL  $name (OPENLSC_CI=1: skipped for a missing tool: $(grep -m1 -i -E "$CI_SKIP_FAIL" "$LOGDIR/$name.log"))"
+        note_fail "test $name skipped under OPENLSC_CI=1 (install the missing tool on the runner)"
     elif grep -q -e '^skip:' -e '^SKIP:' "$LOGDIR/$name.log"; then
         T_SKIP=$((T_SKIP + 1))
         host_say yellow "SKIP  $name ($(grep -m1 -e '^skip:' -e '^SKIP:' "$LOGDIR/$name.log"))"

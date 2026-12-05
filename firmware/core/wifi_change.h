@@ -6,22 +6,22 @@
  * WPA2 key, 64 lowercase hex digits (PBKDF2-SHA1(password, ssid, 4096, 32) computed by the client: the password itself
  * never reaches the camera). The value is never logged.
  * The module writes WIFI_NEW_FILE (mode 0600) and starts WIFI_HELPER RUNID WIFI_TIMEOUT in its own session
- * (/usr/sbin/akam_wifi_apply.sh): it switches, and goes back to the previous network when the new one does not
+ * (/usr/sbin/openlsc_wifi_apply.sh): it switches, and goes back to the previous network when the new one does not
  * come up. GET net.wifi_change_result reads WIFI_RESULT_FILE ("id=RUNID result=OK|REVERTED|... ssid=S ip=A"),
  * which survives the reconnect, so the client reads it after the relay is back. */
 #include <stddef.h>
 
 #ifndef WIFI_HELPER
-#define WIFI_HELPER       "/usr/sbin/akam_wifi_apply.sh"
+#define WIFI_HELPER       "/usr/sbin/openlsc_wifi_apply.sh"
 #endif
 #ifndef WIFI_NEW_FILE
-#define WIFI_NEW_FILE     "/tmp/akam_wifi_new.conf"
+#define WIFI_NEW_FILE     "/tmp/openlsc_wifi_new.conf"
 #endif
 #ifndef WIFI_RESULT_FILE
-#define WIFI_RESULT_FILE  "/etc/config/akam/wifi_change_result"
+#define WIFI_RESULT_FILE  "/etc/config/openlsc/wifi_change_result"
 #endif
 #ifndef WIFI_LOCK_DIR
-#define WIFI_LOCK_DIR     "/tmp/akam_wifi_change.lock"
+#define WIFI_LOCK_DIR     "/tmp/openlsc_wifi_change.lock"
 #endif
 #define WIFI_TIMEOUT      "120"   /* per network: the link, then the relay client's restart and TLS handshake */
 #define WIFI_RUNID_MAX    32

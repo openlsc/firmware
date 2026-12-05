@@ -6,7 +6,7 @@
  * that are not numbers, are ignored on load. control.c applies them once the ISP is up. */
 
 #ifndef ISP_TUNE_FILE
-#define ISP_TUNE_FILE "/etc/config/akam/picture"
+#define ISP_TUNE_FILE "/etc/config/openlsc/picture"
 #endif
 
 #define ISP_TUNE_MIN (-50)

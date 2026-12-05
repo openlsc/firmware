@@ -47,7 +47,7 @@ Vendor files are never distributed. The planned flow:
 |---|---|
 | `firmware/core/` | `ak_rtsp`, the camera program (both boards, `BOARD=av130\|av100`) |
 | `firmware/board/` | per-board image recipes, overlays and boot scripts |
-| `firmware/verify/` | image signing and verification (`akam-sign`, `akam-verify`, Monocypher) |
+| `firmware/verify/` | image signing and verification (`openlsc-sign`, `openlsc-verify`, Monocypher) |
 | `firmware/relay/` | optional camera relay client (TLS 1.3, client certificate) |
 | `firmware/aux/` | small camera-side helpers (AIC link tools, NPU helper, fsck build) |
 | `installer/` | the SD-card installer (access point + setup page) |

@@ -101,7 +101,7 @@ static void h_auth(const http_req_t *q, http_resp_t *r, void *u)
     (void)u;
     if (!q->authorization) {
         http_resp_set(r, 401, NULL);
-        http_resp_header(r, "WWW-Authenticate", "Digest realm=\"akam\", nonce=\"abc\"");
+        http_resp_header(r, "WWW-Authenticate", "Digest realm=\"openlsc\", nonce=\"abc\"");
         return;
     }
     http_resp_set(r, 200, "text/plain");
@@ -304,7 +304,7 @@ static void test_dormant_and_basic(int port)
           strcmp(r.body, "<r>Ping</r>") == 0);
     free(r.body);
     /* 401 with WWW-Authenticate, then with an Authorization header */
-    CHECK(simple(fd, "GET /auth HTTP/1.1\r\n\r\n", &r) == 0 && r.status == 401 && strstr(r.hdr, "WWW-Authenticate: Digest realm=\"akam\""));
+    CHECK(simple(fd, "GET /auth HTTP/1.1\r\n\r\n", &r) == 0 && r.status == 401 && strstr(r.hdr, "WWW-Authenticate: Digest realm=\"openlsc\""));
     free(r.body);
     CHECK(simple(fd, "GET /auth HTTP/1.1\r\nAuthorization:   Digest abc  \r\n\r\n", &r) == 0 && r.status == 200 && strcmp(r.body, "Digest abc") == 0);
     free(r.body);

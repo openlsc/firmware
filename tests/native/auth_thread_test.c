@@ -49,7 +49,7 @@ static void digest_hdr(char *out, size_t cap, const char *pass, const char *uri)
     char ha1[33], resp[33];
     md5_hex_cat(ha1, "viewer", ":" RTSP_AUTH_REALM ":", pass, (char *)NULL);
     rtsp_auth_response(resp, ha1, "00112233445566778899aabbccddeeff", "00000001", "abcdef", "POST", uri);
-    snprintf(out, cap, "Digest username=\"viewer\", realm=\"akam\", nonce=\"00112233445566778899aabbccddeeff\", "
+    snprintf(out, cap, "Digest username=\"viewer\", realm=\"openlsc\", nonce=\"00112233445566778899aabbccddeeff\", "
              "uri=\"%s\", response=\"%s\", qop=auth, nc=00000001, cnonce=\"abcdef\"", uri, resp);
 }
 
@@ -91,8 +91,8 @@ static void *churn(void *arg)
 {
     (void)arg;
     char ha1[33], line[128], cr[128];
-    md5_hex_cat(ha1, "viewer", ":akam:", PASS, (char *)NULL);
-    snprintf(line, sizeof(line), "viewer:akam:%s\n", ha1);
+    md5_hex_cat(ha1, "viewer", ":openlsc:", PASS, (char *)NULL);
+    snprintf(line, sizeof(line), "viewer:openlsc:%s\n", ha1);
     snprintf(cr, sizeof(cr), "user=viewer\npass=%s\n", PASS);
     while (!__atomic_load_n(&stop, __ATOMIC_ACQUIRE)) {
         put(apath, line, 0600);
@@ -110,8 +110,8 @@ int main(int argc, char **argv)
     snprintf(cpath, sizeof(cpath), "%s/credentials", dir);
     snprintf(apath, sizeof(apath), "%s/rtsp_auth", dir);
     char ha1[33], line[128], cr[128];
-    md5_hex_cat(ha1, "viewer", ":akam:", PASS, (char *)NULL);
-    snprintf(line, sizeof(line), "viewer:akam:%s\n", ha1);
+    md5_hex_cat(ha1, "viewer", ":openlsc:", PASS, (char *)NULL);
+    snprintf(line, sizeof(line), "viewer:openlsc:%s\n", ha1);
     snprintf(cr, sizeof(cr), "user=viewer\npass=%s\n", PASS);
     put(apath, line, 0600);
     put(cpath, cr, 0600);

@@ -9,15 +9,15 @@
 #
 #   1. Every non-comment line that mentions telnetd, utelnetd, ftpd, bftpd or
 #      vsftpd (this also covers "tcpsvd ... ftpd") is replaced by
-#          <indent>: # AKAM-DISABLED: <original text>
+#          <indent>: # OPENLSC-DISABLED: <original text>
 #      The ":" no-op keeps the shell syntax valid when the line was the only
 #      command of an if/then/function body.
 #   2. Every non-comment line that runs the microSD hook (mentions
 #      _ht_ap_mode.conf, hack.sh, /mnt/.../hostapd, /mnt/telnet.sh, or runs
 #      tf_update.sh) gets the
-#      guard "[ -f $AKAM_MAINT_FLAG ] &&" so the hook only runs when the
+#      guard "[ -f $OPENLSC_MAINT_FLAG ] &&" so the hook only runs when the
 #      maintenance flag file exists on the SD. (Deprecated alias, one release:
-#      the guard also accepts the flag's former name, /mnt/CAMYN_MAINTENANCE,
+#      the guard also accepts the flag's Akam name (for Akam installs), /mnt/AKAM_MAINTENANCE,
 #      so an SD card prepared for the early-development image keeps working:
 #      the guard is then "{ [ -f <flag> ] || [ -f <legacy flag> ]; } &&".) The SD firmware-update hook
 #      ("sh /tmp/tf_update.sh": stock tf_update.sh runs system_upgrade on every
@@ -26,9 +26,9 @@
 #      inserted into the condition; for simple commands it is a prefix.
 #   3. Right before the first guarded SD hook (the SD is mounted at that point),
 #      one line is inserted that records the flag in RAM:
-#          [ -f <flag> ] && : > /tmp/akam_maintenance   (same guard as above)
+#          [ -f <flag> ] && : > /tmp/openlsc_maintenance   (same guard as above)
 #      Stock service.sh unmounts the SD (umount -l /mnt) right after its hooks,
-#      so akam_hwcheck.sh reads this RAM marker instead. The marker
+#      so openlsc_hwcheck.sh reads this RAM marker instead. The marker
 #      lives until the next reboot. Idempotent: skipped if the file already
 #      mentions it.
 #   4. No other line is changed.
@@ -47,13 +47,13 @@
 #      The file is left untouched. build_firmware.sh treats 2 and 3 as fatal.
 #
 # Environment:
-#   AKAM_MAINT_FLAG    flag path baked into the guard (default
-#                       /mnt/AKAM_MAINTENANCE; mount point to be confirmed)
-#   AKAM_MAINT_FLAG_LEGACY  deprecated alias of the flag (default
-#                       /mnt/CAMYN_MAINTENANCE; set it to the empty string
-#                       to bake no alias into the guard). Removed next release.
-#   AKAM_MAINT_MARK    RAM marker path (default /tmp/akam_maintenance)
-#   AKAM_PATCH_REPORT  unified diff output (default <app_tree>.service_sh.diff)
+#   OPENLSC_MAINT_FLAG    flag path baked into the guard (default
+#                       /mnt/OPENLSC_MAINTENANCE; mount point to be confirmed)
+#   OPENLSC_MAINT_FLAG_LEGACY  deprecated alias of the flag (default
+#                       /mnt/AKAM_MAINTENANCE; set it to the empty string
+#                       to bake no alias into the guard). For Akam installs.
+#   OPENLSC_MAINT_MARK    RAM marker path (default /tmp/openlsc_maintenance)
+#   OPENLSC_PATCH_REPORT  unified diff output (default <app_tree>.service_sh.diff)
 #
 # Limits (to be checked on the real dump, see audit): launches built from a
 # variable defined in another file, heredocs that contain matching text, and
@@ -72,34 +72,34 @@ SVC=$APP/sbin/service.sh
 [ -f "$SVC" ] || die "$SVC not found"
 { [ -r "$SVC" ] && [ -w "$SVC" ]; } || die "$SVC not readable/writable"
 
-FLAG=${AKAM_MAINT_FLAG:-/mnt/AKAM_MAINTENANCE}
+FLAG=${OPENLSC_MAINT_FLAG:-/mnt/OPENLSC_MAINTENANCE}
 case "$FLAG" in
     /* ) ;;
-    *) die "AKAM_MAINT_FLAG must be an absolute path" ;;
+    *) die "OPENLSC_MAINT_FLAG must be an absolute path" ;;
 esac
 case "$FLAG" in
-    *[!A-Za-z0-9_./-]*) die "AKAM_MAINT_FLAG contains unsupported characters" ;;
+    *[!A-Za-z0-9_./-]*) die "OPENLSC_MAINT_FLAG contains unsupported characters" ;;
 esac
-# Deprecated alias (former name of the flag), one release only.
-LEGACY=${AKAM_MAINT_FLAG_LEGACY-/mnt/CAMYN_MAINTENANCE}
+# Deprecated alias: the flag name of Akam installs (cards prepared for them).
+LEGACY=${OPENLSC_MAINT_FLAG_LEGACY-/mnt/AKAM_MAINTENANCE}
 case "$LEGACY" in
     '' | /* ) ;;
-    *) die "AKAM_MAINT_FLAG_LEGACY must be an absolute path (or empty)" ;;
+    *) die "OPENLSC_MAINT_FLAG_LEGACY must be an absolute path (or empty)" ;;
 esac
 case "$LEGACY" in
-    *[!A-Za-z0-9_./-]*) die "AKAM_MAINT_FLAG_LEGACY contains unsupported characters" ;;
+    *[!A-Za-z0-9_./-]*) die "OPENLSC_MAINT_FLAG_LEGACY contains unsupported characters" ;;
 esac
-MARK=${AKAM_MAINT_MARK:-/tmp/akam_maintenance}
+MARK=${OPENLSC_MAINT_MARK:-/tmp/openlsc_maintenance}
 case "$MARK" in
     /* ) ;;
-    *) die "AKAM_MAINT_MARK must be an absolute path" ;;
+    *) die "OPENLSC_MAINT_MARK must be an absolute path" ;;
 esac
 case "$MARK" in
-    *[!A-Za-z0-9_./-]*) die "AKAM_MAINT_MARK contains unsupported characters" ;;
+    *[!A-Za-z0-9_./-]*) die "OPENLSC_MAINT_MARK contains unsupported characters" ;;
 esac
 HASMARK=0
 grep -qF "$MARK" "$SVC" && HASMARK=1
-REPORT=${AKAM_PATCH_REPORT:-$APP.service_sh.diff}
+REPORT=${OPENLSC_PATCH_REPORT:-$APP.service_sh.diff}
 
 WORK=$(mktemp -d) || die "mktemp failed"
 trap 'rm -rf "$WORK"' EXIT
@@ -130,8 +130,9 @@ BEGIN {
     # Bare variable assignment (AP_MODE_FILE=...): only names the file, runs nothing.
     # (A daemon path in a variable, e.g. X=/usr/sbin/telnetd, is still handled below.)
     if (line ~ /^[ \t]*[A-Za-z_][A-Za-z0-9_]*=[^ \t;&|]*[ \t]*$/ && line !~ dre) { print line; next }
-    if (index(line, "AKAM-DISABLED:") > 0 || index(line, "CAMYN-DISABLED:") > 0) { ddone++; print line; next }
-    if (index(line, "AKAM_MAINTENANCE") > 0 || index(line, flag) > 0) {
+    # AKAM-DISABLED: a service.sh an Akam build already patched (for Akam installs)
+    if (index(line, "OPENLSC-DISABLED:") > 0 || index(line, "AKAM-DISABLED:") > 0) { ddone++; print line; next }
+    if (index(line, "OPENLSC_MAINTENANCE") > 0 || index(line, flag) > 0) {
         hdone++
         if (index(line, mark) == 0) emit_mark(line)
         print line; next
@@ -141,7 +142,7 @@ BEGIN {
         match(line, /^[ \t]*/)
         indent = substr(line, 1, RLENGTH)
         body = substr(line, RLENGTH + 1)
-        print indent ": # AKAM-DISABLED: " body
+        print indent ": # OPENLSC-DISABLED: " body
         dnew++
         next
     }

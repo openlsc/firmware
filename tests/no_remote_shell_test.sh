@@ -30,14 +30,14 @@ tree() { # tree NAME FIXTURE: fresh copy of a fixture in $T
     mkdir -p "$T"
     cp -a "$2/." "$T/"
 }
-patched() { AKAM_PATCH_REPORT=$WORK/$1.diff "$PATCH" "$2" >/dev/null 2>&1; }
+patched() { OPENLSC_PATCH_REPORT=$WORK/$1.diff "$PATCH" "$2" >/dev/null 2>&1; }
 
 echo "== 1. stock-like service.sh: unpatched fails, patched passes"
 tree stock2 "$FIXTURES/app_fake"
 fails "stock-like .2 service.sh unpatched" "$T" '^  sbin/service.sh:7: telnetd -l /bin/sh -p 23'
 fails "stock-like .2: tcpsvd/ftpd line named too" "$T" '^  sbin/service.sh:8: tcpsvd 0 21 ftpd'
 if patched stock2 "$T"; then ok "patcher exit 0"; else ko "patcher exit 0"; fi
-passes "stock-like .2 service.sh patched (AKAM-DISABLED lines)" "$T"
+passes "stock-like .2 service.sh patched (OPENLSC-DISABLED lines)" "$T"
 for v in a b c; do
     tree "var_$v" "$FIXTURES/app_fake_variants/$v"
     fails "variant $v unpatched" "$T"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host tests for akam-verify --fetch (firmware/verify/fetch.c), the indoor camera's OTA download, against
+# Host tests for openlsc-verify --fetch (firmware/verify/fetch.c), the indoor camera's OTA download, against
 # tests/http_test_server.py: plain download, redirects (relative, absolute, to https, a loop), size limit, a body
 # cut short, a missing Content-Length, errors. Needs python3.
 set -uo pipefail
@@ -14,8 +14,8 @@ ok() { PASS=$((PASS + 1)); echo "  ok   - $1"; }
 ko() { FAIL=$((FAIL + 1)); echo "  FAIL - $1"; }
 eq() { if [ "$2" = "$3" ]; then ok "$1"; else ko "$1 (got '$2', want '$3')"; fi; }
 
-make -s -C "$REPO/firmware/verify" host HOSTOUT="$WORK/" >/dev/null || { echo "cannot build akam-verify for the host"; exit 1; }
-V=$WORK/akam-verify-host
+make -s -C "$REPO/firmware/verify" host HOSTOUT="$WORK/" >/dev/null || { echo "cannot build openlsc-verify for the host"; exit 1; }
+V=$WORK/openlsc-verify-host
 WWW=$WORK/www; mkdir -p "$WWW"
 head -c 300000 /dev/urandom >"$WWW/img.bin"
 python3 "$HERE/http_test_server.py" "$WWW" "$WORK/port" &
@@ -54,5 +54,5 @@ eq "nothing listening" "$(f "http://127.0.0.1:1/img.bin")" 1
 "$V" --fetch "$U/img.bin" "$O" 2>/dev/null; eq "usage: missing MAX" "$?" 2
 "$V" --fetch "$U/img.bin" "$O" 0 2>/dev/null; eq "usage: MAX 0" "$?" 2
 
-echo "akam_fetch: $PASS passed, $FAIL failed"
+echo "openlsc_fetch: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

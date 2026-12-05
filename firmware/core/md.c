@@ -14,7 +14,7 @@
 #include "md_logic.h"
 #include "npu.h"
 
-#define MD_CONF_FILE     "/etc/config/akam/md"
+#define MD_CONF_FILE     "/etc/config/openlsc/md"
 #define MD_PERIOD_US     500000
 #define MD_SETTLE_TICKS  6 /* samples skipped after start-up and after a day/night switch (3 s) */
 

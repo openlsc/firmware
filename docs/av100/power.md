@@ -25,7 +25,7 @@ and sleeps the host and the policy OpenLSC's main program applies (`firmware/cor
 
 ## Settings
 
-`/etc/config/akam/power` (imported from `akam/power.conf` on the card):
+`/etc/config/openlsc/power` (imported from `openlsc/power.conf` on the card):
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -33,7 +33,7 @@ and sleeps the host and the policy OpenLSC's main program applies (`firmware/cor
 | `awake_s` | 600 | awake window after a power-on or reboot |
 | `event_s` | 60 | awake window after a PIR wake |
 
-`/etc/config/akam/wifi` holds `ssid=` and `pass=` and is refused unless its mode is 0600.
+`/etc/config/openlsc/wifi` holds `ssid=` and `pass=` and is refused unless its mode is 0600.
 
 ## Policy by wake reason
 
@@ -110,7 +110,7 @@ requested a sleep, nor kept the main program running for 60 s). After 4 in a row
 program, only the heartbeat for a rescue window, retrying the main program on every 5th short boot.
 
 In safe mode, and whenever the main program exits, the heartbeat runs for 3 minutes (a rescue script can extend
-this to 30 minutes with `/tmp/akam.hold`); then `osl` sends the same 0x18 frame. If the host is still awake 20 s
+this to 30 minutes with `/tmp/openlsc.hold`); then `osl` sends the same 0x18 frame. If the host is still awake 20 s
 later the heartbeat stays off and the AIC resets it. Either way the next boot comes, and a stuck host cannot drain
 the battery. Details: [app2-format.md](app2-format.md#mainsh-boot-order).
 
@@ -133,8 +133,8 @@ OSLINK command 0x7f, which OpenLSC does not ship; see [aic8800mc.md](aic8800mc.m
 
 Host side, as implemented:
 
-- Once the network is up, the main program loads `/etc/config/akam/aic_mqtt` (mode 0600, imported from
-  `akam/aic-mqtt.conf`; five lines with the broker and account), connects the AIC's MQTT client (0x70) and
+- Once the network is up, the main program loads `/etc/config/openlsc/aic_mqtt` (mode 0600, imported from
+  `openlsc/aic-mqtt.conf`; five lines with the broker and account), connects the AIC's MQTT client (0x70) and
   subscribes it to `<username>/wake` (0x72). The AIC client has no TLS and does not authenticate the broker: use an
   isolated network and a dedicated account. The host's own MQTT session is separate. Host and AIC share one IP
   address, so a server side that tells clients apart by source address must give the two sessions different ports.
@@ -151,5 +151,5 @@ cycle woke without a crash but did not reach working video. Remote wake stays di
 ## Known issues
 
 - On two occasions the AIC dropped Wi-Fi and did not reconnect until a power cycle. The field log on the card
-  (`akam/log/`) keeps the last boot without a network for diagnosis.
+  (`openlsc/log/`) keeps the last boot without a network for diagnosis.
 - Battery consumption per mode is not measured.

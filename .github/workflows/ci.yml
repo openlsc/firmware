@@ -13,7 +13,7 @@
 #   docs-only change: lint + changes only (~1 min).
 #
 # Test groups are listed in tools/ci/test_groups.txt. Runners also get the host tools the
-# tests probe (see .github/actions/toolchain), and AKAM_CI=1 turns a skip for a missing tool into a failure.
+# tests probe (see .github/actions/toolchain), and OPENLSC_CI=1 turns a skip for a missing tool into a failure.
 #
 # Tests stub the microphone, sound servers, ffmpeg, cameras and disks themselves; nothing here gives them
 # real devices (a runner has none).
@@ -33,7 +33,7 @@ permissions:
   contents: read
 
 env:
-  AKAM_CI: "1" # tools/ci/local_check.sh: a test that skips for a missing tool fails
+  OPENLSC_CI: "1" # tools/ci/local_check.sh: a test that skips for a missing tool fails
 
 defaults:
   run:

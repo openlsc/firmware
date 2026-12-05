@@ -5,18 +5,18 @@
  * Every switch defaults to the previous behaviour, except `wb`, which defaults to `conf` (the stock behaviour)
  * since 2026-11-10 on the user's choice; `venc_rc` stays `legacy` (no noise gain with `stock` on hardware).
  *
- * Start-up options come from the environment, then from /tmp/akam_image (RAM, gone at reboot), then from
- * /etc/config/akam/image (saved; key=value lines, '#' comments), then from the defaults:
- *   venc_rc  = legacy | stock   AKAM_VENC_RC   CREATE_ENC rate-control sub-struct: legacy = the values ak_rtsp
+ * Start-up options come from the environment, then from /tmp/openlsc_image (RAM, gone at reboot), then from
+ * /etc/config/openlsc/image (saved; key=value lines, '#' comments), then from the defaults:
+ *   venc_rc  = legacy | stock   OPENLSC_VENC_RC   CREATE_ENC rate-control sub-struct: legacy = the values ak_rtsp
  *                                               always sent, stock = exactly what the stock application sends
- *   wb       = conf | manual    AKAM_IMG_WB     conf (default) = keep the sensor_isp.conf block, as stock; manual =
+ *   wb       = conf | manual    OPENLSC_IMG_WB     conf (default) = keep the sensor_isp.conf block, as stock; manual =
  *                                               the hand-made manual white-balance block ae.c used to send
- *   poll     = 0 | 1            AKAM_IMG_POLL   1 = poll the ISP statistics the stock application polls
+ *   poll     = 0 | 1            OPENLSC_IMG_POLL   1 = poll the ISP statistics the stock application polls
  *                                               (3D-NR statistics about 1.2 Hz, sensor fps about 2 Hz)
- * venc_rc=stock has crashed the kernel with other rc words before (see venc.c): keep it in /tmp/akam_image (a crash
+ * venc_rc=stock has crashed the kernel with other rc words before (see venc.c): keep it in /tmp/openlsc_image (a crash
  * then self-heals at the reboot), not in the saved file, until a hardware test has passed.
  * 8091 keys (LIST / GET / SET), debug keys: specs/control-port.md makes 8091 read-only remotely (loopback writes only), so the
- * img.* SETs follow whatever rule the 8091 read-only step applies to SET. A loopback SET of img.wb is saved to /etc/config/akam/image (a remote one is refused); the other img.* keys never write to flash:
+ * img.* SETs follow whatever rule the 8091 read-only step applies to SET. A loopback SET of img.wb is saved to /etc/config/openlsc/image (a remote one is refused); the other img.* keys never write to flash:
 
  *   img.venc_rc    read-only (decided when the encoder is created)
  *   img.wb         conf | manual     applies at once (day only for manual). Every night -> day switch re-sends the
@@ -27,8 +27,8 @@
  *   img.dump       confirmed | all   (write only) log the live ISP blocks against the file and write
  *                                    /tmp/isp_live/isp_blocks.bin */
 
-#define IMGQ_CONF_FILE "/etc/config/akam/image"
-#define IMGQ_RAM_FILE  "/tmp/akam_image"  /* same format, RAM only, read after the file above */
+#define IMGQ_CONF_FILE "/etc/config/openlsc/image"
+#define IMGQ_RAM_FILE  "/tmp/openlsc_image"  /* same format, RAM only, read after the file above */
 #define IMGQ_DUMP_DIR  "/tmp/isp_live"
 
 /* The keys that send ISP blocks (img.wb, img.reload, img.dump) refuse until the first isp_pipeline_init() has

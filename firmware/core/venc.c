@@ -290,7 +290,7 @@ int venc_create_encoder(void)
      * alone has now failed twice for this struct. Reverted to hardware-confirmed-safe. */
     req.rc_flag              = 1;
     if (imgq_venc_rc_stock()) {
-        /* AKAM_VENC_RC=stock (specs/image-day-night-leds.md). Byte for byte the rc sub-struct of the stock
+        /* OPENLSC_VENC_RC=stock (specs/image-day-night-leds.md). Byte for byte the rc sub-struct of the stock
          * application in the stock capture of 2026-11 (isp_hook.log, "STOCK CREATE_ENC chn_id=0"):
          * rc_flag=1, rc.flag=1 and every other rc word zero. The two crashes recorded above both
          * had rc.flag=0, i.e. MMA off while QUERY_DMA had sized the ring pool for MMA on (it sets
@@ -302,7 +302,7 @@ int venc_create_encoder(void)
          * for channel 0, so the library must cope, but only with its own surrounding state). (2) the stock
          * application's second channel sends rc.flag=0 and works, so the pool size depends on more than this
          * flag (QUERY_DMA input). If this oopses, the camera reboots into the flashed firmware: run it from
-         * RAM (/tmp/akam_image) with the UART attached, never save it in /etc/config/akam/image before it
+         * RAM (/tmp/openlsc_image) with the UART attached, never save it in /etc/config/openlsc/image before it
          * has survived a test. */
         req.rc.cub_size      = 0;
         req.rc.minqp         = 0;
@@ -318,7 +318,7 @@ int venc_create_encoder(void)
         req.rc.flag          = 1;   /* bEnableMMA = TRUE */
         req.rc.flag2         = 40;  /* MVVRange_factor = 40 */
     }
-    printf("[ak_rtsp] venc rc sub-struct: %s (AKAM_VENC_RC=stock selects the stock application's)\n",
+    printf("[ak_rtsp] venc rc sub-struct: %s (OPENLSC_VENC_RC=stock selects the stock application's)\n",
            imgq_venc_rc_stock() ? "stock" : "legacy");
 
     /* Same log block format as anyka_ipc's own ht_video_codec.c:749-760

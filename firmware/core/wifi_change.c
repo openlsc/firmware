@@ -115,7 +115,7 @@ int wifi_change_set(const char *key, const char *value, char *msg, size_t cap)
             for (int fd = 0; fd < 256; fd++) close(fd);
             open("/dev/null", O_RDWR);
             if (dup(0) < 0 || dup(0) < 0) _exit(126);
-            char *const argv[] = { (char *)"akam_wifi_apply.sh", runid, (char *)WIFI_TIMEOUT, NULL };
+            char *const argv[] = { (char *)"openlsc_wifi_apply.sh", runid, (char *)WIFI_TIMEOUT, NULL };
             char *const envp[] = { (char *)"PATH=/bin:/sbin:/usr/bin:/usr/sbin", NULL };
             execve(WIFI_HELPER, argv, envp);
             _exit(127);

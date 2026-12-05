@@ -119,7 +119,7 @@ def check(buf, man, data):
         probs.append(f"payloads end at {end}, image is {len(buf)} bytes")
     pad = -end % SECTOR
     tail = buf[end + pad:]
-    if len(buf) >= SIGN_TRAILER and buf[-SIGN_TRAILER:-SIGN_TRAILER + 4] == b"AKSG":   # signed: trailer checked by akam-verify
+    if len(buf) >= SIGN_TRAILER and buf[-SIGN_TRAILER:-SIGN_TRAILER + 4] == b"AKSG":   # signed: trailer checked by openlsc-verify
         tail = buf[end + pad:-SIGN_TRAILER]
         if end + pad > len(buf) - SIGN_TRAILER:
             probs.append("payloads run into the signature trailer")
@@ -195,7 +195,7 @@ def pack(indir, image, size=PART_SIZE, align=True):
             man.pop("fill")
     hdr = header(man)
     out = hdr + body
-    room = size - SIGN_TRAILER   # the signature trailer stays erased until akam-sign fills it
+    room = size - SIGN_TRAILER   # the signature trailer stays erased until openlsc-sign fills it
     if len(out) > room:
         raise FormatError(f"image is {len(out)} bytes, partition holds {room} before the {SIGN_TRAILER} B signature trailer ({len(out) - room} over)")
     out += bytes(-len(out) % SECTOR)

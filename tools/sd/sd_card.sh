@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sd_card.sh -- HOST tool (Linux: Arch, Debian/Ubuntu): prepare, verify and wipe the Akam microSD cards.
+# sd_card.sh -- HOST tool (Linux: Arch, Debian/Ubuntu): prepare, verify and wipe the OpenLSC microSD cards.
 #
 # Subcommands
 #   list-candidates [--human]
@@ -9,14 +9,14 @@
 #       mounts = comma list of partition:mountpoint (empty when nothing is mounted).
 #   prepare --mode backup|first-boot|flash-files --device /dev/sdX [options]
 #       backup       toolkit payload (telnet 24, OFFLINE=1, wifi.conf, entrypoint lock, hack.sh hook, dump.done)
-#       first-boot   backup payload + AKAM_MAINTENANCE (keeps the toolkit telnet on the first Akam boot)
+#       first-boot   backup payload + OPENLSC_MAINTENANCE (keeps the toolkit telnet on the first OpenLSC boot)
 #       flash-files  ADDS the flash files to a card already prepared (no wipe, no ERASE prompt):
 #                    custom_firmware/<image>, flash_tool, install_with_flash_tool.sh, flash_guard.sh,
-#                    preflight_check.sh, restore.sh, akam_hwcheck.sh, original_firmware/mtdblock7.bin
+#                    preflight_check.sh, restore.sh, openlsc_hwcheck.sh, original_firmware/mtdblock7.bin
 #                    (needs --image IMG --flash-tool FILE --backup-dir DIR)
 #       backup and first-boot WIPE the card: they refuse without a terminal and need the typed
 #       confirmation "ERASE <device>" (or --yes-i-confirmed DEVICE, see below).
-#       Other options: --toolkit DIR (default ~/akam-sdprep/toolkit, cloned if absent; commit and
+#       Other options: --toolkit DIR (default ~/openlsc-sdprep/toolkit, cloned if absent; commit and
 #       sd_card tree hash are verified), --hidden (read the Wi-Fi password without echo),
 #       --dry-run --stage-dir DIR (touch no device: build the card tree in DIR; with --device the
 #       safety guards still run).
@@ -32,14 +32,14 @@
 # the repository, your home, the working or the temp directory, any LUKS/LVM/RAID member or disk with
 # device-mapper/md holders. /dev/disk/by-* links are resolved first. The disk (size, model, serial, wwn,
 # partition table) is re-checked after the typed "ERASE <device>" and right before wipefs, sfdisk, mkfs and dd.
-# AKAM_FORCE_TTY (test hook) does not unlock an erase: a real terminal is required.
+# OPENLSC_FORCE_TTY (test hook) does not unlock an erase: a real terminal is required.
 #
 # --yes-i-confirmed DEVICE (prepare backup|first-boot, wipe): for a front end that has already asked the
 # user a yes/no naming this very device. It replaces ONLY the typed phrase: it is accepted only when DEVICE is
 # exactly the --device given (or the disk it resolves to), a real terminal is still required, every guard above
 # still runs and the disk is re-checked before anything is written. Used by hand, the tool still asks the phrase.
 #
-# Wi-Fi: AKAM_WIFI_SSID / AKAM_WIFI_PASS from the environment, otherwise asked (visible input by
+# Wi-Fi: OPENLSC_WIFI_SSID / OPENLSC_WIFI_PASS from the environment, otherwise asked (visible input by
 # default, --hidden to hide). They are never printed, logged or passed on a command line, and are
 # removed from the environment once read. The password sits in clear text in
 # custom/configs/wifi.conf on the card (and in --stage-dir): treat the card as a secret.
@@ -62,9 +62,9 @@ TOOLKIT_URL=https://github.com/tasarren/lsc-tuya-toolkit.git
 MTD7_SIZE=5242880
 # Test hook, honoured ONLY with --dry-run or verify: point the tree pin at a synthetic toolkit.
 TESTPIN=0
-if [ "${AKAM_TEST_DRYRUN_ONLY:-}" = 1 ]; then
+if [ "${OPENLSC_TEST_DRYRUN_ONLY:-}" = 1 ]; then
     TESTPIN=1
-    PIN_TREE_SHA=${AKAM_TEST_PIN_TREE_SHA:-}
+    PIN_TREE_SHA=${OPENLSC_TEST_PIN_TREE_SHA:-}
 fi
 
 die() { echo "sd_card: error: $*" >&2; exit 1; }
@@ -99,15 +99,15 @@ ensure_toolkit() { # DIR: pinned commit + tree hash
 
 SSID=
 PASS=
-get_wifi() { # AKAM_WIFI_SSID / AKAM_WIFI_PASS, else prompt (never echoed back, never logged)
-    SSID=${AKAM_WIFI_SSID:-${AKAM_SD_SSID:-}}
-    PASS=${AKAM_WIFI_PASS:-${AKAM_SD_PASS:-}}
+get_wifi() { # OPENLSC_WIFI_SSID / OPENLSC_WIFI_PASS, else prompt (never echoed back, never logged)
+    SSID=${OPENLSC_WIFI_SSID:-${OPENLSC_SD_SSID:-}}
+    PASS=${OPENLSC_WIFI_PASS:-${OPENLSC_SD_PASS:-}}
     if [ -z "$SSID" ]; then
-        host_is_tty || die "no terminal and AKAM_WIFI_SSID is not set"
+        host_is_tty || die "no terminal and OPENLSC_WIFI_SSID is not set"
         read -r -p 'Wi-Fi SSID (2.4 GHz): ' SSID
     fi
     if [ -z "$PASS" ]; then
-        host_is_tty || die "no terminal and AKAM_WIFI_PASS is not set"
+        host_is_tty || die "no terminal and OPENLSC_WIFI_PASS is not set"
         if [ "$HIDDEN" = 1 ]; then
             read -r -s -p 'Wi-Fi password (hidden): ' PASS
             echo
@@ -118,7 +118,7 @@ get_wifi() { # AKAM_WIFI_SSID / AKAM_WIFI_PASS, else prompt (never echoed back, 
     if [ -z "$SSID" ] || [ -z "$PASS" ]; then die "SSID and password must not be empty"; fi
     case "$SSID$PASS" in *$'\n'* | *$'\r'*) die "SSID/password must not contain newlines" ;; esac
     # The password must not stay in the environment of the children (sudo, mkfs, ...).
-    unset AKAM_WIFI_SSID AKAM_WIFI_PASS AKAM_SD_SSID AKAM_SD_PASS
+    unset OPENLSC_WIFI_SSID OPENLSC_WIFI_PASS OPENLSC_SD_SSID OPENLSC_SD_PASS
     return 0
 }
 
@@ -149,7 +149,7 @@ build_payload() { # STAGE MODE TOOLKIT
 /bin/sh "${SCRIPTS_DIR}/entrypoint.sh" >/dev/null 2>&1 &
 EOF_HOOK
     if [ "$mode" = first-boot ]; then
-        : >"$s/AKAM_MAINTENANCE"
+        : >"$s/OPENLSC_MAINTENANCE"
     fi
     no_root_bin "$s" || die "a *.bin sits at the card root: refusing (stock tf_update.sh would run system_upgrade on it)"
 }
@@ -159,7 +159,7 @@ FLASH_SCRIPTS=(
     "tools/flash_scripts/flash_guard.sh"
     "tools/flash_scripts/preflight_check.sh"
     "tools/flash_scripts/restore.sh"
-    "tools/hw_tests/akam_hwcheck.sh"
+    "tools/hw_tests/openlsc_hwcheck.sh"
 )
 IMG_RE='^ak_rtsp_firmware_[0-9]{8}_[0-9]{6}\.squashfs$'
 
@@ -211,9 +211,9 @@ verify_payload() { # DIR MODE TOOLKIT(optional)
     vchk "wifi.conf has MODE=sta, SSID, PASS, SECURITY=3, DHCP=1" bash -c \
         "w='$d/custom/configs/wifi.conf'; grep -qx 'MODE=sta' \"\$w\" && grep -q '^SSID=.' \"\$w\" && grep -q '^PASS=.' \"\$w\" && grep -qx 'SECURITY=3' \"\$w\" && grep -qx 'DHCP=1' \"\$w\""
     if [ "$mode" = first-boot ]; then
-        vchk "AKAM_MAINTENANCE present" test -f "$d/AKAM_MAINTENANCE"
+        vchk "OPENLSC_MAINTENANCE present" test -f "$d/OPENLSC_MAINTENANCE"
     else
-        vchk "AKAM_MAINTENANCE absent (backup card)" test ! -e "$d/AKAM_MAINTENANCE"
+        vchk "OPENLSC_MAINTENANCE absent (backup card)" test ! -e "$d/OPENLSC_MAINTENANCE"
     fi
     if [ -n "$t" ]; then
         local bad=0
@@ -243,7 +243,7 @@ verify_flash() { # DIR
         vchk "image is not empty" test -s "$f"
     fi
     vchk "flash_tool present" test -s "$d/flash_tool"
-    for f in install_with_flash_tool.sh flash_guard.sh preflight_check.sh restore.sh akam_hwcheck.sh; do
+    for f in install_with_flash_tool.sh flash_guard.sh preflight_check.sh restore.sh openlsc_hwcheck.sh; do
         vchk "$f present" test -s "$d/$f"
     done
     vchk "original_firmware/mtdblock7.bin is $MTD7_SIZE bytes" bash -c \
@@ -268,7 +268,7 @@ DEV=
 IMAGE=
 FLASHTOOL=
 BACKUPDIR=
-TOOLKIT=$HOME/akam-sdprep/toolkit
+TOOLKIT=$HOME/openlsc-sdprep/toolkit
 TOOLKIT_GIVEN=0
 DRY=0
 STAGE=
@@ -319,7 +319,7 @@ guard_device() { # DEV: refuse anything that is not an eligible card; resolves /
     G_PTUUID=$D_PTUUID
 }
 
-real_tty() { # a real terminal on stdin and stderr: AKAM_FORCE_TTY (test hook) does not count for erasing
+real_tty() { # a real terminal on stdin and stderr: OPENLSC_FORCE_TTY (test hook) does not count for erasing
     [ -t 0 ] && [ -t 2 ]
 }
 
@@ -382,7 +382,7 @@ make_stage() { # sets S
         chmod 700 "$STAGE" # it will hold the Wi-Fi password in clear text
         S=$STAGE
     else
-        STAGE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/akam-sd.XXXXXX") || die "mktemp failed"
+        STAGE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/openlsc-sd.XXXXXX") || die "mktemp failed"
         S=$STAGE_TMP
     fi
 }
@@ -407,7 +407,7 @@ cmd_prepare() {
             usage_die "flash-files needs --image, --flash-tool and --backup-dir"
         fi
     fi
-    if [ "$TESTPIN" = 1 ] && [ "$DRY" = 0 ]; then die "AKAM_TEST_DRYRUN_ONLY is for --dry-run only"; fi
+    if [ "$TESTPIN" = 1 ] && [ "$DRY" = 0 ]; then die "OPENLSC_TEST_DRYRUN_ONLY is for --dry-run only"; fi
     if [ "$DRY" = 1 ]; then
         [ -n "$STAGE" ] || usage_die "--dry-run needs --stage-dir DIR"
         if [ -n "$DEV" ]; then guard_device "$DEV"; fi
@@ -458,7 +458,7 @@ cmd_prepare() {
         *) die "formatting $DEV failed (a reader that says \"No medium found\" needs a replug)" ;;
     esac
     part=$D_PART
-    MNT=$(mktemp -d "${TMPDIR:-/tmp}/akam-mnt.XXXXXX") || die "mktemp failed"
+    MNT=$(mktemp -d "${TMPDIR:-/tmp}/openlsc-mnt.XXXXXX") || die "mktemp failed"
     be_mount "$part" "$MNT" || die "mount of $part failed"
     MOUNTED_BY_US=1
     cp -r "$S/." "$MNT/" || die "copy to the card failed"
@@ -483,11 +483,11 @@ flash_files_to_card() { # STAGE
     if [ -n "$found" ]; then
         MNT=$found
     else
-        MNT=$(mktemp -d "${TMPDIR:-/tmp}/akam-mnt.XXXXXX") || die "mktemp failed"
+        MNT=$(mktemp -d "${TMPDIR:-/tmp}/openlsc-mnt.XXXXXX") || die "mktemp failed"
         be_mount "$part" "$MNT" || die "mount of $part failed"
         MOUNTED_BY_US=1
     fi
-    [ -f "$MNT/hack.sh" ] || die "$part does not look like an Akam card (no hack.sh): prepare it first"
+    [ -f "$MNT/hack.sh" ] || die "$part does not look like an OpenLSC card (no hack.sh): prepare it first"
     no_root_bin "$MNT" || die "a *.bin sits at the root of the card: remove it first (stock tf_update.sh would run system_upgrade on it)"
     for old in "$MNT"/custom_firmware/*; do
         if [ -e "$old" ]; then rm -f "$old"; log "removed the previous image $(basename "$old")"; fi
@@ -521,7 +521,7 @@ cmd_verify() {
         guard_device "$DEV"
         part=$(be_part_path "$DEV")
         [ -b "$part" ] || die "$part is not a block device"
-        MNT=$(mktemp -d "${TMPDIR:-/tmp}/akam-mnt.XXXXXX") || die "mktemp failed"
+        MNT=$(mktemp -d "${TMPDIR:-/tmp}/openlsc-mnt.XXXXXX") || die "mktemp failed"
         be_mount "$part" "$MNT" ro || die "read-only mount of $part failed"
         MOUNTED_BY_US=1
         dir=$MNT

@@ -65,9 +65,9 @@ static int parse_num(const char *s, size_t n, long lo, long hi, long *out)
     return 0;
 }
 
-enum { K_EN, K_HOST, K_PORT, K_USER, K_ID, K_BASE, K_DISC, K_PREFIX, K_INT, K_COUNT };
+enum { K_EN, K_HOST, K_PORT, K_USER, K_ID, K_BASE, K_DISC, K_PREFIX, K_INT, K_NODE, K_COUNT };
 static const char *const k_names[K_COUNT] = { "enabled", "host", "port", "user", "client_id", "base_topic",
-                                              "discovery", "discovery_prefix", "interval" };
+                                              "discovery", "discovery_prefix", "interval", "node_prefix" };
 
 int mqtt_cfg_parse(const char *text, size_t len, mqtt_cfg_t *out)
 {
@@ -136,6 +136,10 @@ int mqtt_cfg_parse(const char *text, size_t len, mqtt_cfg_t *out)
             if (parse_num(v, vl, 10, 300, &x) != 0) return -1;
             c.interval = (int)x;
             break;
+        case K_NODE:
+            if (vl < 1 || vl > MQTT_NODE_PREFIX_MAX || !in_set(v, vl, "_-", 0)) return -1;
+            memcpy(c.node_prefix, v, vl);
+            break;
         }
         i = e + 1;
     }
@@ -159,7 +163,7 @@ int mqtt_cfg_load(mqtt_cfg_t *out)
     if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) n = read(fd, buf, sizeof(buf));
     close(fd);
     if (n < 0 || n > MQTT_CFG_MAX || mqtt_cfg_parse(buf, (size_t)n, out) != 0) {
-        printf("[mqtt] config file invalid: MQTT stays off (see akam_mqtt.sh status)\n");
+        printf("[mqtt] config file invalid: MQTT stays off (see openlsc_mqtt.sh status)\n");
         memset(out, 0, sizeof(*out));
         return -1;
     }
@@ -709,7 +713,7 @@ static int session(const mqtt_cfg_t *cfg, const char *pass, char *reason, size_t
     c->wake = g_wake[0];
 
     char status[MQTT_HA_TOPIC_MAX], id[40];
-    int ir = mqtt_ha_init(&g_ha, g_ops, cfg->base, cfg->prefix, cfg->discovery);
+    int ir = mqtt_ha_init(&g_ha, g_ops, cfg->base, cfg->prefix, cfg->node_prefix, cfg->discovery);
     mqtt_ha_use_limits(&g_ha, &g_lim);
     if (ir != 0 || mqtt_ha_status_topic(&g_ha, status, sizeof(status)) < 0) {
         snprintf(reason, rcap, ir == -2 ? "mac" : "config");   /* "mac": Wi-Fi not up yet, retried with the backoff */
@@ -953,7 +957,7 @@ static void *test_main(void *arg)
         c->fd = dial(&g_tcfg, -1, &why);
         if (c->fd >= 0) {
             if (g_ops && !g_tcfg.client_id[0]) g_ops->hostname(hn);
-            snprintf(id, sizeof(id), "%.27s-test", g_tcfg.client_id[0] ? g_tcfg.client_id : hn[0] ? hn : "akam");
+            snprintf(id, sizeof(id), "%.27s-test", g_tcfg.client_id[0] ? g_tcfg.client_id : hn[0] ? hn : "openlsc");
             mqtt_conn_t mc;
             memset(&mc, 0, sizeof(mc));
             mc.client_id = id;

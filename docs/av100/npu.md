@@ -62,10 +62,10 @@ Structures:
 4. call `ak_sdk_init` → `ak_svp_init` → `ak_svp_create_chn` (day, shape and face, 360P model, IoU 3), allocate
    one 640 × 360 DMA buffer, and serve detection requests from the main program over an inherited file
    descriptor. It writes back the D-cache over the frame before each run and reports progress in
-   `/tmp/akam_npu.status`.
+   `/tmp/openlsc_npu.status`.
 
 `compose.py --npu <helper>` keeps `app_media` and `svp_param.bin` from the stock APP2 as data in
-`usr/lib/akam_npu/` and adds the helper. Without the option they are removed and person detection is reported
+`usr/lib/openlsc_npu/` and adds the helper. Without the option they are removed and person detection is reported
 unavailable. Both vendor files stay proprietary and never enter the source tree.
 
 In the main program (`firmware/core/npu.c`) the frames come from the 640 × 360 sub channel. Boxes are scaled onto

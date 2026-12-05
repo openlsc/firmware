@@ -1,6 +1,6 @@
-# Contributing to Akam
+# Contributing to OpenLSC
 
-Thank you for helping. Akam is a small personal project: please keep changes focused and tested.
+Thank you for helping. OpenLSC is a small personal project: please keep changes focused and tested.
 
 ## Licence and sign-off
 

@@ -1,14 +1,14 @@
-# How Akam works on this camera
+# How OpenLSC works on this camera
 
-For curious users and hackers. You do not need this page to install Akam. The exact values (ports, limits, file
+For curious users and hackers. You do not need this page to install OpenLSC. The exact values (ports, limits, file
 formats) are in [`specs/`](../specs/README.md); this page explains the picture and links there.
 
 ## The idea in one minute
 
 The camera runs Linux from an 8 MiB flash chip. The stock firmware splits that chip in 8 partitions. One of them, the
-APP partition, holds the vendor application (the Tuya cloud client, `anyka_ipc`). Akam replaces **only that
+APP partition, holds the vendor application (the Tuya cloud client, `anyka_ipc`). OpenLSC replaces **only that
 partition**. The boot loader, kernel, root file system and drivers stay stock, so the camera boots exactly as before.
-Only the last step changes: the stock watchdog starts Akam's `ak_rtsp` instead of the Tuya client.
+Only the last step changes: the stock watchdog starts OpenLSC's `ak_rtsp` instead of the Tuya client.
 
 ## Hardware
 
@@ -27,11 +27,11 @@ Only the last step changes: the stock watchdog starts Akam's `ak_rtsp` instead o
 
 The AK3918AV130 SoC integrates an ARM926EJ-S CPU, an image signal processor (ISP), a hardware video encoder, audio
 codecs, USB, SD/MMC, SPI and GPIO blocks. Older LSC boards used other chips (AK3918EV200, GK7102) with other
-register maps and flash layouts: Akam does not support them.
+register maps and flash layouts: OpenLSC does not support them.
 
 ## Flash map
 
-| Partition | Offset | Size | Type | Akam |
+| Partition | Offset | Size | Type | OpenLSC |
 |---|---|---|---|---|
 | `UBOOT` (mtd0) | `0x000000` | 200 KB | raw | never written |
 | `ENV`, `ENVBK` (mtd1, mtd2) | `0x032000`, `0x033000` | 4 KB each | raw | never written |
@@ -39,23 +39,23 @@ register maps and flash layouts: Akam does not support them.
 | `KERNEL` (mtd4) | `0x044000` | 1536 KB | uImage | never written |
 | `ROOTFS` (mtd5) | `0x1c4000` | 1008 KB | SquashFS (xz) | never written |
 | `CONFIG` (mtd6) | `0x2c0000` | 256 KB | JFFS2, read-write, on `/etc/config` | written at run time (settings, keys) |
-| `APP` (mtd7) | `0x300000` | 5120 KB | SquashFS (xz), on `/usr` | **replaced by the Akam image** (exactly 5 242 880 bytes) |
+| `APP` (mtd7) | `0x300000` | 5120 KB | SquashFS (xz), on `/usr` | **replaced by the OpenLSC image** (exactly 5 242 880 bytes) |
 
 The installer compares the camera's whole partition table with this one and refuses a different layout.
 
-## What Akam replaces, what stays stock
+## What OpenLSC replaces, what stays stock
 
-| Stock | With Akam |
+| Stock | With OpenLSC |
 |---|---|
 | `anyka_ipc` (Tuya application: cloud, video, audio, IR, LED) | Removed. Replaced by `ak_rtsp` |
 | Process list `_ht_process.ini` | One entry: `ak_rtsp_wrapper.sh` |
 | `service.sh` (starts Telnet, FTP and SD card hooks) | Patched at build time: Telnet and FTP launches removed, SD card hooks only with the maintenance flag |
-| `ethernet.sh` | Patched: the DHCP host name comes from `akam_hostname.sh` |
+| `ethernet.sh` | Patched: the DHCP host name comes from `openlsc_hostname.sh` |
 | `klogd` | Replaced by a filtered kernel log forwarder (`ak_rtsp klog`) |
 | `cmdserver`, `msgserver` | **Kept.** Local helpers, not cloud programs; removing them stalls the boot |
 | Kernel, drivers (`ak_isp`, `sensor_gc20c3`, `ak_pcm`, Wi-Fi), hardware watchdog | Stock, untouched |
 
-Akam adds to the image: `ak_rtsp` (about 130 KB) plus a handful of small shell scripts, plus the `camera-relay` client.
+OpenLSC adds to the image: `ak_rtsp` (about 130 KB) plus a handful of small shell scripts, plus the `camera-relay` client.
 The vendor files in the image come from **your own backup** at build time.
 
 ## Boot sequence
@@ -99,23 +99,23 @@ from scratch and comparing with the traces) is the upstream project's work: see
 Two findings worth knowing:
 
 - **ISP race.** Starting capture before the auto-exposure is initialised made the kernel print "Division by zero".
-  Akam initialises the AE first.
+  OpenLSC initialises the AE first.
 - **Audio driver.** One ioctl that looked like a query actually commits the audio configuration to the driver. Sending
   it correctly removed all audio read errors.
 
 ### Image quality
 
-The picture is grainier than the stock firmware's in dim light, because Akam does not have the vendor's closed
+The picture is grainier than the stock firmware's in dim light, because OpenLSC does not have the vendor's closed
 dynamic tuning (white balance is a fixed, hand-calibrated set of gains). Improvements are welcome.
 
-| | Stock (`anyka_ipc`) | Akam (`ak_rtsp`) |
+| | Stock (`anyka_ipc`) | OpenLSC (`ak_rtsp`) |
 |:---:|:---:|:---:|
-| **Static scene** | ![Stock static scene](../images/video_out/anyka_stable.png) | ![Akam static scene](../images/video_out/ours_stable.png) |
-| **Motion** | ![Stock motion](../images/video_out/anyka_movement.png) | ![Akam motion](../images/video_out/ours_movement.png) |
+| **Static scene** | ![Stock static scene](../images/video_out/anyka_stable.png) | ![OpenLSC static scene](../images/video_out/ours_stable.png) |
+| **Motion** | ![Stock motion](../images/video_out/anyka_movement.png) | ![OpenLSC motion](../images/video_out/ours_movement.png) |
 
 ## Configuration storage
 
-All Akam settings live in `/etc/config/akam/` (directory mode 0700, files mode 0600, atomic writes). A missing file
+All OpenLSC settings live in `/etc/config/openlsc/` (directory mode 0700, files mode 0600, atomic writes). A missing file
 means the built-in default, so a fresh camera has no settings files. The table of files is in
 [architecture, section 9](../specs/architecture.md#9-persistent-configuration). Wi-Fi is in
 `/etc/config/wpa_supplicant.conf`.
@@ -125,37 +125,37 @@ A backup of `CONFIG` therefore contains your Wi-Fi password and the video passwo
 ## Security model
 
 - **No remote shell:** the image ships no SSH, Telnet or FTP server. A root shell is only on the UART console, or from
-  code on a card carrying `AKAM_MAINTENANCE`. [Details](manual/no-remote-shell.md).
+  code on a card carrying `OPENLSC_MAINTENANCE`. [Details](manual/no-remote-shell.md).
 - **Telnet and FTP:** the stock launch lines are removed at build time, and a build gate refuses an image in which any
   script still starts them. Nothing on the camera has to close them.
 - **Control port 8091:** has no login, so it is read-only from the network. Writes are accepted from the camera itself
-  (loopback, used by the helper scripts). **Debug mode** (`./akam debug on`, 60 minutes by default, RAM only)
+  (loopback, used by the helper scripts). **Debug mode** (`./openlsc debug on`, 60 minutes by default, RAM only)
   temporarily lets the network write.
 - **RTSP:** one optional user and password (Digest). Talk needs it.
-- **Maintenance flag:** a microSD card holding `AKAM_MAINTENANCE` can run code as root at boot. Treat the card slot as
+- **Maintenance flag:** a microSD card holding `OPENLSC_MAINTENANCE` can run code as root at boot. Treat the card slot as
   physical access.
-- **Network:** never expose ports 554 or 8091 to the Internet. Use a VPN. [Advice](using_akam.md#security-notes).
+- **Network:** never expose ports 554 or 8091 to the Internet. Use a VPN. [Advice](using_openlsc.md#security-notes).
 
 ## The clock bug (time64)
 
 The vendor kernel has no 64-bit time system calls but answers some of them with "success" without doing anything. The
-musl C library calls them first, so timeouts were garbage. Akam links a small shim that uses the 32-bit calls, and
+musl C library calls them first, so timeouts were garbage. OpenLSC links a small shim that uses the 32-bit calls, and
 the build fails if any binary still issues the 64-bit ones. See
 [architecture, section 8](../specs/architecture.md#8-time).
 
 ## Flash writing: why `flash_tool` exists
 
 Writing `/dev/mtdblock7` with `dd` on a running camera silently corrupts the flash: the SPI controller, the ISP video
-capture and the Wi-Fi driver compete for DMA. Akam's `flash_tool` writes `/dev/mtd7` (the raw character device) in 4 KB
+capture and the Wi-Fi driver compete for DMA. OpenLSC's `flash_tool` writes `/dev/mtd7` (the raw character device) in 4 KB
 blocks, reads each block back, and retries. Success means the whole partition was read back and its md5 matched the
 image. The software `reboot` is unreliable on this hardware, so you unplug and replug the power yourself.
 
 ## Updates and restore
 
-- **Update (Akam to Akam):** the signed network update (`akam-ota`) writes the new APP image from RAM, only the blocks
+- **Update (OpenLSC to OpenLSC):** the signed network update (`openlsc-ota`) writes the new APP image from RAM, only the blocks
   that differ, with read-back verification; or a flash from the UART or maintenance telnet shell with
   `install_with_flash_tool.sh`. [Details](manual/flash-and-restore.md#reflashing-from-the-running-camera-without-uart).
-- **Restore to stock:** from your own backup, `./akam restore` writes the stock APP back. It has never been rehearsed on
+- **Restore to stock:** from your own backup, `./openlsc restore` writes the stock APP back. It has never been rehearsed on
   a camera, so treat it as likely but not guaranteed.
 - **Recovery** if the camera does not boot or has no network: the maintenance microSD card, then the UART shell, then
   an external SPI programmer. Because the boot loader, kernel and root file system are never written, the UART route

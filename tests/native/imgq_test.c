@@ -48,9 +48,9 @@ int  isp_tunnel(uint32_t cmd, void *payload)
 /* ---- helpers ---- */
 static void clear_env(void)
 {
-    unsetenv("AKAM_VENC_RC");
-    unsetenv("AKAM_IMG_WB");
-    unsetenv("AKAM_IMG_POLL");
+    unsetenv("OPENLSC_VENC_RC");
+    unsetenv("OPENLSC_IMG_WB");
+    unsetenv("OPENLSC_IMG_POLL");
 }
 
 static void write_conf(const char *path, const char *text)
@@ -116,14 +116,14 @@ int main(void)
 
     /* environment wins over the file */
     write_conf(path, "venc_rc=stock\nwb=conf\npoll=1\n");
-    setenv("AKAM_VENC_RC", "legacy", 1);
-    setenv("AKAM_IMG_WB", "manual", 1);
-    setenv("AKAM_IMG_POLL", "0", 1);
+    setenv("OPENLSC_VENC_RC", "legacy", 1);
+    setenv("OPENLSC_IMG_WB", "manual", 1);
+    setenv("OPENLSC_IMG_POLL", "0", 1);
     imgq_load(path, NULL);
     CHECK(!imgq_venc_rc_stock() && !imgq_wb_conf() && !imgq_poll_stats());
-    setenv("AKAM_VENC_RC", "stock", 1);
+    setenv("OPENLSC_VENC_RC", "stock", 1);
     clear_env();
-    setenv("AKAM_VENC_RC", "stock", 1);
+    setenv("OPENLSC_VENC_RC", "stock", 1);
     imgq_load(NULL, NULL);
     CHECK(imgq_venc_rc_stock());
     clear_env();
@@ -140,7 +140,7 @@ int main(void)
     imgq_ctl_list(collect, NULL);
     CHECK(g_lines == 5);
 
-    CHECK(imgq_ctl_set("img.venc_rc", "stock", msg, sizeof(msg)) == 1 && strstr(msg, "AKAM_VENC_RC=stock"));
+    CHECK(imgq_ctl_set("img.venc_rc", "stock", msg, sizeof(msg)) == 1 && strstr(msg, "OPENLSC_VENC_RC=stock"));
     CHECK(!imgq_venc_rc_stock());
 
     /* img.poll */

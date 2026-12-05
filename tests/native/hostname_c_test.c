@@ -1,5 +1,5 @@
-/* Host test of firmware/core/hostname.c: the name rules of akam_hostname.sh, the stored name (lower case, first line
- * only, invalid content ignored) and the akam-XXXX / akam fallbacks. Run: hostname_c_test TEMPDIR (tests/hostname_c_test.sh) */
+/* Host test of firmware/core/hostname.c: the name rules of openlsc_hostname.sh, the stored name (lower case, first line
+ * only, invalid content ignored) and the openlsc-XXXX / openlsc fallbacks. Run: hostname_c_test TEMPDIR (tests/hostname_c_test.sh) */
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -53,10 +53,10 @@ int main(int argc, char **argv)
     hostname_ifname = "lo"; /* the loopback interface: an all-zero MAC */
     put("bad_name\n");
     hostname_get(hn);
-    CHECK(!strcmp(hn, "akam-0000"), "an invalid stored name falls back to akam-XXXX from the MAC");
+    CHECK(!strcmp(hn, "openlsc-0000"), "an invalid stored name falls back to openlsc-XXXX from the MAC");
     unlink(path);
     hostname_get(hn);
-    CHECK(!strcmp(hn, "akam-0000"), "no file: akam-XXXX from the MAC");
+    CHECK(!strcmp(hn, "openlsc-0000"), "no file: openlsc-XXXX from the MAC");
     printf("%s\n", fails ? "FAILED" : "hostname_c_test: all ok");
     return fails ? 1 : 0;
 }

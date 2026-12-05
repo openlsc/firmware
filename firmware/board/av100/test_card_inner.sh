@@ -13,7 +13,7 @@ SIZE=$((0x42c000))
 W=/tmp/w; C=/tmp/sdcard
 mkimg() { awk -v c="$1" -v n=$SIZE 'BEGIN { s = sprintf("%c", c); while (n-- > 0) printf "%s", s }' > "$2"; }
 setup() {
-  rm -rf $W $C; mkdir -p $W/dev $C/test_shell $C/flash $C/akam /tmp/fakebin
+  rm -rf $W $C; mkdir -p $W/dev $C/test_shell $C/flash $C/openlsc /tmp/fakebin
   printf 'dev:    size   erasesize  name\nmtd8: 00020000 00010000 "CONFIG"\nmtd9: 0042c000 00010000 "APP2"\n' > $W/mtd
   mkimg 83 $W/stock.bin; mkimg 67 $W/cand.bin          # 'S' and 'C' filled stand-ins
   cp $W/stock.bin $W/dev/mtdblock9
@@ -24,7 +24,7 @@ setup() {
   chmod 755 $C/test_shell/go
   rm -f /tmp/fakebin/*; : > $W/drop
 }
-install() { ( AKAM_TEST_MTD=$W/mtd AKAM_TEST_DEVDIR=$W/dev AKAM_TEST_DROP=${DROPF:-$W/drop} AKAM_TEST_PATH=/tmp/fakebin timeout 60 sh $C/test_shell/go ) > /dev/null 2>&1; }
+install() { ( OPENLSC_TEST_MTD=$W/mtd OPENLSC_TEST_DEVDIR=$W/dev OPENLSC_TEST_DROP=${DROPF:-$W/drop} OPENLSC_TEST_PATH=/tmp/fakebin timeout 60 sh $C/test_shell/go ) > /dev/null 2>&1; }
 cleanup() { for p in $(ps -o pid,args | awk '/hbfeed/ && !/awk/{print $1}'); do kill -9 "$p" 2>/dev/null; done; }
 
 # 1. stock -> candidate, verified, disarmed
@@ -70,17 +70,17 @@ cleanup
 
 # restore-stock.sh
 rsetup() {
-  setup; cp $W/cand.bin $W/dev/mtdblock9; cp $W/stock.bin $C/akam/app2-stock.bin
+  setup; cp $W/cand.bin $W/dev/mtdblock9; cp $W/stock.bin $C/openlsc/app2-stock.bin
   S=$(md5sum $W/stock.bin | awk '{print $1}')
-  sed "s/^STOCK_MD5=.*/STOCK_MD5=$S/" /t/rescue/restore-stock.sh > $C/akam/rescue.sh
-  mkdir -p /sbin; printf '#!/bin/sh\n: > /tmp/rebooted\n' > /sbin/reboot; chmod 755 /sbin/reboot; rm -f /tmp/rebooted /tmp/akam.hold
+  sed "s/^STOCK_MD5=.*/STOCK_MD5=$S/" /t/rescue/restore-stock.sh > $C/openlsc/rescue.sh
+  mkdir -p /sbin; printf '#!/bin/sh\n: > /tmp/rebooted\n' > /sbin/reboot; chmod 755 /sbin/reboot; rm -f /tmp/rebooted /tmp/openlsc.hold
 }
-restore() { ( AKAM_TEST_MTD=$W/mtd AKAM_TEST_DEVDIR=$W/dev AKAM_TEST_DROP=$W/drop timeout 60 sh $C/akam/rescue.sh ) > /dev/null 2>&1; }
-rsetup; AKAM_REHEARSAL=1 restore
-expect "restore rehearsal writes nothing" 'cmp -s $W/dev/mtdblock9 $W/cand.bin && awk "/rehearsal: would write/{f=1} END{exit !f}" $C/akam/restore-stock.log && [ ! -f /tmp/akam.hold ]'
+restore() { ( OPENLSC_TEST_MTD=$W/mtd OPENLSC_TEST_DEVDIR=$W/dev OPENLSC_TEST_DROP=$W/drop timeout 60 sh $C/openlsc/rescue.sh ) > /dev/null 2>&1; }
+rsetup; OPENLSC_REHEARSAL=1 restore
+expect "restore rehearsal writes nothing" 'cmp -s $W/dev/mtdblock9 $W/cand.bin && awk "/rehearsal: would write/{f=1} END{exit !f}" $C/openlsc/restore-stock.log && [ ! -f /tmp/openlsc.hold ]'
 rsetup; restore
-expect "restore writes stock, verifies and reboots" 'cmp -s $W/dev/mtdblock9 $W/stock.bin && [ -f /tmp/rebooted ] && [ -f $C/akam/rescue.sh.done ]'
-rsetup; printf 'x' >> $C/akam/app2-stock.bin; restore
-expect "restore refuses a card image that is not stock" 'cmp -s $W/dev/mtdblock9 $W/cand.bin && awk "/is not the stock APP2: refusing/{f=1} END{exit !f}" $C/akam/restore-stock.log && [ ! -f /tmp/rebooted ]'
+expect "restore writes stock, verifies and reboots" 'cmp -s $W/dev/mtdblock9 $W/stock.bin && [ -f /tmp/rebooted ] && [ -f $C/openlsc/rescue.sh.done ]'
+rsetup; printf 'x' >> $C/openlsc/app2-stock.bin; restore
+expect "restore refuses a card image that is not stock" 'cmp -s $W/dev/mtdblock9 $W/cand.bin && awk "/is not the stock APP2: refusing/{f=1} END{exit !f}" $C/openlsc/restore-stock.log && [ ! -f /tmp/rebooted ]'
 
 if [ $fail = 0 ]; then echo "all flash script tests passed"; else echo "flash script tests FAILED"; exit 1; fi

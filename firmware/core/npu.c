@@ -30,7 +30,7 @@ static int64_t mono_ms(void)
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-static int ram_copy(void) { return access(NPU_RAM_DIR "/akam_npu", X_OK) == 0; }
+static int ram_copy(void) { return access(NPU_RAM_DIR "/openlsc_npu", X_OK) == 0; }
 
 int npu_available(void) { return ram_copy() || access(NPU_HELPER, X_OK) == 0; }
 
@@ -63,9 +63,9 @@ static int start_helper(void)
         /* Child: only async-signal-safe calls until the exec. The helper talks on descriptor 3. */
         if (sv[1] != 3) dup2(sv[1], 3);
         for (int fd = 4; fd < 256; fd++) close(fd);
-        char *const argv[] = { (char *)"akam_npu", NULL };
+        char *const argv[] = { (char *)"openlsc_npu", NULL };
         char *const envp[] = { (char *)(ram ? "LD_LIBRARY_PATH=" NPU_RAM_DIR : "LD_LIBRARY_PATH=" NPU_LIB_DIR), NULL };
-        execve(ram ? NPU_RAM_DIR "/akam_npu" : NPU_HELPER, argv, envp);
+        execve(ram ? NPU_RAM_DIR "/openlsc_npu" : NPU_HELPER, argv, envp);
         _exit(127);
     }
     close(sv[1]);

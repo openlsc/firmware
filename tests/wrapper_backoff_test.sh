@@ -9,7 +9,7 @@ REPO=$(cd "$HERE/.." && pwd)
 WRAP=$REPO/firmware/board/av130/ak_rtsp_wrapper.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif command -v busybox >/dev/null 2>&1; then SH_UNDER_TEST="busybox sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -55,12 +55,12 @@ new_env() {
 }
 # run_wrap [env...]: one wrapper run (what the stock watchdog does at each respawn)
 run_wrap() {
-    env FAKE="$E/fake" AKAM_ROOT="$E" AKAM_TMP_DIR="$E/tmp" AKAM_PROC_DIR="$E/fake/proc" \
-        AKAM_RTSP_BIN="$STUBS/ak_rtsp" AKAM_LOGGER="${LOGGER_FOR_TEST:-$STUBS/logger}" PATH="$STUBS:$PATH" "$@" \
+    env FAKE="$E/fake" OPENLSC_ROOT="$E" OPENLSC_TMP_DIR="$E/tmp" OPENLSC_PROC_DIR="$E/fake/proc" \
+        OPENLSC_RTSP_BIN="$STUBS/ak_rtsp" OPENLSC_LOGGER="${LOGGER_FOR_TEST:-$STUBS/logger}" PATH="$STUBS:$PATH" "$@" \
         "${SHCMD[@]}" "$WRAP" >"$E/out" 2>&1
 }
 sleeps() { grep '^sleep' "$E/fake/calls" | sed 's/^sleep //' | while read -r s; do printf '%s ' "$s"; done; }
-state() { cat "$E/tmp/akam_respawn" 2>/dev/null; }
+state() { cat "$E/tmp/openlsc_respawn" 2>/dev/null; }
 
 # 1. first start: no wait, no helper fork; counter written after the exit
 new_env first
@@ -100,7 +100,7 @@ case $(state) in "count=0 total=6 last_rc=143"*) ok "six requested restarts in a
 eq "no backoff sleep for requested restarts" "$(grep -c '^sleep' "$E/fake/calls")" 0
 run_wrap FAKE_RUN=5 FAKE_RC=130
 case $(state) in "count=0 total=7 last_rc=130"*) ok "SIGINT is not counted either" ;; *) ko "SIGINT ($(state))" ;; esac
-case $(cat "$E/tmp/akam_wrapper.log") in *"stopped on request"*) ok "the log says it was requested" ;; *) ko "request log" ;; esac
+case $(cat "$E/tmp/openlsc_wrapper.log") in *"stopped on request"*) ok "the log says it was requested" ;; *) ko "request log" ;; esac
 run_wrap FAKE_RUN=5 FAKE_RC=1
 run_wrap FAKE_RUN=5 FAKE_RC=143
 case $(state) in "count=1 total=9 last_rc=143"*) ok "a real crash before a requested stop keeps its count" ;; *) ko "mixed ($(state))" ;; esac
@@ -108,23 +108,23 @@ case $(state) in "count=1 total=9 last_rc=143"*) ok "a real crash before a reque
 # 5. software watchdog exit code is named in the log
 new_env swdog
 run_wrap FAKE_RUN=100 FAKE_RC=70
-case $(cat "$E/tmp/akam_wrapper.log") in *"code 70 (software stall watchdog) after 100s"*) ok "exit 70 logged as the software watchdog" ;; *) ko "exit 70 log ($(cat "$E/tmp/akam_wrapper.log"))" ;; esac
+case $(cat "$E/tmp/openlsc_wrapper.log") in *"code 70 (software stall watchdog) after 100s"*) ok "exit 70 logged as the software watchdog" ;; *) ko "exit 70 log ($(cat "$E/tmp/openlsc_wrapper.log"))" ;; esac
 
 # 6. syslog when logger exists, file always, capped; works without logger
-eq "syslog line sent via logger" "$(grep -c '^logger -t akam_wrapper' "$E/fake/calls")" 1
+eq "syslog line sent via logger" "$(grep -c '^logger -t openlsc_wrapper' "$E/fake/calls")" 1
 new_env nologger
-run_wrap FAKE_RUN=1 FAKE_RC=1 AKAM_LOGGER=/nonexistent/logger; rc=$?
+run_wrap FAKE_RUN=1 FAKE_RC=1 OPENLSC_LOGGER=/nonexistent/logger; rc=$?
 eq "no logger: wrapper still exits with ak_rtsp's code" "$rc" 1
-eq "no logger: file log written" "$(grep -c 'ak_rtsp exited with code 1' "$E/tmp/akam_wrapper.log")" 1
+eq "no logger: file log written" "$(grep -c 'ak_rtsp exited with code 1' "$E/tmp/openlsc_wrapper.log")" 1
 new_env cap
-for i in $(seq 1 130); do echo "old $i" >>"$E/tmp/akam_wrapper.log"; done
+for i in $(seq 1 130); do echo "old $i" >>"$E/tmp/openlsc_wrapper.log"; done
 run_wrap FAKE_RUN=1 FAKE_RC=1
-n=$(wc -l <"$E/tmp/akam_wrapper.log")
+n=$(wc -l <"$E/tmp/openlsc_wrapper.log")
 if [ "$n" -le 101 ]; then ok "wrapper log capped ($n lines)"; else ko "wrapper log not capped ($n lines)"; fi
 
 # 7. corrupted state is treated as zero, never breaks the start
 new_env corrupt
-echo "count=abc total=;rm -rf" >"$E/tmp/akam_respawn"
+echo "count=abc total=;rm -rf" >"$E/tmp/openlsc_respawn"
 run_wrap FAKE_RUN=1 FAKE_RC=1; rc=$?
 eq "corrupted state: starts, exit code kept" "$rc" 1
 eq "corrupted state: no wait" "$(sleeps)" ""
@@ -138,7 +138,7 @@ cat >"$STUBS/ak_rtsp_nouptime" <<'EOF'
 exit 5
 EOF
 chmod +x "$STUBS/ak_rtsp_nouptime"
-run_wrap AKAM_RTSP_BIN="$STUBS/ak_rtsp_nouptime"; rc=$?
+run_wrap OPENLSC_RTSP_BIN="$STUBS/ak_rtsp_nouptime"; rc=$?
 eq "missing uptime: exit code kept" "$rc" 5
 case $(state) in "count=1 total=1 last_rc=5 last_run=0 "*) ok "missing uptime: run counted as 0 s" ;; *) ko "missing uptime ($(state))" ;; esac
 
@@ -147,8 +147,8 @@ if "${SHCMD[@]}" -n "$WRAP"; then ok "sh -n"; else ko "sh -n"; fi
 before=$(awk '/^CRASH_N=0/{f=1} /^# --- Network hostname/{f=0} f' "$WRAP")
 # shellcheck disable=SC2016 # the patterns are literal on purpose
 case $before in *'$('* | *'`'*) ko "backoff block forks a subshell" ;; *) ok "backoff block has no command substitution (state read with builtins)" ;; esac
-if grep -q 'akam_net.sh start' "$WRAP"; then ok "wrapper launches akam_net.sh detached"; else ko "wrapper launches akam_net.sh"; fi
-if grep -Fq '( /usr/sbin/akam_net.sh start </dev/null >/dev/null 2>&1 & )' "$WRAP"; then ok "akam_net.sh detached (subshell, output discarded)"; else ko "akam_net.sh not detached the same way"; fi
+if grep -q 'openlsc_net.sh start' "$WRAP"; then ok "wrapper launches openlsc_net.sh detached"; else ko "wrapper launches openlsc_net.sh"; fi
+if grep -Fq '( /usr/sbin/openlsc_net.sh start </dev/null >/dev/null 2>&1 & )' "$WRAP"; then ok "openlsc_net.sh detached (subshell, output discarded)"; else ko "openlsc_net.sh not detached the same way"; fi
 
 echo "wrapper_backoff_test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

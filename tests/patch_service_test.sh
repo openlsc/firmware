@@ -13,7 +13,7 @@ FIXTURES=$REPO/tests/fixtures
 PATCH=$TPL/patch_service_sh.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif command -v busybox >/dev/null 2>&1; then SH_UNDER_TEST="busybox sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -54,7 +54,7 @@ new_tree() { # new_tree <name> <fixture-dir>
     rm -rf "$T"
     mkdir -p "$T"
     cp -a "$2/." "$T/"
-    export AKAM_PATCH_REPORT=$WORK/$1.diff
+    export OPENLSC_PATCH_REPORT=$WORK/$1.diff
 }
 
 echo "== P1. patch applies to fixture and variants"
@@ -69,27 +69,27 @@ for spec in "app_fake:5" "app_fake_variants/a:6" "app_fake_variants/b:5" "app_fa
     check "$name: no active daemon launch left" no_active_daemon "$T/sbin/service.sh"
     check "$name: bash -n" bash -n "$T/sbin/service.sh"
     check "$name: sh -n" "${SHCMD[@]}" -n "$T/sbin/service.sh"
-    check "$name: exactly $want lines changed" test "$(changed_lines "$AKAM_PATCH_REPORT")" = "$want"
+    check "$name: exactly $want lines changed" test "$(changed_lines "$OPENLSC_PATCH_REPORT")" = "$want"
     check "$name: exactly one line added (RAM marker)" test "$(wc -l <"$T/sbin/service.sh")" = "$(( $(wc -l <"$WORK/$tag.orig") + 1 ))"
-    check "$name: one RAM marker line" test "$(grep -c ': > /tmp/akam_maintenance' "$T/sbin/service.sh")" = 1
-    check "$name: marker precedes the first guarded hook" test "$(grep -n 'akam_maintenance' "$T/sbin/service.sh" | head -1 | cut -d: -f1)" -lt "$(grep -n 'if { \[ -f /mnt/AKAM_MAINTENANCE \]\|^[[:space:]]*{ \[ -f /mnt/AKAM_MAINTENANCE \] || \[ -f /mnt/CAMYN_MAINTENANCE \]; } && [^:]' "$T/sbin/service.sh" | head -1 | cut -d: -f1)"
+    check "$name: one RAM marker line" test "$(grep -c ': > /tmp/openlsc_maintenance' "$T/sbin/service.sh")" = 1
+    check "$name: marker precedes the first guarded hook" test "$(grep -n 'openlsc_maintenance' "$T/sbin/service.sh" | head -1 | cut -d: -f1)" -lt "$(grep -n 'if { \[ -f /mnt/OPENLSC_MAINTENANCE \]\|^[[:space:]]*{ \[ -f /mnt/OPENLSC_MAINTENANCE \] || \[ -f /mnt/AKAM_MAINTENANCE \]; } && [^:]' "$T/sbin/service.sh" | head -1 | cut -d: -f1)"
     check "$name: file mode preserved" test "$(stat -c %a "$T/sbin/service.sh")" = 755
-    check "$name: hook guarded by flag" grep -q 'AKAM_MAINTENANCE' "$T/sbin/service.sh"
+    check "$name: hook guarded by flag" grep -q 'OPENLSC_MAINTENANCE' "$T/sbin/service.sh"
     # idempotent
     cp "$T/sbin/service.sh" "$WORK/$tag.once"
     check "$name: 2nd pass exit 0" "$PATCH" "$T" >/dev/null 2>&1
     check "$name: 2nd pass no diff" cmp -s "$T/sbin/service.sh" "$WORK/$tag.once"
 done
 check "variant c: comment line untouched" grep -q '^# telnetd is started below' "$WORK/app_fake_variants_c/sbin/service.sh"
-check "variant b: one-liner if body still valid" grep -q ': # AKAM-DISABLED:.*bftpd' "$WORK/app_fake_variants_b/sbin/service.sh"
+check "variant b: one-liner if body still valid" grep -q ': # OPENLSC-DISABLED:.*bftpd' "$WORK/app_fake_variants_b/sbin/service.sh"
 
 check "variant d: assignment line untouched" grep -q '^AP_MODE_FILE=_ht_ap_mode.conf$' "$WORK/app_fake_variants_d/sbin/service.sh"
-check "variant d: dd of the AP mode file guarded" grep -q '^	{ \[ -f /mnt/AKAM_MAINTENANCE \] || \[ -f /mnt/CAMYN_MAINTENANCE \]; } && dd if=' "$WORK/app_fake_variants_d/sbin/service.sh"
-check "variant d: tf_update run guarded by flag" grep -q '^	{ \[ -f /mnt/AKAM_MAINTENANCE \] || \[ -f /mnt/CAMYN_MAINTENANCE \]; } && sh /tmp/tf_update.sh$' "$WORK/app_fake_variants_d/sbin/service.sh"
+check "variant d: dd of the AP mode file guarded" grep -q '^	{ \[ -f /mnt/OPENLSC_MAINTENANCE \] || \[ -f /mnt/AKAM_MAINTENANCE \]; } && dd if=' "$WORK/app_fake_variants_d/sbin/service.sh"
+check "variant d: tf_update run guarded by flag" grep -q '^	{ \[ -f /mnt/OPENLSC_MAINTENANCE \] || \[ -f /mnt/AKAM_MAINTENANCE \]; } && sh /tmp/tf_update.sh$' "$WORK/app_fake_variants_d/sbin/service.sh"
 check "variant d: tf_update cp/rm untouched" grep -q '^	cp /usr/sbin/tf_update.sh /tmp/$' "$WORK/app_fake_variants_d/sbin/service.sh"
 mkdir -p "$WORK/vd"
 cp -a "$FIXTURES/app_fake_variants/d/." "$WORK/vd/"
-check "variant d: NOTE about commented-only daemons" bash -c "AKAM_PATCH_REPORT='$WORK/vd.diff' '$PATCH' '$WORK/vd' 2>&1 | grep -q 'commented mention'"
+check "variant d: NOTE about commented-only daemons" bash -c "OPENLSC_PATCH_REPORT='$WORK/vd.diff' '$PATCH' '$WORK/vd' 2>&1 | grep -q 'commented mention'"
 
 echo "== P2. patched script behaves: nothing starts without the flag"
 FAKE=$WORK/behav
@@ -104,12 +104,12 @@ printf 'echo hook-ran >>"%s/hook_ran"\n' "$FAKE" >"$FAKE/mnt/hack.sh"
 printf '#!/bin/sh\necho hostapd-ran >>"%s/hook_ran"\n' "$FAKE" >"$FAKE/mnt/hostapd"
 chmod 755 "$FAKE/mnt/hostapd"
 : >"$FAKE/mnt/_ht_ap_mode.conf"
-AKAM_MAINT_FLAG=$FAKE/mnt/AKAM_MAINTENANCE AKAM_PATCH_REPORT=$WORK/behav.diff "$PATCH" "$FAKE/app" >/dev/null 2>&1
+OPENLSC_MAINT_FLAG=$FAKE/mnt/OPENLSC_MAINTENANCE OPENLSC_PATCH_REPORT=$WORK/behav.diff "$PATCH" "$FAKE/app" >/dev/null 2>&1
 run_service() { PATH="$FAKE/bin:$PATH" "${SHCMD[@]}" "$FAKE/app/sbin/service.sh" start >/dev/null 2>&1; sleep 0.3; }
 run_service
 check "no flag: no telnetd/ftpd launched" test ! -e "$FAKE/launched"
 check "no flag: SD hook (hack.sh/hostapd) not run" test ! -e "$FAKE/hook_ran"
-: >"$FAKE/mnt/AKAM_MAINTENANCE"
+: >"$FAKE/mnt/OPENLSC_MAINTENANCE"
 run_service
 check "flag: SD hook runs (maintenance)" test -s "$FAKE/hook_ran"
 check "flag: telnetd/ftpd still not launched by service.sh" test ! -e "$FAKE/launched"
@@ -120,13 +120,13 @@ mkdir -p "$FU/mnt" "$FU/tmp"
 sed -e "s#/mnt/#$FU/mnt/#g" -e "s#/tmp/tf_update.sh#$FU/tmp/tf_update.sh#g" \
     "$FIXTURES/app_fake_variants/d/sbin/service.sh" >"$FU/service.sh"
 printf '#!/bin/sh\necho flashed >>"%s/flashed"\n' "$FU" >"$FU/tmp/tf_update.sh"
-AKAM_MAINT_FLAG=$FU/mnt/AKAM_MAINTENANCE AKAM_PATCH_REPORT=$WORK/tfu.diff "$PATCH" "$FU" >/dev/null 2>&1 || true
+OPENLSC_MAINT_FLAG=$FU/mnt/OPENLSC_MAINTENANCE OPENLSC_PATCH_REPORT=$WORK/tfu.diff "$PATCH" "$FU" >/dev/null 2>&1 || true
 mkdir -p "$FU/sbin"; cp "$FU/service.sh" "$FU/sbin/service.sh"
-AKAM_MAINT_FLAG=$FU/mnt/AKAM_MAINTENANCE AKAM_PATCH_REPORT=$WORK/tfu.diff "$PATCH" "$FU" >/dev/null 2>&1
+OPENLSC_MAINT_FLAG=$FU/mnt/OPENLSC_MAINTENANCE OPENLSC_PATCH_REPORT=$WORK/tfu.diff "$PATCH" "$FU" >/dev/null 2>&1
 sed -e "s#^\(.*\)sh /usr/sbin/tf_mount.sh#\1:#" -e "s#cp /usr/sbin/tf_update.sh .*#:#" -e 's#^\(\s*\)rm .*#\1:#' "$FU/sbin/service.sh" >"$FU/run.sh"
 "${SHCMD[@]}" "$FU/run.sh" >/dev/null 2>&1
 check "no flag: tf_update not run" test ! -e "$FU/flashed"
-: >"$FU/mnt/AKAM_MAINTENANCE"
+: >"$FU/mnt/OPENLSC_MAINTENANCE"
 "${SHCMD[@]}" "$FU/run.sh" >/dev/null 2>&1
 check "flag: tf_update runs (maintenance)" test -s "$FU/flashed"
 
@@ -135,52 +135,52 @@ FM=$WORK/mark
 mkdir -p "$FM/mnt" "$FM/tmp" "$FM/sbin"
 sed -e "s#/mnt/#$FM/mnt/#g" -e "s#/tmp/tf_update.sh#$FM/tmp/tf_update.sh#g" \
     "$FIXTURES/app_fake_variants/d/sbin/service.sh" >"$FM/sbin/service.sh"
-AKAM_MAINT_FLAG=$FM/mnt/AKAM_MAINTENANCE AKAM_MAINT_MARK=$FM/tmp/akam_maintenance AKAM_PATCH_REPORT=$WORK/mark.diff "$PATCH" "$FM" >/dev/null 2>&1
+OPENLSC_MAINT_FLAG=$FM/mnt/OPENLSC_MAINTENANCE OPENLSC_MAINT_MARK=$FM/tmp/openlsc_maintenance OPENLSC_PATCH_REPORT=$WORK/mark.diff "$PATCH" "$FM" >/dev/null 2>&1
 sed -e "s#^\(.*\)sh /usr/sbin/tf_mount.sh#\1:#" -e "s#cp /usr/sbin/tf_update.sh .*#:#" -e 's#^\(\s*\)rm .*#\1:#' "$FM/sbin/service.sh" >"$FM/run.sh"
 "${SHCMD[@]}" "$FM/run.sh" >/dev/null 2>&1
-check "no flag: no RAM marker" test ! -e "$FM/tmp/akam_maintenance"
-: >"$FM/mnt/AKAM_MAINTENANCE"
+check "no flag: no RAM marker" test ! -e "$FM/tmp/openlsc_maintenance"
+: >"$FM/mnt/OPENLSC_MAINTENANCE"
 "${SHCMD[@]}" "$FM/run.sh" >/dev/null 2>&1
-check "flag: RAM marker written" test -e "$FM/tmp/akam_maintenance"
-rm -f "$FM/mnt/AKAM_MAINTENANCE"
-check "marker survives the SD removal" test -e "$FM/tmp/akam_maintenance"
+check "flag: RAM marker written" test -e "$FM/tmp/openlsc_maintenance"
+rm -f "$FM/mnt/OPENLSC_MAINTENANCE"
+check "marker survives the SD removal" test -e "$FM/tmp/openlsc_maintenance"
 # Already patched by an older version (no marker): the 2nd pass adds it once.
-grep -v 'akam_maintenance' "$FM/sbin/service.sh" >"$FM/old.sh" && cp "$FM/old.sh" "$FM/sbin/service.sh"
-AKAM_MAINT_FLAG=$FM/mnt/AKAM_MAINTENANCE AKAM_MAINT_MARK=$FM/tmp/akam_maintenance AKAM_PATCH_REPORT=$WORK/mark.diff "$PATCH" "$FM" >/dev/null 2>&1
+grep -v 'openlsc_maintenance' "$FM/sbin/service.sh" >"$FM/old.sh" && cp "$FM/old.sh" "$FM/sbin/service.sh"
+OPENLSC_MAINT_FLAG=$FM/mnt/OPENLSC_MAINTENANCE OPENLSC_MAINT_MARK=$FM/tmp/openlsc_maintenance OPENLSC_PATCH_REPORT=$WORK/mark.diff "$PATCH" "$FM" >/dev/null 2>&1
 check "old-patched file gets the marker once" test "$(grep -c ': > ' "$FM/sbin/service.sh")" = 1
 
-echo "== P2d. deprecated CAMYN_MAINTENANCE alias (one release) in the patched service.sh"
+echo "== P2d. deprecated AKAM_MAINTENANCE alias (Akam installs) in the patched service.sh"
 FL=$WORK/legacy
 mkdir -p "$FL/mnt" "$FL/tmp" "$FL/sbin"
 sed -e "s#/mnt/#$FL/mnt/#g" -e "s#/tmp/tf_update.sh#$FL/tmp/tf_update.sh#g" \
     "$FIXTURES/app_fake_variants/d/sbin/service.sh" >"$FL/sbin/service.sh"
-AKAM_MAINT_FLAG=$FL/mnt/AKAM_MAINTENANCE AKAM_MAINT_FLAG_LEGACY=$FL/mnt/CAMYN_MAINTENANCE \
-    AKAM_MAINT_MARK=$FL/tmp/akam_maintenance AKAM_PATCH_REPORT=$WORK/legacy.diff "$PATCH" "$FL" >/dev/null 2>&1
+OPENLSC_MAINT_FLAG=$FL/mnt/OPENLSC_MAINTENANCE OPENLSC_MAINT_FLAG_LEGACY=$FL/mnt/AKAM_MAINTENANCE \
+    OPENLSC_MAINT_MARK=$FL/tmp/openlsc_maintenance OPENLSC_PATCH_REPORT=$WORK/legacy.diff "$PATCH" "$FL" >/dev/null 2>&1
 sed -e "s#^\(.*\)sh /usr/sbin/tf_mount.sh#\1:#" -e "s#cp /usr/sbin/tf_update.sh .*#:#" -e 's#^\(\s*\)rm .*#\1:#' "$FL/sbin/service.sh" >"$FL/run.sh"
 printf '#!/bin/sh\necho flashed >>"%s/flashed"\n' "$FL" >"$FL/tmp/tf_update.sh"
-check "alias: guard names both flags" grep -q "{ \[ -f $FL/mnt/AKAM_MAINTENANCE \] || \[ -f $FL/mnt/CAMYN_MAINTENANCE \]; } && sh " "$FL/sbin/service.sh"
+check "alias: guard names both flags" grep -q "{ \[ -f $FL/mnt/OPENLSC_MAINTENANCE \] || \[ -f $FL/mnt/AKAM_MAINTENANCE \]; } && sh " "$FL/sbin/service.sh"
 check "alias: patched file sh -n" "${SHCMD[@]}" -n "$FL/sbin/service.sh"
 "${SHCMD[@]}" "$FL/run.sh" >/dev/null 2>&1
-check "alias, no flag: tf_update not run, no marker" bash -c "! test -e '$FL/flashed' && ! test -e '$FL/tmp/akam_maintenance'"
-: >"$FL/mnt/CAMYN_MAINTENANCE"
-"${SHCMD[@]}" "$FL/run.sh" >/dev/null 2>&1
-check "alias: old flag name still opens the SD hook" test -s "$FL/flashed"
-check "alias: old flag name writes the new RAM marker" test -e "$FL/tmp/akam_maintenance"
-rm -f "$FL/flashed" "$FL/tmp/akam_maintenance" "$FL/mnt/CAMYN_MAINTENANCE"
+check "alias, no flag: tf_update not run, no marker" bash -c "! test -e '$FL/flashed' && ! test -e '$FL/tmp/openlsc_maintenance'"
 : >"$FL/mnt/AKAM_MAINTENANCE"
 "${SHCMD[@]}" "$FL/run.sh" >/dev/null 2>&1
+check "alias: old flag name still opens the SD hook" test -s "$FL/flashed"
+check "alias: old flag name writes the new RAM marker" test -e "$FL/tmp/openlsc_maintenance"
+rm -f "$FL/flashed" "$FL/tmp/openlsc_maintenance" "$FL/mnt/AKAM_MAINTENANCE"
+: >"$FL/mnt/OPENLSC_MAINTENANCE"
+"${SHCMD[@]}" "$FL/run.sh" >/dev/null 2>&1
 check "alias: new flag name works too" test -s "$FL/flashed"
-# alias disabled with an empty AKAM_MAINT_FLAG_LEGACY: plain single-flag guard
+# alias disabled with an empty OPENLSC_MAINT_FLAG_LEGACY: plain single-flag guard
 mkdir -p "$WORK/nl/sbin"
 cp "$FIXTURES/app_fake_variants/d/sbin/service.sh" "$WORK/nl/sbin/service.sh"
-AKAM_MAINT_FLAG_LEGACY='' AKAM_PATCH_REPORT=$WORK/nl.diff "$PATCH" "$WORK/nl" >/dev/null 2>&1
-check "alias off: single-flag guard, no CAMYN text" bash -c "grep -q '^	\[ -f /mnt/AKAM_MAINTENANCE \] && sh /tmp/tf_update.sh\$' '$WORK/nl/sbin/service.sh' && ! grep -qi camyn '$WORK/nl/sbin/service.sh'"
+OPENLSC_MAINT_FLAG_LEGACY='' OPENLSC_PATCH_REPORT=$WORK/nl.diff "$PATCH" "$WORK/nl" >/dev/null 2>&1
+check "alias off: single-flag guard, no AKAM text" bash -c "grep -q '^	\[ -f /mnt/OPENLSC_MAINTENANCE \] && sh /tmp/tf_update.sh\$' '$WORK/nl/sbin/service.sh' && ! grep -qi akam '$WORK/nl/sbin/service.sh'"
 # a service.sh whose daemon lines were already disabled by the old marker stays as is
 mkdir -p "$WORK/od/sbin"
-sed -e 's/AKAM-DISABLED/CAMYN-DISABLED/' "$WORK/app_fake_variants_b/sbin/service.sh" >"$WORK/od/sbin/service.sh"
+sed -e 's/OPENLSC-DISABLED/AKAM-DISABLED/' "$WORK/app_fake_variants_b/sbin/service.sh" >"$WORK/od/sbin/service.sh"
 cp "$WORK/od/sbin/service.sh" "$WORK/od.before"
-AKAM_PATCH_REPORT=$WORK/od.diff "$PATCH" "$WORK/od" >/dev/null 2>&1
-check "old DISABLED marker is recognised (no double disabling)" bash -c "! grep -q 'AKAM-DISABLED' '$WORK/od/sbin/service.sh'"
+OPENLSC_PATCH_REPORT=$WORK/od.diff "$PATCH" "$WORK/od" >/dev/null 2>&1
+check "old DISABLED marker is recognised (no double disabling)" bash -c "! grep -q 'OPENLSC-DISABLED' '$WORK/od/sbin/service.sh'"
 
 echo "== P3. patch fails loudly on unexpected input"
 mkdir -p "$WORK/n1/sbin"
@@ -218,7 +218,7 @@ printf '#!/bin/sh\ntelnetd &\nif [ -f /mnt/_ht_ap_mode.conf ] || [ -f /mnt/x ]; 
 cp "$WORK/n1/sbin/service.sh" "$WORK/n1.orig"
 check "hook condition with ||: exit 2" rc_is 2 "$PATCH" "$WORK/n1"
 check "hook condition with ||: file untouched" cmp -s "$WORK/n1/sbin/service.sh" "$WORK/n1.orig"
-check "relative AKAM_MAINT_FLAG rejected" bash -c "AKAM_MAINT_FLAG=mnt/x '$PATCH' '$FIXTURES/app_fake' >/dev/null 2>&1; [ \$? -eq 1 ]"
+check "relative OPENLSC_MAINT_FLAG rejected" bash -c "OPENLSC_MAINT_FLAG=mnt/x '$PATCH' '$FIXTURES/app_fake' >/dev/null 2>&1; [ \$? -eq 1 ]"
 
 echo
 echo "passed: $PASS  failed: $FAIL  (shell under test: $SH_UNDER_TEST)"

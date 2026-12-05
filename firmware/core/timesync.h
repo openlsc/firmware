@@ -6,7 +6,7 @@
  * This module does the same with NTP in the cloud's place:
  *   timesync_boot()     right after the AIC link is up: the AIC's time, when it has one, becomes the system clock;
  *   timesync_network()  once the network is up: asks the NTP servers in TIMESYNC_NTP_FILE ("server=NAME" lines, the
- *                       file akam_ntp.sh writes on the mains cameras; at most 3), sets the system clock and writes
+ *                       file openlsc_ntp.sh writes on the mains cameras; at most 3), sets the system clock and writes
  *                       the time back to the AIC when the AIC's differs by more than 2 s.
  * Without the file no packet is sent. The SNTP reply is not authenticated: it must echo the random transmit
  * timestamp of the request (an off-path sender cannot guess it), come from a synchronised server and carry a time
@@ -15,7 +15,7 @@
 #include <stdint.h>
 
 #ifndef TIMESYNC_NTP_FILE
-#define TIMESYNC_NTP_FILE "/etc/config/akam/ntp"
+#define TIMESYNC_NTP_FILE "/etc/config/openlsc/ntp"
 #endif
 #define TIMESYNC_MIN_EPOCH 1704067200LL   /* 2024-01-01 UTC: the same "believable" line as sys.time_set */
 #define TIMESYNC_MAX_EPOCH 4102444800LL   /* 2100-01-01 UTC */

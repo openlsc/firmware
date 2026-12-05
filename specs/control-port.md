@@ -48,12 +48,12 @@ Remote use of `DEBUG` or `MQTT` answers an `ERR` that says it is allowed only fr
 ## 3. Write rule
 
 A command that changes state (`SET`, `SAVE`, `RESET`) is allowed only when the peer is loopback or the debug flag is on;
-otherwise the answer is `ERR read-only mode, see akam_debug.sh` and nothing changes.
+otherwise the answer is `ERR read-only mode, see openlsc_debug.sh` and nothing changes.
 
 - **Loopback** means a peer in `127.0.0.0/8` (also `::1` and IPv4-mapped 127/8). The helper scripts reach it through
   `ak_rtsp ctl <line>` or the camera's `nc`.
 - **Debug flag**: RAM only, off at every start of `ak_rtsp` and at reboot, off by itself after its delay (monotonic
-  clock). Switched on only from loopback (`DEBUG on [MINUTES]`, wrapped by `akam_debug.sh on [MINUTES]`). While it is
+  clock). Switched on only from loopback (`DEBUG on [MINUTES]`, wrapped by `openlsc_debug.sh on [MINUTES]`). While it is
   on, remote peers may write, receive `LOG` lines, see `net.ssid` and `net.mac`, and get the long idle limit.
 - **Persistence follows the source.** A loopback `SET` saves what is persistent. A remote `SET` (debug) changes the
   running value in RAM only, so a slider dragged by a PC tool does not write flash at every step. Two groups save
@@ -209,7 +209,7 @@ already playing when motion starts gets no lead-in, and neither does an RTSP/UDP
 | Key | Meaning |
 |---|---|
 | `fw.version` | Firmware version string (`git describe`) |
-| `sys.hostname` | Network host name (read-only here; change it with `akam_hostname.sh`) |
+| `sys.hostname` | Network host name (read-only here; change it with `openlsc_hostname.sh`) |
 | `ctl.clients` | Open connections on this port |
 | `ctl.debug` | 0 or 1 |
 | `ctl.debug_remaining` | Seconds left (`GET` only) |
@@ -231,6 +231,6 @@ before any hardware initialisation. The helper scripts use it instead of the Bus
 
 ## 8. Tests
 
-`tests/control_test.sh` (with `tests/native/control_test.c`), `ctl_sys_test.sh`, `akam_debug_test.sh`,
+`tests/control_test.sh` (with `tests/native/control_test.c`), `ctl_sys_test.sh`, `openlsc_debug_test.sh`,
 `wizard_debug_test.sh`. Motion detection: `md_logic_test.sh`, `preroll_test.sh` (host tests of the logic and of the
 buffer; the detector thread and the lead-in playout were checked on one camera only).

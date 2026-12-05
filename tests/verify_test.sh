@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# firmware/verify: RFC 8032 vectors and trailer parsing (tests/native/verify_test.c), then akam-sign and
-# akam-verify end to end on full-size images of both boards: what is accepted, what is refused, and that the
+# firmware/verify: RFC 8032 vectors and trailer parsing (tests/native/verify_test.c), then openlsc-sign and
+# openlsc-verify end to end on full-size images of both boards: what is accepted, what is refused, and that the
 # secret key never shows up in any output. Host compiler only; the ARM build is checked when the pinned Zig is
 # installed. Nothing here touches the repository tree.
 set -euo pipefail
@@ -22,11 +22,11 @@ FL="-std=c99 -D_POSIX_C_SOURCE=200809L -O1 -Wall -Wextra -Werror -I$SRC"
 $CC $FL -o "$WORK/verify_test" "$REPO/tests/native/verify_test.c" "$SRC/trailer.c" $MONO
 if "$WORK/verify_test"; then ok "RFC 8032 vectors, SHA-512, trailer parser"; else ko "RFC 8032 vectors, SHA-512, trailer parser"; fi
 # shellcheck disable=SC2086
-$CC $FL -o "$WORK/akam-sign" "$SRC/akam_sign.c" "$SRC/trailer.c" $MONO
+$CC $FL -o "$WORK/openlsc-sign" "$SRC/openlsc_sign.c" "$SRC/trailer.c" $MONO
 # shellcheck disable=SC2086
-$CC $FL -o "$WORK/akam-verify" "$SRC/akam_verify.c" "$SRC/trailer.c" "$SRC/fetch.c" $MONO
-S=$WORK/akam-sign
-V=$WORK/akam-verify
+$CC $FL -o "$WORK/openlsc-verify" "$SRC/openlsc_verify.c" "$SRC/trailer.c" "$SRC/fetch.c" $MONO
+S=$WORK/openlsc-sign
+V=$WORK/openlsc-verify
 cd "$WORK"
 
 # expect NAME RC PATTERN -- CMD...: exit code and output pattern
@@ -99,16 +99,16 @@ chmod 600 release.key
 expect "sign refuses a version with spaces" 1 "printable ASCII" -- "$S" sign --board av130 --version "1 0" --counter 1 --key release.key indoor.raw x.img
 expect "sign refuses a bad secret" 1 "not 64 hex digits" -- sh -c "echo nothex | \"$S\" sign --board av130 --version 1 --counter 1 --key - indoor.raw x.img"
 
-# tools/release/sign_image.sh with the key from a file (AKAM_RELEASE_KEY) and a test public key
+# tools/release/sign_image.sh with the key from a file (OPENLSC_RELEASE_KEY) and a test public key
 SI=$REPO/tools/release/sign_image.sh
 cp release.key k2.key && chmod 600 k2.key
 unsigned 4374528 solar2.raw
-expect "sign_image.sh signs and verifies" 0 "signed image: .*solar2.signed.raw" -- env AKAM_RELEASE_KEY=k2.key AKAM_RELEASE_PUB=release.pub HOME="$WORK" bash "$SI" --board av100 --version v34 --counter 2 solar2.raw
+expect "sign_image.sh signs and verifies" 0 "signed image: .*solar2.signed.raw" -- env OPENLSC_RELEASE_KEY=k2.key OPENLSC_RELEASE_PUB=release.pub HOME="$WORK" bash "$SI" --board av100 --version v34 --counter 2 solar2.raw
 expect "sign_image.sh output verifies" 0 "^ok board=av100 version=v34 counter=2" -- "$V" --board av100 --pub release.pub solar2.signed.raw
-expect "sign_image.sh refuses a key that is not the committed one" 1 "does not match" -- env AKAM_RELEASE_KEY=other.key AKAM_RELEASE_PUB=release.pub HOME="$WORK" bash "$SI" --board av100 --version v34 --counter 2 solar2.raw x.raw
+expect "sign_image.sh refuses a key that is not the committed one" 1 "does not match" -- env OPENLSC_RELEASE_KEY=other.key OPENLSC_RELEASE_PUB=release.pub HOME="$WORK" bash "$SI" --board av100 --version v34 --counter 2 solar2.raw x.raw
 chmod 640 k2.key
-expect "sign_image.sh refuses a readable key file" 1 "readable by group" -- env AKAM_RELEASE_KEY=k2.key AKAM_RELEASE_PUB=release.pub HOME="$WORK" bash "$SI" --board av100 --version v34 --counter 2 solar2.raw x.raw
-expect "sign_image.sh without the public key" 1 "must be committed" -- env AKAM_RELEASE_KEY=release.key AKAM_RELEASE_PUB="$WORK/none.pub" HOME="$WORK" bash "$SI" --board av100 --version v34 --counter 2 solar2.raw x.raw
+expect "sign_image.sh refuses a readable key file" 1 "readable by group" -- env OPENLSC_RELEASE_KEY=k2.key OPENLSC_RELEASE_PUB=release.pub HOME="$WORK" bash "$SI" --board av100 --version v34 --counter 2 solar2.raw x.raw
+expect "sign_image.sh without the public key" 1 "must be committed" -- env OPENLSC_RELEASE_KEY=release.key OPENLSC_RELEASE_PUB="$WORK/none.pub" HOME="$WORK" bash "$SI" --board av100 --version v34 --counter 2 solar2.raw x.raw
 check "nothing written on refusal" [ ! -e x.raw ]
 
 if grep -q "$SECRET" all.out; then ko "the secret key never appears in any output"; else ok "the secret key never appears in any output"; fi
@@ -116,10 +116,10 @@ if grep -q "$SECRET" all.out; then ko "the secret key never appears in any outpu
 # ARM build (camera): only with the pinned Zig; run it under qemu-arm when that is installed too.
 if command -v zig >/dev/null; then
     mkdir arm && cp -a "$SRC"/. arm/ && mkdir -p common && cp "$REPO/firmware/common/time32_shim.c" common/
-    if make -s -C arm akam-verify SHIM=../common/time32_shim.c >arm.log 2>&1; then
-        ok "ARM build ($(wc -c <arm/akam-verify) bytes)"
+    if make -s -C arm openlsc-verify SHIM=../common/time32_shim.c >arm.log 2>&1; then
+        ok "ARM build ($(wc -c <arm/openlsc-verify) bytes)"
         if command -v qemu-arm >/dev/null; then
-            expect "ARM binary verifies under qemu-arm" 0 "^ok board=av130" -- qemu-arm arm/akam-verify --board av130 --pub release.pub indoor.img
+            expect "ARM binary verifies under qemu-arm" 0 "^ok board=av130" -- qemu-arm arm/openlsc-verify --board av130 --pub release.pub indoor.img
         fi
     else ko "ARM build: $(tail -5 arm.log)"; fi
 else

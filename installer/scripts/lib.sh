@@ -86,14 +86,16 @@ backup_dir() {
 has_str() { awk -v s="$2" 'index($0, s) { f = 1; exit } END { exit !f }' "$1" 2>/dev/null; }
 # feat_and HAVE ALLOWED: the features of ALLOWED (comma list, its order) that are also in HAVE.
 feat_and() { echo "$2" | awk -v have=",$1," -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && index(have, "," $i ",")) { if (o != "") o = o ","; o = o $i } } END { print o }'; }
-# indoor_features ROOT ALLOWED: OpenLSC keeps one helper per setting in /usr/sbin; ak_rtsp reads md; akam_npu = person.
+# indoor_features ROOT ALLOWED: OpenLSC keeps one helper per setting in /usr/sbin; ak_rtsp reads md; openlsc_npu = person.
+# An Akam image has the same helpers named akam_* (for Akam installs).
 indoor_features() {
   _f=wifi
-  [ -f "$1/usr/sbin/akam_hostname.sh" ] && _f=$_f,hostname
-  [ -f "$1/usr/sbin/akam_mqtt.sh" ] && _f=$_f,mqtt
-  [ -f "$1/usr/sbin/akam_ntp.sh" ] && _f=$_f,ntp
-  [ -f "$1/usr/sbin/akam_rtsp_auth.sh" ] && _f=$_f,rtsp
-  if has_str "$1/usr/bin/ak_rtsp" /etc/config/akam/md; then _f=$_f,md; [ -f "$1/usr/bin/akam_npu" ] && _f=$_f,person; fi
+  for _n in hostname mqtt ntp rtsp_auth; do
+    { [ -f "$1/usr/sbin/openlsc_$_n.sh" ] || [ -f "$1/usr/sbin/akam_$_n.sh" ]; } && _f=$_f,${_n%_auth}
+  done
+  if has_str "$1/usr/bin/ak_rtsp" /etc/config/openlsc/md || has_str "$1/usr/bin/ak_rtsp" /etc/config/akam/md; then
+    _f=$_f,md; { [ -f "$1/usr/bin/openlsc_npu" ] || [ -f "$1/usr/bin/akam_npu" ]; } && _f=$_f,person
+  fi
   feat_and "$_f" "$2"
 }
 # solar_features MAIN_SH ALLOWED: our image's main.sh imports each card file it supports (step 6).

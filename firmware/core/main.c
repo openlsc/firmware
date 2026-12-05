@@ -409,7 +409,7 @@ int main(int argc, char **argv)
     swdog_beat(SWDOG_BEAT_MAIN);
     swdog_start(audio_out_emergency_off); /* G01: stall watchdog, armed only now that the stream is up */
 
-    /* MQTT is opt-in (/etc/config/akam/mqtt): started only now, after the video and RTSP are up, so it never delays
+    /* MQTT is opt-in (/etc/config/openlsc/mqtt): started only now, after the video and RTSP are up, so it never delays
      * them. Off: no thread, no
      * socket. On: one thread that connects out to the configured broker and never touches the video path. */
     {

@@ -1,13 +1,13 @@
 # shellcheck shell=bash
-# Akam host helper library (Linux: Arch and Debian/Ubuntu). Source it, do not run it:
+# OpenLSC host helper library (Linux: Arch and Debian/Ubuntu). Source it, do not run it:
 #   . tools/lib/host.sh
 # All functions are prefixed host_ and have no side effect at source time.
-# Test hooks (tests only): AKAM_OS_RELEASE overrides /etc/os-release,
-# AKAM_HOST_ARCH overrides uname -m, AKAM_FORCE_TTY=1 pretends a terminal is attached.
+# Test hooks (tests only): OPENLSC_OS_RELEASE overrides /etc/os-release,
+# OPENLSC_HOST_ARCH overrides uname -m, OPENLSC_FORCE_TTY=1 pretends a terminal is attached.
 
 # host_os_release_file: path of the os-release file to read.
 host_os_release_file() {
-    printf '%s\n' "${AKAM_OS_RELEASE:-/etc/os-release}"
+    printf '%s\n' "${OPENLSC_OS_RELEASE:-/etc/os-release}"
 }
 
 # host_os: print arch | debian | ubuntu | unknown. Derived from ID, then ID_LIKE.
@@ -37,9 +37,9 @@ host_os() {
     esac
 }
 
-# host_arch: print x86_64 | aarch64 | the raw uname -m value. AKAM_HOST_ARCH overrides (tests).
+# host_arch: print x86_64 | aarch64 | the raw uname -m value. OPENLSC_HOST_ARCH overrides (tests).
 host_arch() {
-    local m=${AKAM_HOST_ARCH:-$(uname -m)}
+    local m=${OPENLSC_HOST_ARCH:-$(uname -m)}
     case $m in
         x86_64 | amd64) echo x86_64 ;;
         aarch64 | arm64) echo aarch64 ;;
@@ -97,9 +97,9 @@ host_md5() {
     fi
 }
 
-# host_is_tty: true when stdin and stderr are terminals (AKAM_FORCE_TTY=1 for tests).
+# host_is_tty: true when stdin and stderr are terminals (OPENLSC_FORCE_TTY=1 for tests).
 host_is_tty() {
-    [ "${AKAM_FORCE_TTY:-}" = 1 ] && return 0
+    [ "${OPENLSC_FORCE_TTY:-}" = 1 ] && return 0
     [ -t 0 ] && [ -t 2 ]
 }
 

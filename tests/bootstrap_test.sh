@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for tools/build/{check_host,bootstrap,env}.sh and host_arm_gdb: simulated Arch / Debian /
-# Ubuntu (AKAM_OS_RELEASE), --print-plan, offline mode and retry logic with a fake curl.
+# Ubuntu (OPENLSC_OS_RELEASE), --print-plan, offline mode and retry logic with a fake curl.
 # Nothing is downloaded and nothing system-wide is touched.
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -23,9 +23,9 @@ lacks() { # name haystack needle
     case $2 in *"$3"*) bad "$1 (unexpected '$3' in: $2)" ;; *) ok "$1" ;; esac
 }
 
-osrel() { # lines... -> sets AKAM_OS_RELEASE
+osrel() { # lines... -> sets OPENLSC_OS_RELEASE
     printf '%s\n' "$@" >"$WORK/os-release"
-    export AKAM_OS_RELEASE=$WORK/os-release
+    export OPENLSC_OS_RELEASE=$WORK/os-release
 }
 
 # ---------------------------------------------------------------- check_host
@@ -43,7 +43,7 @@ stub() { # dir tool [script body]
 run_host() { # dir args... -> stdout+stderr in $OUT, rc in $RC
     local d=$1
     shift
-    OUT=$(AKAM_SBIN_DIRS="" PATH=$d "$BASH_BIN" "$REPO/tools/build/check_host.sh" "$@" 2>&1)
+    OUT=$(OPENLSC_SBIN_DIRS="" PATH=$d "$BASH_BIN" "$REPO/tools/build/check_host.sh" "$@" 2>&1)
     RC=$?
 }
 
@@ -83,7 +83,7 @@ contains "unknown distro warning" "$OUT" "unsupported distribution"
 
 # JSON mode is machine readable (validated with python3 when available).
 osrel 'ID=ubuntu'
-OUT=$(AKAM_SBIN_DIRS="" PATH=$S "$BASH_BIN" "$REPO/tools/build/check_host.sh" --json --profile kit 2>/dev/null)
+OUT=$(OPENLSC_SBIN_DIRS="" PATH=$S "$BASH_BIN" "$REPO/tools/build/check_host.sh" --json --profile kit 2>/dev/null)
 RC=$?
 check "json: exit 1 when missing" 1 "$RC"
 contains "json: os" "$OUT" '"os":"ubuntu"'
@@ -131,7 +131,7 @@ check "check_time32 without ARM gdb: exit 2" 2 "$?"
 contains "check_time32 without ARM gdb: hint" "$OUT" "no ARM-capable gdb"
 
 # ---------------------------------------------------------------- bootstrap --print-plan
-plan() { OUT=$(AKAM_HOST_ARCH=$1 "$REPO/tools/build/bootstrap.sh" --print-plan 2>&1); RC=$?; }
+plan() { OUT=$(OPENLSC_HOST_ARCH=$1 "$REPO/tools/build/bootstrap.sh" --print-plan 2>&1); RC=$?; }
 # shellcheck source=tools/build/deps.lock
 . "$REPO/tools/build/deps.lock"
 check "x86_64 zig hash is the historical one" \
@@ -233,8 +233,8 @@ chmod 755 "$FAKE/curl"
 boot() { # args... ; env: SEQ (newline-separated codes)
     rm -f "$FAKE/count"
     printf '%b' "${SEQ:-}" >"$FAKE/seq"
-    OUT=$(FAKE_DIR=$FAKE AKAM_CURL=$FAKE/curl DEPS_LOCK=$WORK/deps.lock AKAM_HOST_ARCH=x86_64 \
-        AKAM_RETRY_SLEEP=0 AKAM_RETRY_MAX="${MAXTRY:-5}" "$ROOT/tools/build/bootstrap.sh" "$@" 2>&1)
+    OUT=$(FAKE_DIR=$FAKE OPENLSC_CURL=$FAKE/curl DEPS_LOCK=$WORK/deps.lock OPENLSC_HOST_ARCH=x86_64 \
+        OPENLSC_RETRY_SLEEP=0 OPENLSC_RETRY_MAX="${MAXTRY:-5}" "$ROOT/tools/build/bootstrap.sh" "$@" 2>&1)
     RC=$?
     CALLS=$(cat "$FAKE/count" 2>/dev/null || echo 0)
 }
@@ -287,14 +287,14 @@ SEQ='' boot --offline
 check "offline, full cache: ok" 0 "$RC"
 check "offline, full cache: no curl call" 0 "$CALLS"
 if [ -x "$ROOT/tools/.toolchain/zig-0.14.1-x86_64-linux/zig" ]; then ok "offline: zig reinstalled from cache"; else bad "offline: zig reinstalled from cache"; fi
-# AKAM_OFFLINE=1 is equivalent.
+# OPENLSC_OFFLINE=1 is equivalent.
 rm -rf "$ROOT/tools/.toolchain/zig-0.14.1-x86_64-linux"
-OUT=$(AKAM_OFFLINE=1 FAKE_DIR=$FAKE AKAM_CURL=/nonexistent DEPS_LOCK=$WORK/deps.lock AKAM_HOST_ARCH=x86_64 \
+OUT=$(OPENLSC_OFFLINE=1 FAKE_DIR=$FAKE OPENLSC_CURL=/nonexistent DEPS_LOCK=$WORK/deps.lock OPENLSC_HOST_ARCH=x86_64 \
     "$ROOT/tools/build/bootstrap.sh" 2>&1)
-check "AKAM_OFFLINE=1" 0 "$?"
+check "OPENLSC_OFFLINE=1" 0 "$?"
 
 # aarch64: busybox skipped, aarch64 archive required (not in the fixture lock -> clean error).
-OUT=$(AKAM_HOST_ARCH=aarch64 DEPS_LOCK=$WORK/deps.lock "$ROOT/tools/build/bootstrap.sh" 2>&1)
+OUT=$(OPENLSC_HOST_ARCH=aarch64 DEPS_LOCK=$WORK/deps.lock "$ROOT/tools/build/bootstrap.sh" 2>&1)
 check "aarch64 without pin: fails" 1 "$?"
 contains "aarch64 without pin: message" "$OUT" "no pinned Zig for linux/aarch64"
 
@@ -308,8 +308,8 @@ mkdir -p "$EROOT/tools/.toolchain/busybox-$BBV-x86_64"
 printf '#!/bin/sh\nexit 0\n' >"$EROOT/tools/.toolchain/busybox-$BBV-x86_64/busybox"
 chmod 755 "$EROOT/tools/.toolchain/busybox-$BBV-x86_64/busybox"
 # shellcheck disable=SC2016  # the snippet runs in the child shell
-OUT=$(AKAM_HOST_ARCH=x86_64 bash -c '. "$1"; rc=$?; echo "rc=$rc bb=${AKAM_BUSYBOX:-} zig=${ZIG:-}"' _ "$EROOT/tools/build/env.sh" 2>&1)
-contains "env.sh without zig: still exports AKAM_BUSYBOX" "$OUT" "bb=$EROOT/tools/.toolchain/busybox-$BBV-x86_64/busybox"
+OUT=$(OPENLSC_HOST_ARCH=x86_64 bash -c '. "$1"; rc=$?; echo "rc=$rc bb=${OPENLSC_BUSYBOX:-} zig=${ZIG:-}"' _ "$EROOT/tools/build/env.sh" 2>&1)
+contains "env.sh without zig: still exports OPENLSC_BUSYBOX" "$OUT" "bb=$EROOT/tools/.toolchain/busybox-$BBV-x86_64/busybox"
 contains "env.sh without zig: returns 1" "$OUT" "rc=1"
 contains "env.sh without zig: reports it" "$OUT" "pinned Zig not found"
 ZV=$(sed -n 's/^ZIG_VERSION=//p' "$REPO/tools/build/deps.lock")
@@ -317,12 +317,12 @@ mkdir -p "$EROOT/tools/.toolchain/zig-$ZV-x86_64-linux"
 printf '#!/bin/sh\nexit 0\n' >"$EROOT/tools/.toolchain/zig-$ZV-x86_64-linux/zig"
 chmod 755 "$EROOT/tools/.toolchain/zig-$ZV-x86_64-linux/zig"
 # shellcheck disable=SC2016
-OUT=$(AKAM_HOST_ARCH=x86_64 bash -c '. "$1"; rc=$?; echo "rc=$rc cc=${AKAM_CC:-}"' _ "$EROOT/tools/build/env.sh" 2>&1)
+OUT=$(OPENLSC_HOST_ARCH=x86_64 bash -c '. "$1"; rc=$?; echo "rc=$rc cc=${OPENLSC_CC:-}"' _ "$EROOT/tools/build/env.sh" 2>&1)
 contains "env.sh with zig: rc 0" "$OUT" "rc=0"
-contains "env.sh with zig: AKAM_CC" "$OUT" "cc=$EROOT/tools/.toolchain/zig-$ZV-x86_64-linux/zig cc -target arm-linux-musleabi"
+contains "env.sh with zig: OPENLSC_CC" "$OUT" "cc=$EROOT/tools/.toolchain/zig-$ZV-x86_64-linux/zig cc -target arm-linux-musleabi"
 # Per-arch directory: an aarch64 host does not pick the x86_64 zig.
 # shellcheck disable=SC2016
-OUT=$(AKAM_HOST_ARCH=aarch64 bash -c '. "$1"; rc=$?; echo "rc=$rc"' _ "$EROOT/tools/build/env.sh" 2>&1)
+OUT=$(OPENLSC_HOST_ARCH=aarch64 bash -c '. "$1"; rc=$?; echo "rc=$rc"' _ "$EROOT/tools/build/env.sh" 2>&1)
 contains "env.sh aarch64 host looks for aarch64 zig" "$OUT" "zig-$ZV-aarch64-linux"
 
 echo "--"

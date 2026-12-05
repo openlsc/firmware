@@ -7,9 +7,9 @@ Words used here: **RTSP** is the protocol the camera uses to send its video (por
 video recorder; **MQTT** is a messaging protocol used by home
 automation; **UART** is the serial port on the camera's board used for recovery.
 
-Real problems met while installing and using Akam, with their fixes. Start with `./akam doctor`
-(checks the tools on your PC) and `./akam status` (shows which step is done, todo or blocked). The
-wizard keeps a log in `~/.local/state/akam/` (it never contains your Wi-Fi password).
+Real problems met while installing and using OpenLSC, with their fixes. Start with `./openlsc doctor`
+(checks the tools on your PC) and `./openlsc status` (shows which step is done, todo or blocked). The
+wizard keeps a log in `~/.local/state/openlsc/` (it never contains your Wi-Fi password).
 
 Back to the [README](../README.md) or the [documentation index](README.md).
 
@@ -18,9 +18,9 @@ Back to the [README](../README.md) or the [documentation index](README.md).
 The camera gets its address by DHCP. Options:
 
 - look at your router's list of clients; the Wi-Fi chip's maker shows up as **AltoBeam**;
-- use the wizard's `find-camera` step (`./akam step find-camera`);
+- use the wizard's `find-camera` step (`./openlsc step find-camera`);
 - reserve a fixed address for the camera in your router, so it never changes
-  ([network hardening](using_akam.md#network-hardening)).
+  ([network hardening](using_openlsc.md#network-hardening)).
 
 In this documentation the address is always written `<camera-ip>`.
 
@@ -43,12 +43,12 @@ written: run the step again. When you run `tools/sd/sd_card.sh` by hand it still
 
 A camera that was never paired with the vendor app has no `/etc/config/wpa_supplicant.conf`. With the
 toolkit card in, the card brings the Wi-Fi up; without it the camera boots with no network, and
-`./akam step verify` times out after the power cycle ("the camera is not on the network"). The
+`./openlsc step verify` times out after the power cycle ("the camera is not on the network"). The
 wizard creates that file from the card's Wi-Fi settings during `flash` and `verify` (and never asks you
 to remove the card before), so this mostly happens after a manual install or when the card holds a
 password the wizard cannot copy (it contains a `"`, a `\` or a line break, or is not 8 to 63 characters).
 
-Fix: put the card back, power-cycle, wait two minutes, and either run `./akam step verify` again, or on
+Fix: put the card back, power-cycle, wait two minutes, and either run `./openlsc step verify` again, or on
 the camera (telnet 24) run the same script the wizard uses:
 
 ```sh
@@ -111,8 +111,8 @@ from the camera whatever the player does.
 
 Players that send RTCP receiver reports over the same TCP connection (VLC and anything built on
 live555) were dropped after about 13 minutes by older images. This is fixed in the firmware (the
-interleaved RTCP input is now read and discarded properly): update your camera with `./akam update`
-(or `./akam flash`) using an image built from a current kit.
+interleaved RTCP input is now read and discarded properly): update your camera with `./openlsc update`
+(or `./openlsc flash`) using an image built from a current kit.
 
 ## Only one viewer works at a time
 
@@ -128,22 +128,22 @@ need.
 
 ## Talk (two-way audio) does not work
 
-`./akam talk` and the go2rtc / Home Assistant microphone button use the RTSP audio backchannel (ONVIF Streaming Specification
+`./openlsc talk` and the go2rtc / Home Assistant microphone button use the RTSP audio backchannel (ONVIF Streaming Specification
 Require header) on port 554.
-The camera offers it only with the video password on (`./akam rtsp-auth status`), audio out enabled and
+The camera offers it only with the video password on (`./openlsc rtsp-auth status`), audio out enabled and
 `audio.talk_enable=1`; otherwise it answers `551 Option not supported` and clients fall back to plain
 video. A second client gets `503` while another one is connected (the same single-client limit as above: let
 go2rtc be the only client). The full list of causes, the counters to read (`audio.talk_*`) and the
 configuration examples are in [two-way audio](two_way_audio.md).
 
-## Video settings (`./akam video`): bitrate, frame rate, key frames
+## Video settings (`./openlsc video`): bitrate, frame rate, key frames
 
-- The values are saved in `/etc/config/akam/video` on the camera (mode 0600; removed again when every value is back to its default) and read **once, when the video service (`ak_rtsp`) starts**: the hardware encoder cannot be changed while it runs. `./akam video bitrate 900` therefore says "applies at the next restart of the video service" and asks whether to restart it now (default No). Yes only runs `kill the ak_rtsp pid`: the camera's own wrapper starts it again within a few seconds; nothing else is touched (the hardware watchdog `/usr/bin/watchdog` never). If you answer No, the new values apply at the next reboot.
-- `./akam video` shows the saved values and warns "saved but not running yet" while they differ from what the running encoder uses.
+- The values are saved in `/etc/config/openlsc/video` on the camera (mode 0600; removed again when every value is back to its default) and read **once, when the video service (`ak_rtsp`) starts**: the hardware encoder cannot be changed while it runs. `./openlsc video bitrate 900` therefore says "applies at the next restart of the video service" and asks whether to restart it now (default No). Yes only runs `kill the ak_rtsp pid`: the camera's own wrapper starts it again within a few seconds; nothing else is touched (the hardware watchdog `/usr/bin/watchdog` never). If you answer No, the new values apply at the next reboot.
+- `./openlsc video` shows the saved values and warns "saved but not running yet" while they differ from what the running encoder uses.
 - Allowed values: bitrate 500 to 3000 kbit/s (it is a ceiling for the variable-bitrate encoder, not a fixed rate: a still scene stays well under it), fps 10, 15, 20 or 25 (the frame rates for which the sensor timing was checked on a real camera: it delivered exactly that rate over RTSP with no encoder error; 30 was tested too and is refused because the picture came out dark, grainy and nearly grey), key frame interval 1 to 4 seconds (shorter = quicker start of a viewer and faster recovery after a lost packet, bigger stream). A bad line in the file is ignored with a line in the log and that value stays at its default.
-- What a higher frame rate costs (20 or 25 fps): the longest exposure is one frame time, so it gets shorter (25 fps: 40 ms instead of 66 ms at 15 fps). In daylight the picture is the same as at 15 fps, but in dim light it gets darker and grainier, and night mode starts earlier. With a bitrate cap, each frame gets fewer bits at the same cap: raise the cap (`./akam video bitrate N`) if the Wi-Fi allows it, or the picture gets softer. Night mode always runs at 10 fps, whatever is configured. If dim scenes look worse than before, go back to `./akam video fps 15`.
+- What a higher frame rate costs (20 or 25 fps): the longest exposure is one frame time, so it gets shorter (25 fps: 40 ms instead of 66 ms at 15 fps). In daylight the picture is the same as at 15 fps, but in dim light it gets darker and grainier, and night mode starts earlier. With a bitrate cap, each frame gets fewer bits at the same cap: raise the cap (`./openlsc video bitrate N`) if the Wi-Fi allows it, or the picture gets softer. Night mode always runs at 10 fps, whatever is configured. If dim scenes look worse than before, go back to `./openlsc video fps 15`.
 - Resolution (always 1920x1080) and flip/mirror (ceiling mount) cannot be changed in this version.
-- If the picture is wrong after a change (no video, a reboot loop): remove the file from a root shell on the camera (`rm /etc/config/akam/video`) and restart `ak_rtsp`, or run `./akam video bitrate 1536 fps 15 gop 2`.
+- If the picture is wrong after a change (no video, a reboot loop): remove the file from a root shell on the camera (`rm /etc/config/openlsc/video`) and restart `ak_rtsp`, or run `./openlsc video bitrate 1536 fps 15 gop 2`.
 
 ## VLC cannot open the stream, or hardware decoding fails
 
@@ -163,7 +163,7 @@ The stream is protected by a password when you (or the wizard, at your request) 
 login. Check it:
 
 ```bash
-./akam rtsp-auth status
+./openlsc rtsp-auth status
 ```
 
 - **`401 Unauthorized`, or the player asks for credentials:** use
@@ -172,21 +172,21 @@ login. Check it:
 - **Still 401 with the right password:** special characters in the password must be URL-encoded in the
   address: `@` is `%40`, `:` is `%3A`, `/` is `%2F`, `?` is `%3F`, `#` is `%23`, `%` is `%25`, a space is
   `%20`. The quickest test is a password with letters and digits only
-  (`./akam rtsp-auth set`). The user name takes letters, digits and `. _ @ + -`.
+  (`./openlsc rtsp-auth set`). The user name takes letters, digits and `. _ @ + -`.
 - **Several wrong tries in a row:** the camera slows the answers down (up to 2 seconds) and closes the
   connection after 5 failures; wait a minute, then try again with the right password.
-- **Forgot the password:** the wizard cannot show it (root can read `/etc/config/akam/credentials` from a
-  root shell on the camera, but do not rely on it). `./akam rtsp-auth disable` removes it (and the stored copy),
-  `./akam rtsp-auth set` sets a new one.
+- **Forgot the password:** the wizard cannot show it (root can read `/etc/config/openlsc/credentials` from a
+  root shell on the camera, but do not rely on it). `./openlsc rtsp-auth disable` removes it (and the stored copy),
+  `./openlsc rtsp-auth set` sets a new one.
 - **`no plain copy` in `status`:** the camera has the RTSP login but not the clear-text copy
-  `/etc/config/akam/credentials` (set by an older image or by hand). No service in the image reads that copy today;
-  `./akam rtsp-auth set` writes it again.
+  `/etc/config/openlsc/credentials` (set by an older image or by hand). No service in the image reads that copy today;
+  `./openlsc rtsp-auth set` writes it again.
 - **`INVALID` in `status`:** the credentials file is damaged. The camera then refuses every request
-  until you run `./akam rtsp-auth set` or `disable`.
+  until you run `./openlsc rtsp-auth set` or `disable`.
 - **A player that was working stops after you changed the password:** expected; it is disconnected and
   must log in again with the new one.
 - **`rtsp-auth` says the command is missing:** your image is older than this feature; flash a new one
-  (`./akam update`). Without it the stream is open, as before.
+  (`./openlsc update`). Without it the stream is open, as before.
 - Frigate and go2rtc: put the credentials in the stream URL as above (URL-encoded).
 
 ## A transfer from the camera hangs or fails
@@ -209,15 +209,15 @@ closed on purpose.
 ## GitHub error 5xx while downloading (bootstrap or `get-kit`)
 
 A `502` or `503` from GitHub is temporary. The bootstrap already retries by itself; if it still
-fails, wait a few minutes and run the step again (`./akam step get-kit`). With no network, use a kit
-you already have (`./akam get-kit --kit FILE`) or run the bootstrap offline
+fails, wait a few minutes and run the step again (`./openlsc step get-kit`). With no network, use a kit
+you already have (`./openlsc get-kit --kit FILE`) or run the bootstrap offline
 (`bash tools/build/bootstrap.sh --offline`).
 
 ## Downloads behind a proxy
 
 `get-kit` and the SD toolkit download read `HTTPS_PROXY` (or `https_proxy`) and `NO_PROXY` (or
 `no_proxy`). Use an HTTP proxy that supports CONNECT, for example
-`HTTPS_PROXY=http://proxy.example:3128 ./akam get-kit`. SOCKS proxies are not supported; use an HTTP
+`HTTPS_PROXY=http://proxy.example:3128 ./openlsc get-kit`. SOCKS proxies are not supported; use an HTTP
 CONNECT proxy via `HTTPS_PROXY`. Localhost and loopback addresses are never sent through the proxy.
 
 ## An NVR or app does not find the camera
@@ -229,10 +229,10 @@ the RTSP address.
 
 ## The router still shows the old camera name
 
-The camera announces its name (`akam-XXXX`, or the one set with `akam_hostname.sh set NAME`) only when
+The camera announces its name (`openlsc-XXXX`, or the one set with `openlsc_hostname.sh set NAME`) only when
 it asks the router for an address, and it is deliberately not restarted live. After a change, power-cycle
 the camera; the router lists the new name after its next DHCP lease (some routers cache the old name
-until the lease expires: release it in the router, or wait). `akam_hostname.sh status` in a root shell on
+until the lease expires: release it in the router, or wait). `openlsc_hostname.sh status` in a root shell on
 the camera (UART or maintenance telnet) shows the effective, configured and kernel names.
 
 ## Speaker output: test the camera speaker by ear (step A)
@@ -245,16 +245,16 @@ should be audible. The route and amplifier are switched on at start, then off ag
 silence, and on during a beep and for 2 seconds after.
 
 From your PC the wizard does it over SSH (port 8091 is read-only from the network; the wizard sends the
-lines from the camera itself, as `./akam led` does). No confirmation is asked:
+lines from the camera itself, as `./openlsc led` does). No confirmation is asked:
 
 ```bash
-./akam audio                  # 1. Is it running? volume, speaker on/off, talk on/off, underruns and drops
-./akam audio volume 30        # 2. Volume 0 to 100 (saved on the camera)
-./akam audio beep             #    A short 1 kHz tone (about 1 s); fails with "audio out is not running" when the speaker is off
-./akam audio off              # 3. Speaker off (at once, and it stays off after a reboot)
-./akam audio on               #    Speaker on; the camera says when it only starts after a reboot
-./akam audio talk off         #    Soft switch of the network talk (RTSP audio backchannel); `on` to allow it again
-./akam audio mic off          #    Microphone off: never opened, no audio track in the stream (needs a reboot); `mic on` undoes it
+./openlsc audio                  # 1. Is it running? volume, speaker on/off, talk on/off, underruns and drops
+./openlsc audio volume 30        # 2. Volume 0 to 100 (saved on the camera)
+./openlsc audio beep             #    A short 1 kHz tone (about 1 s); fails with "audio out is not running" when the speaker is off
+./openlsc audio off              # 3. Speaker off (at once, and it stays off after a reboot)
+./openlsc audio on               #    Speaker on; the camera says when it only starts after a reboot
+./openlsc audio talk off         #    Soft switch of the network talk (RTSP audio backchannel); `on` to allow it again
+./openlsc audio mic off          #    Microphone off: never opened, no audio track in the stream (needs a reboot); `mic on` undoes it
 ```
 
 The hardware gain, the route (source), the amplifier mode and the volume sweeps below are developer
@@ -287,7 +287,7 @@ To see what the camera did, read the log lines on port 8091 (`nc <cam> 8091` fro
 need no permission) or the serial console: lines starting with `[audio_out]` show the device calls and every error.
 
 - **`audio.out_state=disabled_crash`:** the previous start crashed while opening the speaker, so audio out
-  stays off to avoid a reboot loop. In a root shell on the camera: `rm /etc/config/akam/audio_out.trying`, then restart `ak_rtsp`
+  stays off to avoid a reboot loop. In a root shell on the camera: `rm /etc/config/openlsc/audio_out.trying`, then restart `ak_rtsp`
   (or reboot) to try again. Send the log lines to the project if it happens twice.
 - **A `SET_SPEAKER(0)` line in the log:** the stock firmware never switches the speaker off, only the route
   (`SET_SOURCES 0`), so a refused `SET_SPEAKER(0)` is logged once and is harmless; the muted route is
@@ -297,12 +297,12 @@ need no permission) or the serial console: lines starting with `[audio_out]` sho
   silent until `ak_rtsp` restarts.
 - **Saved settings:** `audio.out_volume`, `audio.out_gain` and `audio.out_source` are saved like `enable`
   (only when the value changes), so the last tuning survives a restart. `audio.out_amp` is not saved.
-- **Turn it off:** `./akam audio off` silences it at once and the choice is saved in
-  `/etc/config/akam/audio_out` (`enable=0`), so it stays off after a restart. `./akam audio on` turns it back
+- **Turn it off:** `./openlsc audio off` silences it at once and the choice is saved in
+  `/etc/config/openlsc/audio_out` (`enable=0`), so it stays off after a restart. `./openlsc audio on` turns it back
   on; when `ak_rtsp` started with it off, the wizard says the speaker only starts after the camera is rebooted.
-- **`audio out is not running`** (from `./akam audio beep`): it was disabled or failed at boot; see
-  `./akam audio` (state) and the `[audio_out]` log lines.
-- **Sound over the network:** `./akam talk test`, `./akam talk` and `./akam say FILE` send sound to this speaker
+- **`audio out is not running`** (from `./openlsc audio beep`): it was disabled or failed at boot; see
+  `./openlsc audio` (state) and the `[audio_out]` log lines.
+- **Sound over the network:** `./openlsc talk test`, `./openlsc talk` and `./openlsc say FILE` send sound to this speaker
   through the RTSP port ([two-way audio](two_way_audio.md)). A client that streams G.711 silence does not
   switch the amplifier on: the amp follows sound above about -56 dBFS.
 
@@ -313,27 +313,27 @@ after 1, 2, 4, 8, 16, 32, then 60 seconds (it used to give up until the next reb
 `[audio] capture down, retrying` and then `capture recovered`. Sound returns by itself; players that dropped the
 audio track during the gap may need a reconnect.
 
-If you do not want the microphone at all (privacy, less work for the camera): `./akam audio mic off`, then power
+If you do not want the microphone at all (privacy, less work for the camera): `./openlsc audio mic off`, then power
 cycle the camera. With the microphone off the capture device is never opened and the stream has **no audio track**
 (video only), which every player accepts; a track that never carries data makes some players wait for it.
-`./akam audio` shows `Microphone: on` or `off`; `./akam audio mic on` and a reboot bring it back. The setting is
-`mic_enable` in `/etc/config/akam/audio_out`, saved like the speaker settings.
+`./openlsc audio` shows `Microphone: on` or `off`; `./openlsc audio mic on` and a reboot bring it back. The setting is
+`mic_enable` in `/etc/config/openlsc/audio_out`, saved like the speaker settings.
 
 ## The camera clock is wrong (1970 or the build date)
 
 The camera has no battery clock: it starts in the past after every power cut. Nothing sets it unless you ask:
-`./akam ntp set ntp.example.net` (you choose the server: there is no default one; your router's address works, up to 3 servers) makes it ask those servers at start-up
-and every 6 hours (UDP 123, outgoing only); `./akam ntp status` shows the clock and `./akam ntp off` removes the
-setting. If `./akam ntp status` still shows a year near 1970, the camera cannot reach the server (outgoing UDP 123 is blocked, or the name does not resolve): try your router's address or an IPv4 address. Without a clock
+`./openlsc ntp set ntp.example.net` (you choose the server: there is no default one; your router's address works, up to 3 servers) makes it ask those servers at start-up
+and every 6 hours (UDP 123, outgoing only); `./openlsc ntp status` shows the clock and `./openlsc ntp off` removes the
+setting. If `./openlsc ntp status` still shows a year near 1970, the camera cannot reach the server (outgoing UDP 123 is blocked, or the name does not resolve): try your router's address or an IPv4 address. Without a clock
 the RTCP sender reports carry a wrong date; the video itself is not affected. `GET sys.time_set` on port 8091 is
-`1` once the year is 2024 or later. The helper is `/usr/sbin/akam_ntp.sh`, it logs to `/tmp/akam_ntp.log`.
+`1` once the year is 2024 or later. The helper is `/usr/sbin/openlsc_ntp.sh`, it logs to `/tmp/openlsc_ntp.log`.
 
 ## Port 8091 refuses SET ("read-only mode")
 
-`SET`, `SAVE` and `RESET` from another machine answer `ERR read-only mode, see akam_debug.sh`: this is by design,
+`SET`, `SAVE` and `RESET` from another machine answer `ERR read-only mode, see openlsc_debug.sh`: this is by design,
 the port has no password. Reading (`LIST`, `GET`) always works. To change settings from the PC (for example with the
-tuning tool), open debug mode for a while with `./akam debug on [MINUTES]` (default 60, up to 1440), and close it
-with `./akam debug off`; it also ends at the timeout and at every reboot. For everyday settings use `./akam led`,
+tuning tool), open debug mode for a while with `./openlsc debug on [MINUTES]` (default 60, up to 1440), and close it
+with `./openlsc debug off`; it also ends at the timeout and at every reboot. For everyday settings use `./openlsc led`,
 `audio`, `picture` and `video`, which write from the camera itself. While debug mode is on, the log lines and the
 Wi-Fi name and MAC address on 8091 are visible to the network too.
 
@@ -342,8 +342,8 @@ Wi-Fi name and MAC address on 8091 are visible to the network too.
 In a root shell on the camera (UART, or the maintenance telnet on port 24):
 
 ```sh
-cat /tmp/akam_respawn        # count=<short runs in a row> total=<exits since boot> last_rc=<code> last_run=<s>
-cat /tmp/akam_wrapper.log    # one line per exit of ak_rtsp (also in syslog: logread | grep akam_wrapper)
+cat /tmp/openlsc_respawn        # count=<short runs in a row> total=<exits since boot> last_rc=<code> last_run=<s>
+cat /tmp/openlsc_wrapper.log    # one line per exit of ak_rtsp (also in syslog: logread | grep openlsc_wrapper)
 ```
 
 `total` is how many times `ak_rtsp` ended since the camera booted (the files are in RAM, they restart at 0 after a
@@ -361,7 +361,7 @@ Lines lost by the console tee (a console that cannot keep up): `ak_rtsp ctl GET 
 The camera keeps its syslog in RAM: up to 4 files of 200 KB (`/var/log/messages`, `messages.0` to `messages.2`),
 read with `logread` or `cat`. The vendor kernel drivers are very chatty (a line for every LED write, bursts of
 identical encoder errors while the Wi-Fi is bad), so the stock `klogd` filled these files in about five minutes.
-The image therefore starts `ak_rtsp klog` (shown as `akam_klog` in `ps`) instead of `klogd -n`:
+The image therefore starts `ak_rtsp klog` (shown as `openlsc_klog` in `ps`) instead of `klogd -n`:
 
 - the LED driver trace (`gpio_led_set value=...`) is dropped;
 - a kernel message that repeats is written once, then counted: you get one line such as
@@ -370,19 +370,19 @@ The image therefore starts `ak_rtsp klog` (shown as `akam_klog` in `ps`) instead
   `sh (102): drop_caches: 3` are the same message;
 - everything else is forwarded unchanged with its original priority (`kern.err` stays `kern.err`).
 
-If a signal kills it, it is restarted (up to 5 crashes in a row; a run longer than a minute resets the count and a plain `kill` is not counted); if it cannot start or keeps crashing, the stock `klogd -n` runs instead (`./akam`'s `akam_hwcheck.sh` warns about it). Check with
+If a signal kills it, it is restarted (up to 5 crashes in a row; a run longer than a minute resets the count and a plain `kill` is not counted); if it cannot start or keeps crashing, the stock `klogd -n` runs instead (`./openlsc`'s `openlsc_hwcheck.sh` warns about it). Check with
 `ps | grep klog`. Kernel messages are also still on the serial console and in `dmesg`, unfiltered.
 
 ## The camera falls off the Wi-Fi and does not come back
 
-`akam_net.sh` checks `wpa_supplicant`, `udhcpc` and the IPv4 address of `wlan0` every 30 seconds and restarts what is
-missing, waiting longer between attempts (30 s up to 5 min). Its log: `cat /tmp/akam_net.log` (also in syslog). It
-does nothing at all if `/etc/config/wpa_supplicant.conf` does not exist. `/usr/sbin/akam_net.sh status` says whether
+`openlsc_net.sh` checks `wpa_supplicant`, `udhcpc` and the IPv4 address of `wlan0` every 30 seconds and restarts what is
+missing, waiting longer between attempts (30 s up to 5 min). Its log: `cat /tmp/openlsc_net.log` (also in syslog). It
+does nothing at all if `/etc/config/wpa_supplicant.conf` does not exist. `/usr/sbin/openlsc_net.sh status` says whether
 it runs. If the router was off for a while the camera should be back within about five minutes after the router is
 up; if not, send that log.
 
 ## Still stuck
 
-Run `./akam status`, read the end of the log in `~/.local/state/akam/`, and open an issue on the
+Run `./openlsc status`, read the end of the log in `~/.local/state/openlsc/`, and open an issue on the
 project's repository with the step name and the (redacted) log. Never attach your backup or keys. For
 a camera that no longer boots, see [recovery](manual/flash-and-restore.md#5-restore).

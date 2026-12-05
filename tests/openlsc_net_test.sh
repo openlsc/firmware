@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Host tests for akam_net.sh (camera Wi-Fi supervisor), run under the pinned BusyBox sh when available.
+# Host tests for openlsc_net.sh (camera Wi-Fi supervisor), run under the pinned BusyBox sh when available.
 # ps, wpa_supplicant, udhcpc, ifconfig, kill, sleep and logger are stubs driven by files in a work dir:
 # nothing touches a real process or network.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-NET=$REPO/firmware/board/av130/akam_net.sh
+NET=$REPO/firmware/board/av130/openlsc_net.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif command -v busybox >/dev/null 2>&1; then SH_UNDER_TEST="busybox sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -32,7 +32,7 @@ cat >"$STUBS/ps" <<'EOF'
 echo "  PID USER       VSZ STAT COMMAND"
 echo "    1 root      1000 S    init"
 [ -e "$FAKE/wpa_up" ] && echo "  101 root      3000 S    wpa_supplicant -Dnl80211 -i wlan0 -c /etc/config/wpa_supplicant.conf -B"
-[ -e "$FAKE/dhcp_up" ] && echo "  102 root      1000 S    udhcpc -i wlan0 -x hostname:akam"
+[ -e "$FAKE/dhcp_up" ] && echo "  102 root      1000 S    udhcpc -i wlan0 -x hostname:openlsc"
 echo "  103 root      1000 S    grep wpa_supplicant"
 exit 0
 EOF
@@ -87,12 +87,12 @@ new_env() {
 run_net() {
     _c=$1
     shift
-    env FAKE="$E/fake" AKAM_ROOT="$E" AKAM_TMP_DIR="$E/tmp" AKAM_NET_MAX_CYCLES="$_c" AKAM_KILL="$STUBS/kill" \
-        AKAM_LOGGER="${LOGGER_FOR_TEST:-$STUBS/logger}" PATH="$STUBS:$PATH" "$@" \
+    env FAKE="$E/fake" OPENLSC_ROOT="$E" OPENLSC_TMP_DIR="$E/tmp" OPENLSC_NET_MAX_CYCLES="$_c" OPENLSC_KILL="$STUBS/kill" \
+        OPENLSC_LOGGER="${LOGGER_FOR_TEST:-$STUBS/logger}" PATH="$STUBS:$PATH" "$@" \
         "${SHCMD[@]}" "$NET" start 2>&1
 }
 count() { grep -c "$1" "$E/fake/calls" 2>/dev/null || true; }
-lc() { grep -c "$1" "$E/tmp/akam_net.log" 2>/dev/null || true; }
+lc() { grep -c "$1" "$E/tmp/openlsc_net.log" 2>/dev/null || true; }
 
 # 1. no wpa_supplicant.conf: touches nothing
 new_env noconf
@@ -112,7 +112,7 @@ eq "healthy: udhcpc not started" "$(count '^udhcpc')" 0
 eq "healthy: 5 sleeps of 30 s (low CPU loop)" "$(count '^sleep 30$')" 5
 eq "healthy: first call is the sleep (never races the wrapper bring-up)" "$(grep -v "^logger" "$E/fake/calls" | head -1)" "sleep 30"
 
-# 3. everything down: both daemons started, with the hostname helper absent -> "akam"
+# 3. everything down: both daemons started, with the hostname helper absent -> "openlsc"
 new_env alldown
 run_net 2 >/dev/null
 eq "all down: wpa_supplicant started once" "$(count '^wpa_supplicant')" 1
@@ -122,7 +122,7 @@ case $(grep '^wpa_supplicant' "$E/fake/calls") in
 esac
 eq "all down: udhcpc started once" "$(count '^udhcpc')" 1
 case $(grep '^udhcpc' "$E/fake/calls") in
-    *"-i wlan0 -x hostname:akam"*) ok "all down: udhcpc with the default DHCP hostname" ;;
+    *"-i wlan0 -x hostname:openlsc"*) ok "all down: udhcpc with the default DHCP hostname" ;;
     *) ko "all down: udhcpc command line" ;;
 esac
 eq "all down then healthy on the next check: no second start" "$(count '^wpa_supplicant')" 1
@@ -161,7 +161,7 @@ new_env backoff
 run_net 21 FAKE_WPA_FAIL=1 >/dev/null
 eq "backoff: attempts at checks 1,3,6,11,20 only" "$(lc 'repair attempt')" 5
 eq "backoff: wpa_supplicant attempted 5 times, not 21" "$(count '^wpa_supplicant')" 5
-last=$(grep 'repair attempt' "$E/tmp/akam_net.log" | tail -1)
+last=$(grep 'repair attempt' "$E/tmp/openlsc_net.log" | tail -1)
 case $last in *"check 20"*"attempt 5"*) ok "backoff: last attempt is at check 20" ;; *) ko "backoff: last attempt line: $last" ;; esac
 
 # 8. cap: gap never exceeds 10 checks (5 minutes)
@@ -178,67 +178,67 @@ rm -f "$E/fake/calls"; : >"$E/fake/calls"
 run_net 2 >/dev/null
 eq "healthy again: nothing started" "$(count '^wpa_supplicant')" 0
 
-# 10. anti-duplicate: a live holder whose cmdline says akam_net stops a second supervisor
+# 10. anti-duplicate: a live holder whose cmdline says openlsc_net stops a second supervisor
 new_env dup
-mkdir -p "$E/proc/$$" "$E/tmp/akam_net.lock"
-printf 'sh\0/usr/sbin/akam_net.sh\0start\0' >"$E/proc/$$/cmdline"
-echo $$ >"$E/tmp/akam_net.lock/pid"
-out=$(run_net 3 AKAM_PROC_DIR="$E/proc")
+mkdir -p "$E/proc/$$" "$E/tmp/openlsc_net.lock"
+printf 'sh\0/usr/sbin/openlsc_net.sh\0start\0' >"$E/proc/$$/cmdline"
+echo $$ >"$E/tmp/openlsc_net.lock/pid"
+out=$(run_net 3 OPENLSC_PROC_DIR="$E/proc")
 eq "duplicate: no loop (no sleep)" "$(count '^sleep')" 0
 case $out in *) ;; esac
 eq "duplicate: refusal logged" "$(lc 'another instance')" 1
 
-# 11. stale lock (dead pid, or a live pid that is not akam_net) is taken over
+# 11. stale lock (dead pid, or a live pid that is not openlsc_net) is taken over
 new_env stale
-mkdir -p "$E/tmp/akam_net.lock" "$E/proc/$$"
-echo 99999999 >"$E/tmp/akam_net.lock/pid"
+mkdir -p "$E/tmp/openlsc_net.lock" "$E/proc/$$"
+echo 99999999 >"$E/tmp/openlsc_net.lock/pid"
 printf 'bash\0' >"$E/proc/$$/cmdline"
-run_net 2 AKAM_PROC_DIR="$E/proc" >/dev/null
+run_net 2 OPENLSC_PROC_DIR="$E/proc" >/dev/null
 eq "stale lock (dead pid): takes over" "$(count '^sleep 30$')" 2
 new_env stale2
-mkdir -p "$E/tmp/akam_net.lock" "$E/proc/$$"
-echo $$ >"$E/tmp/akam_net.lock/pid"
+mkdir -p "$E/tmp/openlsc_net.lock" "$E/proc/$$"
+echo $$ >"$E/tmp/openlsc_net.lock/pid"
 printf 'bash\0' >"$E/proc/$$/cmdline"
-run_net 2 AKAM_PROC_DIR="$E/proc" >/dev/null
+run_net 2 OPENLSC_PROC_DIR="$E/proc" >/dev/null
 eq "stale lock (pid reused by another program): takes over" "$(count '^sleep 30$')" 2
-if [ ! -d "$E/tmp/akam_net.lock" ]; then ok "lock removed on exit"; else ko "lock removed on exit"; fi
+if [ ! -d "$E/tmp/openlsc_net.lock" ]; then ok "lock removed on exit"; else ko "lock removed on exit"; fi
 
 # 12. log cap
 new_env logcap
-for i in $(seq 1 130); do echo "old line $i" >>"$E/tmp/akam_net.log"; done
+for i in $(seq 1 130); do echo "old line $i" >>"$E/tmp/openlsc_net.log"; done
 run_net 1 >/dev/null
-n=$(wc -l <"$E/tmp/akam_net.log")
+n=$(wc -l <"$E/tmp/openlsc_net.log")
 if [ "$n" -le 101 ]; then ok "log capped ($n lines)"; else ko "log not capped ($n lines)"; fi
 
-# 12b. every /tmp/akam_*.log stays capped (G09), every second check, also on a wired camera (no wpa conf)
+# 12b. every /tmp/openlsc_*.log stays capped (G09), every second check, also on a wired camera (no wpa conf)
 new_env logcapall
 rm -f "$E/etc/config/wpa_supplicant.conf"
-for i in $(seq 1 3000); do echo "akam_relay: connect to 192.0.2.9 failed, attempt $i"; done >"$E/tmp/akam_relay.log"
-ino_before=$(stat -c %i "$E/tmp/akam_relay.log")
-for i in $(seq 1 90); do printf 'akam_ntp: %0900d\n' "$i"; done >"$E/tmp/akam_ntp.log" # under 100 lines, over 64 KiB
-for i in $(seq 1 10); do echo "akam_wrapper line $i"; done >"$E/tmp/akam_wrapper.log"
+for i in $(seq 1 3000); do echo "openlsc_relay: connect to 192.0.2.9 failed, attempt $i"; done >"$E/tmp/openlsc_relay.log"
+ino_before=$(stat -c %i "$E/tmp/openlsc_relay.log")
+for i in $(seq 1 90); do printf 'openlsc_ntp: %0900d\n' "$i"; done >"$E/tmp/openlsc_ntp.log" # under 100 lines, over 64 KiB
+for i in $(seq 1 10); do echo "openlsc_wrapper line $i"; done >"$E/tmp/openlsc_wrapper.log"
 run_net 1 >/dev/null
-eq "first check: logs not capped yet" "$(wc -l <"$E/tmp/akam_relay.log" | tr -d ' ')" 3000
+eq "first check: logs not capped yet" "$(wc -l <"$E/tmp/openlsc_relay.log" | tr -d ' ')" 3000
 run_net 2 >/dev/null
-n=$(wc -l <"$E/tmp/akam_relay.log")
+n=$(wc -l <"$E/tmp/openlsc_relay.log")
 if [ "$n" -le 100 ]; then ok "relay log trimmed ($n lines)"; else ko "relay log not trimmed ($n lines)"; fi
-if grep -q 'attempt 3000$' "$E/tmp/akam_relay.log"; then ok "relay log keeps the newest lines"; else ko "relay log keeps the newest lines"; fi
-eq "relay log trimmed in place (same inode)" "$(stat -c %i "$E/tmp/akam_relay.log")" "$ino_before"
-if [ "$(wc -c <"$E/tmp/akam_ntp.log")" -le 65536 ]; then ok "a log over 64 KiB with few lines is trimmed"; else ko "a log over 64 KiB with few lines is trimmed"; fi
-eq "a small log is left alone" "$(wc -l <"$E/tmp/akam_wrapper.log" | tr -d ' ')" 10
+if grep -q 'attempt 3000$' "$E/tmp/openlsc_relay.log"; then ok "relay log keeps the newest lines"; else ko "relay log keeps the newest lines"; fi
+eq "relay log trimmed in place (same inode)" "$(stat -c %i "$E/tmp/openlsc_relay.log")" "$ino_before"
+if [ "$(wc -c <"$E/tmp/openlsc_ntp.log")" -le 65536 ]; then ok "a log over 64 KiB with few lines is trimmed"; else ko "a log over 64 KiB with few lines is trimmed"; fi
+eq "a small log is left alone" "$(wc -l <"$E/tmp/openlsc_wrapper.log" | tr -d ' ')" 10
 if ls "$E"/tmp/*.tmp >/dev/null 2>&1; then ko "no temporary file left"; else ok "no temporary file left"; fi
 
 # 13. no logger: file only, nothing fails
 new_env nologger
-run_net 1 AKAM_LOGGER=/nonexistent/logger >/dev/null
+run_net 1 OPENLSC_LOGGER=/nonexistent/logger >/dev/null
 eq "no logger: log file still written" "$(( $(lc 'start') > 0 ))" 1
 
 # 14. status
 new_env status
-out=$(env AKAM_ROOT="$E" AKAM_TMP_DIR="$E/tmp" "${SHCMD[@]}" "$NET" status 2>&1); rc=$?
+out=$(env OPENLSC_ROOT="$E" OPENLSC_TMP_DIR="$E/tmp" "${SHCMD[@]}" "$NET" status 2>&1); rc=$?
 eq "status without a supervisor: exit 1" "$rc" 1
 case $out in *"not running"*) ok "status text" ;; *) ko "status text ($out)" ;; esac
-out=$(env AKAM_ROOT="$E" AKAM_TMP_DIR="$E/tmp" "${SHCMD[@]}" "$NET" bogus 2>&1); rc=$?
+out=$(env OPENLSC_ROOT="$E" OPENLSC_TMP_DIR="$E/tmp" "${SHCMD[@]}" "$NET" bogus 2>&1); rc=$?
 eq "bad usage: exit 2" "$rc" 2
 
 # 15. syntax under the pinned shell, and BusyBox-only applets
@@ -247,5 +247,5 @@ if grep -nE '(^|[^a-z_])(pgrep|pkill|mktemp|tr )([^a-z_]|$)' "$NET" | grep -v '^
     ko "uses an applet missing on the camera"
 else ok "no pgrep/pkill/mktemp/tr"; fi
 
-echo "akam_net_test: $PASS passed, $FAIL failed"
+echo "openlsc_net_test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test HTTP server for akam_fetch_test.sh and akam_ota_indoor_test.sh: serves files from DIR on 127.0.0.1 and
+"""Test HTTP server for openlsc_fetch_test.sh and openlsc_ota_indoor_test.sh: serves files from DIR on 127.0.0.1 and
 writes the port it got to PORTFILE. Special paths:
   /redirect/NAME        302 to /NAME (relative Location)
   /redirect-abs/NAME    301 to http://127.0.0.1:PORT/NAME

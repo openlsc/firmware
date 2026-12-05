@@ -1,26 +1,26 @@
-# Single source of truth for the Akam files that go into the firmware image.
+# Single source of truth for the OpenLSC files that go into the firmware image.
 #
 # make_kit.sh reads this list to build the kit's overlay/ and patches/; tests/kit_test.sh
 # builds an image with firmware/board/av130/build_firmware.sh and fails when the image and this
 # list disagree (paths, modes, links), so the two code paths cannot drift apart.
-# Binaries (bin/ak_rtsp, bin/camera-relay, bin/flash_tool, bin/akam-verify) and licences (local/akam/LICENSE.*) are
+# Binaries (bin/ak_rtsp, bin/camera-relay, bin/flash_tool, bin/openlsc-verify) and licences (local/openlsc/LICENSE.*) are
 # built from variables in both scripts and are covered by the same test.
 #
 # Format, fields separated by one space:
 #   file <mode> <kit path> <image path> <source in the repository>
 #   link <target> <kit path> <image path>
 file 755 overlay/sbin/ak_rtsp_wrapper.sh sbin/ak_rtsp_wrapper.sh firmware/board/av130/ak_rtsp_wrapper.sh
-file 755 overlay/sbin/akam_hostname.sh sbin/akam_hostname.sh firmware/board/av130/akam_hostname.sh
-file 755 overlay/sbin/akam_rtsp_auth.sh sbin/akam_rtsp_auth.sh firmware/board/av130/akam_rtsp_auth.sh
-file 755 overlay/sbin/akam_debug.sh sbin/akam_debug.sh firmware/board/av130/akam_debug.sh
-file 755 overlay/sbin/akam_net.sh sbin/akam_net.sh firmware/board/av130/akam_net.sh
-file 755 overlay/sbin/akam_ntp.sh sbin/akam_ntp.sh firmware/board/av130/akam_ntp.sh
-file 755 overlay/sbin/akam_mqtt.sh sbin/akam_mqtt.sh firmware/board/av130/akam_mqtt.sh
-file 755 overlay/sbin/akam_relay.sh sbin/akam_relay.sh firmware/board/av130/akam_relay.sh
-file 755 overlay/sbin/akam_wifi_apply.sh sbin/akam_wifi_apply.sh firmware/board/av130/akam_wifi_apply.sh
-file 755 overlay/bin/akam-ota bin/akam-ota firmware/board/av130/akam-ota
-file 644 overlay/local/akam/keys/release.pub local/akam/keys/release.pub keys/release-ed25519.pub
+file 755 overlay/sbin/openlsc_hostname.sh sbin/openlsc_hostname.sh firmware/board/av130/openlsc_hostname.sh
+file 755 overlay/sbin/openlsc_rtsp_auth.sh sbin/openlsc_rtsp_auth.sh firmware/board/av130/openlsc_rtsp_auth.sh
+file 755 overlay/sbin/openlsc_debug.sh sbin/openlsc_debug.sh firmware/board/av130/openlsc_debug.sh
+file 755 overlay/sbin/openlsc_net.sh sbin/openlsc_net.sh firmware/board/av130/openlsc_net.sh
+file 755 overlay/sbin/openlsc_ntp.sh sbin/openlsc_ntp.sh firmware/board/av130/openlsc_ntp.sh
+file 755 overlay/sbin/openlsc_mqtt.sh sbin/openlsc_mqtt.sh firmware/board/av130/openlsc_mqtt.sh
+file 755 overlay/sbin/openlsc_relay.sh sbin/openlsc_relay.sh firmware/board/av130/openlsc_relay.sh
+file 755 overlay/sbin/openlsc_wifi_apply.sh sbin/openlsc_wifi_apply.sh firmware/board/av130/openlsc_wifi_apply.sh
+file 755 overlay/bin/openlsc-ota bin/openlsc-ota firmware/board/av130/openlsc-ota
+file 644 overlay/local/openlsc/keys/release.pub local/openlsc/keys/release.pub keys/release-ed25519.pub
 file 644 overlay/local/_ht_process.ini local/_ht_process.ini firmware/board/av130/_ht_process.ini
 file 755 patches/patch_service_sh.sh - firmware/board/av130/patch_service_sh.sh
 file 755 patches/patch_ethernet_hostname.sh - firmware/board/av130/patch_ethernet_hostname.sh
-file 755 scripts/hwcheck/akam_hwcheck.sh - tools/hw_tests/akam_hwcheck.sh
+file 755 scripts/hwcheck/openlsc_hwcheck.sh - tools/hw_tests/openlsc_hwcheck.sh

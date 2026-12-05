@@ -10,11 +10,11 @@
 #   bootstrap.sh [--print-plan] [--offline]
 #     --print-plan  show what would be fetched for this host; download and write nothing
 #     --offline     never touch the network: use tools/.cache (and an existing firmware/smolrtsp)
-#                   only; fail clearly if something is missing (also: AKAM_OFFLINE=1)
+#                   only; fail clearly if something is missing (also: OPENLSC_OFFLINE=1)
 # Transient failures (HTTP 5xx, 429, network errors) are retried with exponential backoff:
-# AKAM_RETRY_MAX attempts (default 5), AKAM_RETRY_SLEEP initial delay in seconds (default 2).
-# Other environment: DEPS_LOCK (alternative lock file), AKAM_CURL (curl command, tests),
-# AKAM_HOST_ARCH (override uname -m, tests).
+# OPENLSC_RETRY_MAX attempts (default 5), OPENLSC_RETRY_SLEEP initial delay in seconds (default 2).
+# Other environment: DEPS_LOCK (alternative lock file), OPENLSC_CURL (curl command, tests),
+# OPENLSC_HOST_ARCH (override uname -m, tests).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,7 +29,7 @@ die() { echo "bootstrap: error: $*" >&2; exit 1; }
 log() { echo "bootstrap: $*"; }
 
 plan=0
-offline="${AKAM_OFFLINE:-0}"
+offline="${OPENLSC_OFFLINE:-0}"
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --print-plan) plan=1 ;;
@@ -43,9 +43,9 @@ done
 cache="$root/tools/.cache"
 toolchain="$root/tools/.toolchain"
 smol="$root/firmware/smolrtsp"
-curl_cmd="${AKAM_CURL:-curl}"
-retry_max="${AKAM_RETRY_MAX:-5}"
-retry_sleep="${AKAM_RETRY_SLEEP:-2}"
+curl_cmd="${OPENLSC_CURL:-curl}"
+retry_max="${OPENLSC_RETRY_MAX:-5}"
+retry_sleep="${OPENLSC_RETRY_SLEEP:-2}"
 
 # --- host selection ---------------------------------------------------------
 [ "$(uname -s)" = Linux ] || die "unsupported OS $(uname -s): only Linux (Arch, Debian/Ubuntu) is supported"
@@ -209,7 +209,7 @@ for name in slice99 metalang99 datatype99 interface99; do
     url="${!url_v}"
     sha="${!sha_v}"
     dest="$deps/$name-src"
-    if [ "$(cat "$dest/.akam-dep" 2>/dev/null || true)" = "$tag $sha" ]; then
+    if [ "$(cat "$dest/.openlsc-dep" 2>/dev/null || true)" = "$tag $sha" ]; then
         log "$name $tag already in place"
         continue
     fi
@@ -218,7 +218,7 @@ for name in slice99 metalang99 datatype99 interface99; do
     rm -rf "$dest"
     mkdir -p "$dest"
     tar -xzf "$archive" -C "$dest" --strip-components=1
-    echo "$tag $sha" > "$dest/.akam-dep"
+    echo "$tag $sha" > "$dest/.openlsc-dep"
     log "$name $tag extracted"
 done
 

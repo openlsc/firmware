@@ -3,7 +3,7 @@
 /* Pan and tilt motors of the LSC 3225730 (AV100 build only; other boards get stubs that answer nothing).
  *
  * The host loses power in every standby, and with it ak_motor's idea of where the motors are; they do not move
- * while unpowered. So the position is saved in /etc/config/akam/ptz after every move and handed back to the
+ * while unpowered. So the position is saved in /etc/config/openlsc/ptz after every move and handed back to the
  * driver (MOTOR_PARM) at start. Without a saved position the camera is "uncalibrated" and refuses moves until
  * SET ptz.calibrate 1, which homes both motors against their end stops (MOTOR_RESET, about 30 s) and leaves the
  * view in the middle of both ranges. Ranges and directions: ptz_logic.h.

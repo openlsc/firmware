@@ -1,10 +1,10 @@
 #!/bin/sh
-# akam_relay.sh -- keeps the camera relay client running: optional remote access through a relay the owner runs.
+# openlsc_relay.sh -- keeps the camera relay client running: optional remote access through a relay the owner runs.
 #
-# Installed as /usr/sbin/akam_relay.sh (mode 755):
-#   akam_relay.sh start    start the loop below, detached (ak_rtsp_wrapper.sh does this at boot); a no-op when it runs
-#   akam_relay.sh run      the loop itself, in the foreground
-#   akam_relay.sh status   identity present or not, whether the loop runs, the last log lines
+# Installed as /usr/sbin/openlsc_relay.sh (mode 755):
+#   openlsc_relay.sh start    start the loop below, detached (ak_rtsp_wrapper.sh does this at boot); a no-op when it runs
+#   openlsc_relay.sh run      the loop itself, in the foreground
+#   openlsc_relay.sh status   identity present or not, whether the loop runs, the last log lines
 # Exit status: 0 ok, 1 failure, 2 usage.
 #
 # The client is /usr/bin/camera-relay (firmware/relay: static, ARMv5, mbedTLS TLS 1.3 client). It dials the relay
@@ -13,7 +13,7 @@
 # server (8092, AV100 only) through it. ak_rtsp sees those connections as local (127.0.0.1), which is what lets the
 # owner's server use the loopback-only commands (ota.start, net.wifi_change). Protocol: specs/relay-protocol.md.
 #
-# Identity: /etc/config/akam/relay/ (CONFIG partition, persistent; directory 0700, keys 0600):
+# Identity: /etc/config/openlsc/relay/ (CONFIG partition, persistent; directory 0700, keys 0600):
 #   ca.pem cert.pem key.pem   required: the relay CA and this camera's certificate and key
 #   time-key                  optional: SHA-256 (hex) of the relay's public key, so a camera whose clock is unset
 #                             (no RTC) can take the time from the relay for its certificate checks
@@ -26,26 +26,26 @@
 # 10 minutes or more resets that) and starts it again. Log: /tmp/relay.log (RAM; the client's own output and one
 # line per start and exit, trimmed to the last 32 KB at each start), and syslog when `logger` exists.
 #
-# POSIX sh for the camera's BusyBox 1.30.1. All paths are prefixed by $AKAM_ROOT (empty on the camera) and the
-# commands are overridable, so tests/akam_relay_test.sh can run it with stubs.
+# POSIX sh for the camera's BusyBox 1.30.1. All paths are prefixed by $OPENLSC_ROOT (empty on the camera) and the
+# commands are overridable, so tests/openlsc_relay_test.sh can run it with stubs.
 
-AKAM_ROOT=${AKAM_ROOT:-}
-RELAY_DIR=${AKAM_RELAY_DIR:-$AKAM_ROOT/etc/config/akam/relay}
-TMP_DIR=${AKAM_TMP_DIR:-$AKAM_ROOT/tmp}
-RELAY_BIN=${AKAM_RELAY_BIN:-$AKAM_ROOT/usr/bin/camera-relay}
-LOG=${AKAM_RELAY_LOG:-$TMP_DIR/relay.log}
-LOCKDIR=$TMP_DIR/akam_relay.lock
-LOGGER=${AKAM_LOGGER:-logger}
-SLEEP=${AKAM_SLEEP:-sleep}
-PROC_DIR=${AKAM_PROC_DIR:-$AKAM_ROOT/proc}
-MAX_CYCLES=${AKAM_RELAY_MAX_CYCLES:-0} # 0 = forever (the tests set a number)
+OPENLSC_ROOT=${OPENLSC_ROOT:-}
+RELAY_DIR=${OPENLSC_RELAY_DIR:-$OPENLSC_ROOT/etc/config/openlsc/relay}
+TMP_DIR=${OPENLSC_TMP_DIR:-$OPENLSC_ROOT/tmp}
+RELAY_BIN=${OPENLSC_RELAY_BIN:-$OPENLSC_ROOT/usr/bin/camera-relay}
+LOG=${OPENLSC_RELAY_LOG:-$TMP_DIR/relay.log}
+LOCKDIR=$TMP_DIR/openlsc_relay.lock
+LOGGER=${OPENLSC_LOGGER:-logger}
+SLEEP=${OPENLSC_SLEEP:-sleep}
+PROC_DIR=${OPENLSC_PROC_DIR:-$OPENLSC_ROOT/proc}
+MAX_CYCLES=${OPENLSC_RELAY_MAX_CYCLES:-0} # 0 = forever (the tests set a number)
 STABLE_S=600
 LOG_KEEP=32768
 RTSP_PORT=554 # ak_rtsp on the AV130 (ak_rtsp.h); the client's default 8554 is the AV100's
 
 log() {
-    echo "akam_relay: $*" >>"$LOG" 2>/dev/null
-    command -v "$LOGGER" >/dev/null 2>&1 && "$LOGGER" -t akam_relay "$*" 2>/dev/null
+    echo "openlsc_relay: $*" >>"$LOG" 2>/dev/null
+    command -v "$LOGGER" >/dev/null 2>&1 && "$LOGGER" -t openlsc_relay "$*" 2>/dev/null
     return 0
 }
 
@@ -95,12 +95,12 @@ trim_log() {
 run() {
     if ! mkdir "$LOCKDIR" 2>/dev/null; then
         if running; then
-            echo "akam_relay: already running" >&2
+            echo "openlsc_relay: already running" >&2
             return 0
         fi
         rm -rf "$LOCKDIR"
         if ! mkdir "$LOCKDIR" 2>/dev/null; then
-            echo "akam_relay: cannot take $LOCKDIR" >&2
+            echo "openlsc_relay: cannot take $LOCKDIR" >&2
             return 1
         fi
     fi

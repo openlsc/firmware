@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Host tests for akam_debug.sh (camera script, run under busybox sh when available). A fake `ak_rtsp`
+# Host tests for openlsc_debug.sh (camera script, run under busybox sh when available). A fake `ak_rtsp`
 # plays "ak_rtsp ctl <line>" (it records the line and answers like the control port). Nothing touches
 # hardware.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-DBG=$REPO/firmware/board/av130/akam_debug.sh
+DBG=$REPO/firmware/board/av130/openlsc_debug.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif command -v busybox >/dev/null 2>&1; then SH_UNDER_TEST="busybox sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -40,7 +40,7 @@ case "$2 $3" in
 esac
 EOF
 chmod +x "$WORK/ak_rtsp"
-export FAKE_LOG=$WORK/log FAKE_STATE=$WORK/state AKAM_RTSP_BIN=$WORK/ak_rtsp
+export FAKE_LOG=$WORK/log FAKE_STATE=$WORK/state OPENLSC_RTSP_BIN=$WORK/ak_rtsp
 run() { "${SHCMD[@]}" "$DBG" "$@" 2>&1; }
 
 out=$(run status); rc=$?
@@ -75,8 +75,8 @@ eq "refusals never reached ak_rtsp" "$(wc -c <"$FAKE_LOG" | tr -d ' ')" 0
 out=$(FAKE_DEAD=1 run on); rc=$?
 eq "ak_rtsp not answering: exit 1" "$rc" 1
 case $out in *"did not accept"*) ok "ak_rtsp not answering: message" ;; *) ko "ak_rtsp not answering: message ($out)" ;; esac
-out=$(AKAM_RTSP_BIN=$WORK/missing run status); rc=$?
+out=$(OPENLSC_RTSP_BIN=$WORK/missing run status); rc=$?
 eq "ak_rtsp missing: exit 1" "$rc" 1
 
-echo "akam_debug_test: $PASS passed, $FAIL failed"
+echo "openlsc_debug_test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -20,7 +20,7 @@ after the kernel: the ISP tuning file, the kernel modules, `app_fast` and the in
    list order, starts the `*` files with the `v` parameters as hex arguments (`/mnt/app_fast 05 02 02 04`, before
    init), and unpacks the `#` payload as the initrd (legacy LZ4 + newc).
 4. AK_CONFIG (mtdblock10) is mounted at `/etc/jffs2` before user space. CONFIG (mtdblock8) is mounted by user space:
-   stock `app_boot` mounts it at `/tmp/usr_config`, OpenLSC's `main.sh` at `/etc/config/akam`.
+   stock `app_boot` mounts it at `/tmp/usr_config`, OpenLSC's `main.sh` at `/etc/config/openlsc`.
 
 ## Header grammar
 
@@ -77,31 +77,31 @@ build reads them from the owner's own stock dump.
 ### `main.sh` boot order
 
 1. Start `hbfeed` on netlink port 778, so the heartbeat runs from the first second.
-2. Mount CONFIG as JFFS2 at `/etc/config/akam`. If that fails, erase it once and retry; if it still fails, keep the
+2. Mount CONFIG as JFFS2 at `/etc/config/openlsc`. If that fails, erase it once and retry; if it still fails, keep the
    settings in RAM. Remove the stock Tuya files.
 3. Crash-loop guard: a counter on CONFIG counts consecutive short boots. After 4 in a row, run safe mode (rescue
    hook and a heartbeat-only window, no main program); retry the main program on every 5th short boot.
 4. `insmod ak_motor`, `ak_mmc` and `exfat` (stock `app_media` used to load them).
 5. Kill `app_fast` and wait until its encoder channel is gone from `/proc/venc/stat` (see
    [media.md](media.md#app_fast-and-the-stale-encoder)).
-6. Provision from the card's `akam/` directory: `wifi.env` (`SSID=`, `PASS=`), `mqtt.env` (`MQTT_HOST`,
+6. Provision from the card's `openlsc/` directory: `wifi.env` (`SSID=`, `PASS=`), `mqtt.env` (`MQTT_HOST`,
    `MQTT_PORT`, `MQTT_USER`, `MQTT_PASS`), `power.conf`, `ntp.conf`, `relay/` (`ca.pem`, `cert.pem`, `key.pem`,
    optional `address` and `time-key`) and `aic-mqtt.conf`. Each file is parsed rather than sourced, imported once
    into CONFIG (mode 0600 for secrets), then renamed `*.imported` on the card. Write default power settings when
    none exist.
-7. Guarded rescue: run `akam/rescue.sh` only if its MD5 is in the image's allowlist or in CONFIG's `rescue.md5`.
+7. Guarded rescue: run `openlsc/rescue.sh` only if its MD5 is in the image's allowlist or in CONFIG's `rescue.md5`.
    This is not cryptographic; it keeps stray card files from running as root.
 8. Send GET_MAC from port 779 until `iot0` has the board MAC (see [oslink.md](oslink.md#get_mac-0x25-and-the-iot0-address)).
 9. Hand the heartbeat to the main program. If it exits, `hbfeed` takes the heartbeat back.
 10. Once the main program reports the network, send `0x62 01` and start the relay client (restarted while the main
     program runs).
 11. Reset the short-boot counter on a wake from sleep, on a sleep request, or once the main program has run 60 s.
-12. Field log: the tails of this boot's logs go to `akam/log/` on the card every 15 s; the three previous boots are
-    kept, plus the last boot with an unusual wake reason and the last boot without a network. `akam/logs/` on the
+12. Field log: the tails of this boot's logs go to `openlsc/log/` on the card every 15 s; the three previous boots are
+    kept, plus the last boot with an unusual wake reason and the last boot without a network. `openlsc/logs/` on the
     card additionally turns on a 3 s log mirror for bench work.
 
 **Fallback sleep.** In safe mode and after a main-program exit, the heartbeat runs only for a 3-minute rescue
-window. A rescue script can create `/tmp/akam.hold` to extend it to at most 30 minutes. Then `osl` sends the same
+window. A rescue script can create `/tmp/openlsc.hold` to extend it to at most 30 minutes. Then `osl` sends the same
 0x18 deep-sleep frame the main program uses. If the board is still awake 20 s later, the heartbeat stays off and
 the AIC resets it. Either way the board reaches a next boot, so the retry happens and a stuck host cannot drain
 the battery. Safe mode has no Wi-Fi (only the main program drives it), so recovery there is through the card and

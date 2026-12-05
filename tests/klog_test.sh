@@ -67,18 +67,18 @@ fallback_case "short runs (59 s) do not reset: klogd after the fifth" "139:59 13
 [ "$sh_fail" = 0 ]
 
 # The documented way to restart the video service by hand kills the streamer but never the filter,
-# although `pidof ak_rtsp` lists both (same exe). Two real processes: one shows akam_klog in its cmdline.
+# although `pidof ak_rtsp` lists both (same exe). Two real processes: one shows openlsc_klog in its cmdline.
 # shellcheck disable=SC2016  # the command runs in the child shell
-RESTART='for p in $(pidof ak_rtsp); do grep -qa akam_klog /proc/$p/cmdline || kill $p; done'
+RESTART='for p in $(pidof ak_rtsp); do grep -qa openlsc_klog /proc/$p/cmdline || kill $p; done'
 printf '#!/bin/sh\necho "$PIDS"\n' >"$WORK/stubs/pidof"
 chmod +x "$WORK/stubs/pidof"
 ( exec -a ak_rtsp sleep 120 ) & STREAMER=$!
-( exec -a akam_klog sleep 120 ) & FILTER=$!
+( exec -a openlsc_klog sleep 120 ) & FILTER=$!
 cleanup_pids() { kill "$STREAMER" "$FILTER" 2>/dev/null || true; wait 2>/dev/null || true; }
 trap 'cleanup_pids; rm -rf "$WORK"' EXIT
 sleep 0.3
 PIDS="$STREAMER $FILTER" PATH="$WORK/stubs:$PATH" sh -c "$RESTART"
 sleep 0.3
 if kill -0 "$STREAMER" 2>/dev/null; then echo "  FAIL - restart command did not stop the streamer"; exit 1; fi
-if kill -0 "$FILTER" 2>/dev/null; then echo "  ok   - restart command killed the streamer and left the akam_klog process alone"; else echo "  FAIL - restart command killed the kernel log filter"; exit 1; fi
+if kill -0 "$FILTER" 2>/dev/null; then echo "  ok   - restart command killed the streamer and left the openlsc_klog process alone"; else echo "  FAIL - restart command killed the kernel log filter"; exit 1; fi
 cleanup_pids

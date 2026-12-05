@@ -9,11 +9,11 @@
  *   GET <param>           -> "<param>=<value>" or "ERR ..."
  *   SET <param> <value>   -> "OK <param>=<value>" or "ERR ..."
  *   DEBUG on [min]|off|status  (loopback only) -> remote writes allowed for min minutes
- *   MQTT reload|test      (loopback only) -> "OK mqtt.state=<state>" re-reads /etc/config/akam/mqtt and starts/stops the
+ *   MQTT reload|test      (loopback only) -> "OK mqtt.state=<state>" re-reads /etc/config/openlsc/mqtt and starts/stops the
  *                         MQTT client (mqtt_svc.h); "OK mqtt.test=running" starts a one-shot broker test whose result
  *                         is "GET mqtt.test" (running|ok|error:<reason>); GET mqtt.state and mqtt.stats are readable by all
  * Read-only by default: SET (and SAVE/RESET) from a non-loopback peer answer
- * "ERR read-only mode, see akam_debug.sh" unless DEBUG is on (RAM-only flag, off at start,
+ * "ERR read-only mode, see openlsc_debug.sh" unless DEBUG is on (RAM-only flag, off at start,
  * auto-off after 60 min by default). Loopback peers always may write.
  * Async log lines (tee'd from stdout) are pushed on the same connection
  * (loopback peers only, or any peer while DEBUG is on; a remote reader without DEBUG gets none, and

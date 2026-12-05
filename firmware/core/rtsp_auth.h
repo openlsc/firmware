@@ -4,8 +4,10 @@
  * host (tests/native/rtsp_auth_test.c) and wired to the RTSP server in rtsp.c.
  *
  * Credentials live in a file on the camera's persistent CONFIG partition:
- *   /etc/config/akam/rtsp_auth       one line:  user:akam:<HA1 in lowercase hex>
- * with HA1 = MD5("user:akam:password"). The password itself is never stored.
+ *   /etc/config/openlsc/rtsp_auth       one line:  user:realm:<HA1 in lowercase hex>
+ * with HA1 = MD5("user:realm:password"). The password itself is never stored. New credentials use the realm
+ * RTSP_AUTH_REALM ("openlsc"); the challenge always names the realm of the file, because HA1 depends on it: a camera
+ * migrated from an Akam install keeps its file with the realm "akam" and its clients keep working.
  * The file is read again on every protected request:
  *   absent                -> RTSP_AUTH_OFF     (no authentication, the default)
  *   present and valid     -> RTSP_AUTH_ON      (Digest required)
@@ -17,9 +19,10 @@
 #include <stdint.h>
 
 #ifndef RTSP_AUTH_PATH /* tests point it at a temporary file */
-#define RTSP_AUTH_PATH "/etc/config/akam/rtsp_auth"
+#define RTSP_AUTH_PATH "/etc/config/openlsc/rtsp_auth"
 #endif
-#define RTSP_AUTH_REALM "akam"
+#define RTSP_AUTH_REALM "openlsc"   /* realm for NEW credentials (the helper scripts and the installer write it) */
+#define RTSP_AUTH_REALM_MAX 31     /* realm of a file: 1 to 31 of A-Z a-z 0-9 . _ - */
 #define RTSP_AUTH_USER_MAX 32
 #define RTSP_AUTH_NONCE_HEX 32
 /* A nonce can be used to authenticate for this long after it was issued. */
@@ -41,6 +44,7 @@ typedef struct {
     const char *path;
     rtsp_auth_mode_t mode;
     char user[RTSP_AUTH_USER_MAX + 1];
+    char realm[RTSP_AUTH_REALM_MAX + 1];   /* from the file: the challenge names it */
     char ha1[33];
     unsigned generation;     /* bumped whenever mode, user or HA1 changes */
     bool loaded;
@@ -89,8 +93,9 @@ void rtsp_auth_db_init(rtsp_auth_db_t *db, const char *path);
 rtsp_auth_mode_t rtsp_auth_db_refresh(rtsp_auth_db_t *db);
 /* Current mode without re-reading the file (locked read). */
 rtsp_auth_mode_t rtsp_auth_db_mode(rtsp_auth_db_t *db);
-/* Parse the content of a credentials file (exposed for tests): 0 = valid. */
-int rtsp_auth_parse_file(const char *text, size_t len, char *user, char *ha1);
+/* Parse the content of a credentials file (exposed for tests): 0 = valid. user, realm and ha1 receive NUL-terminated
+ * copies (sizes RTSP_AUTH_USER_MAX + 1, RTSP_AUTH_REALM_MAX + 1, 33). */
+int rtsp_auth_parse_file(const char *text, size_t len, char *user, char *realm, char *ha1);
 
 void rtsp_auth_conn_init(rtsp_auth_conn_t *c);
 

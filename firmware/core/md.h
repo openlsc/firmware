@@ -7,7 +7,7 @@
  * driver keeps writing (those frames cannot be dequeued, see vi.c), and runs md_logic on it. The result is
  * published on the control port so that a recorder can stay disconnected until something moves:
  *
- *   md.enabled      0 | 1                 saved in /etc/config/akam/md (loopback SET), default 0: off
+ *   md.enabled      0 | 1                 saved in /etc/config/openlsc/md (loopback SET), default 0: off
  *                                         until the owner turns it on (no thread work, no buffer)
  *   md.sensitivity  low | medium | high   saved likewise, default medium
  *   md.state        0 | 1                 1 from the start of motion until 5 s after the last moving sample

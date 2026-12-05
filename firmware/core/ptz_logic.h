@@ -26,7 +26,7 @@ int ptz_clamp(int v, int lo, int hi);
  * shown with the given flip and mirror (orient.h). */
 void ptz_view_to_motor(int dx, int dy, int flip, int mirror, int *dpan, int *dtilt);
 
-/* The saved position, /etc/config/akam/ptz: "pan=N\ntilt=N\n". parse returns 0 when both are present and inside
+/* The saved position, /etc/config/openlsc/ptz: "pan=N\ntilt=N\n". parse returns 0 when both are present and inside
  * the usable ranges (the camera has been calibrated and the position is believable), -1 otherwise. */
 int ptz_state_parse(const char *text, int *pan, int *tilt);
 int ptz_state_format(int pan, int tilt, char *out, int cap);

@@ -52,7 +52,7 @@ printf '#!/bin/sh\necho stub ak_rtsp\n' >"$S/ak_rtsp"
 printf '#!/bin/sh\necho stub flash_tool\n' >"$S/flash_tool"
 mkdir -p "$S/relay"
 printf '#!/bin/sh\necho stub camera-relay\n' >"$S/relay/camera-relay"
-printf '#!/bin/sh\necho stub akam-verify\n' >"$S/akam-verify"; chmod 755 "$S/akam-verify"
+printf '#!/bin/sh\necho stub openlsc-verify\n' >"$S/openlsc-verify"; chmod 755 "$S/openlsc-verify"
 printf 'Mbed TLS stub licence\n' >"$S/relay/LICENSE.mbedtls"
 printf 'smolrtsp stub licence\n' >"$S/smol/LICENSE"
 for d in slice99 metalang99 datatype99 interface99; do
@@ -66,27 +66,27 @@ printf '#!/bin/sh\necho "forbidden syscall 403" >&2\nexit 1\n' >"$S/gate_bad"
 chmod 755 "$S"/ak_rtsp "$S"/flash_tool "$S/relay/camera-relay" "$S"/gate_ok "$S"/gate_bad
 
 MODEL=lsc-indoor-1080p-ak3918
-export AKAM_KIT_NO_BUILD=1 AKAM_KIT_ALLOW_DIRTY=1 AKAM_KIT_VERSION=test1
-export AK_RTSP_BIN=$S/ak_rtsp FLASH_TOOL_BIN=$S/flash_tool CAMERA_RELAY_BIN=$S/relay/camera-relay AKAM_VERIFY_BIN=$S/akam-verify
+export OPENLSC_KIT_NO_BUILD=1 OPENLSC_KIT_ALLOW_DIRTY=1 OPENLSC_KIT_VERSION=test1
+export AK_RTSP_BIN=$S/ak_rtsp FLASH_TOOL_BIN=$S/flash_tool CAMERA_RELAY_BIN=$S/relay/camera-relay OPENLSC_VERIFY_BIN=$S/openlsc-verify
 export SMOLRTSP_DIR=$S/smol MUSL_COPYRIGHT=$S/COPYRIGHT ZIG_LICENSE=$S/ZIGLICENSE
-export AKAM_KIT_CHECK_TIME32=$S/gate_ok
+export OPENLSC_KIT_CHECK_TIME32=$S/gate_ok
 export SOURCE_DATE_EPOCH=1700000000
 
 echo "== make_kit"
 check "builds a kit" rc_is 0 bash "$MAKE" --out "$WORK/o1"
-TB=$WORK/o1/akam-kit-$MODEL-test1.tar.xz
+TB=$WORK/o1/openlsc-kit-$MODEL-test1.tar.xz
 check "tarball and SHA256SUMS written" test -s "$TB" -a -s "$WORK/o1/SHA256SUMS"
 check "second build, same epoch: identical tarball sha256" bash -c "
-    bash '$MAKE' --out '$WORK/o2' >/dev/null 2>&1 && cmp -s '$TB' '$WORK/o2/akam-kit-$MODEL-test1.tar.xz'"
+    bash '$MAKE' --out '$WORK/o2' >/dev/null 2>&1 && cmp -s '$TB' '$WORK/o2/openlsc-kit-$MODEL-test1.tar.xz'"
 check "different epoch: different tarball" bash -c "
-    SOURCE_DATE_EPOCH=1700000001 bash '$MAKE' --out '$WORK/o3' >/dev/null 2>&1 && ! cmp -s '$TB' '$WORK/o3/akam-kit-$MODEL-test1.tar.xz'"
+    SOURCE_DATE_EPOCH=1700000001 bash '$MAKE' --out '$WORK/o3' >/dev/null 2>&1 && ! cmp -s '$TB' '$WORK/o3/openlsc-kit-$MODEL-test1.tar.xz'"
 tar -tvJf "$TB" >"$WORK/listing"
 check "archive entries are owned by 0/0" bash -c "! awk '{print \$2}' '$WORK/listing' | grep -qv '^0/0\$'"
 mkdir -p "$WORK/x"
 tar -xJf "$TB" -C "$WORK/x"
-K=$WORK/x/akam-kit-$MODEL-test1
+K=$WORK/x/openlsc-kit-$MODEL-test1
 check "MANIFEST has kit_format, version, gate and date" bash -c "
-    grep -qx kit_format=1 '$K/MANIFEST.txt' && grep -qx akam_version=test1 '$K/MANIFEST.txt' &&
+    grep -qx kit_format=1 '$K/MANIFEST.txt' && grep -qx openlsc_version=test1 '$K/MANIFEST.txt' &&
     grep -qx time64_gate=pass '$K/MANIFEST.txt' && grep -qx 'built_utc=2023-11-14T22:13:20Z' '$K/MANIFEST.txt'"
 check "MANIFEST lists flash_tool and ak_rtsp with modes, no symlink" bash -c "
     grep -qE '^file [0-9a-f]{64} 755 bin/flash_tool\$' '$K/MANIFEST.txt' &&
@@ -96,9 +96,9 @@ check "MANIFEST lists flash_tool and ak_rtsp with modes, no symlink" bash -c "
 check "kit holds only our top-level directories" bash -c "
     [ \"\$(LC_ALL=C ls '$K' | tr '\n' ' ')\" = 'MANIFEST.txt SHA256SUMS SOURCES.txt bin licenses overlay patches scripts supported_hardware.txt ' ]"
 check "no image, squashfs or dump in the kit" bash -c "! find '$K' -iname '*.squashfs' -o -iname '*.img' -o -iname 'app_*' | grep -q ."
-check "wrapper, akam_*.sh, hwcheck and flash scripts present" bash -c "
+check "wrapper, openlsc_*.sh, hwcheck and flash scripts present" bash -c "
     cd '$K' && test -x overlay/sbin/ak_rtsp_wrapper.sh &&
-    test -x overlay/sbin/akam_rtsp_auth.sh && test -x overlay/sbin/akam_hostname.sh && test -x overlay/sbin/akam_debug.sh && test -x overlay/sbin/akam_net.sh && test -x overlay/sbin/akam_ntp.sh && test -x overlay/sbin/akam_mqtt.sh && test -x scripts/hwcheck/akam_hwcheck.sh &&
+    test -x overlay/sbin/openlsc_rtsp_auth.sh && test -x overlay/sbin/openlsc_hostname.sh && test -x overlay/sbin/openlsc_debug.sh && test -x overlay/sbin/openlsc_net.sh && test -x overlay/sbin/openlsc_ntp.sh && test -x overlay/sbin/openlsc_mqtt.sh && test -x scripts/hwcheck/openlsc_hwcheck.sh &&
     test -x scripts/flash/flash_guard.sh && test -x patches/patch_service_sh.sh"
 
 echo "== licences cover THIRD_PARTY_NOTICES.md"
@@ -110,7 +110,7 @@ check "notices file itself is shipped, byte for byte" cmp -s "$REPO/THIRD_PARTY_
 
 echo "== time64 gate"
 check "make_kit refuses when the gate fails" bash -c "
-    ! AKAM_KIT_CHECK_TIME32='$S/gate_bad' bash '$MAKE' --out '$WORK/o4' >'$WORK/gate.out' 2>&1"
+    ! OPENLSC_KIT_CHECK_TIME32='$S/gate_bad' bash '$MAKE' --out '$WORK/o4' >'$WORK/gate.out' 2>&1"
 check "  ... says why and writes no tarball" bash -c "grep -q 'time64 gate FAILED' '$WORK/gate.out' && ! ls '$WORK/o4'/*.tar.xz 2>/dev/null"
 check "make_kit refuses a missing licence source" bash -c "
     ! ZIG_LICENSE='$WORK/nope' bash '$MAKE' --out '$WORK/o5' >/dev/null 2>&1"
@@ -118,13 +118,13 @@ check "make_kit refuses a missing licence source" bash -c "
 echo "== signature / verify_kit"
 ssh-keygen -q -t ed25519 -N '' -C test -f "$WORK/key" >/dev/null
 ssh-keygen -q -t ed25519 -N '' -C other -f "$WORK/key2" >/dev/null
-printf 'akam-release namespaces="akam-release" %s\n' "$(cut -d' ' -f1,2 "$WORK/key.pub")" >"$WORK/allowed"
+printf 'openlsc-release namespaces="openlsc-release" %s\n' "$(cut -d' ' -f1,2 "$WORK/key.pub")" >"$WORK/allowed"
 printf '# placeholder only\n' >"$WORK/allowed_empty"
 check "unsigned kit: exit 3 with a WARNING" bash -c "
     rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' '$TB' >'$WORK/v.out' 2>&1 || rc=\$?; [ \$rc = 3 ] && grep -q 'WARNING: no signature' '$WORK/v.out'"
 check "unsigned kit with --allow-unsigned: exit 0, says UNSIGNED" bash -c "
     bash '$VERIFY' --allow-test-kit --allow-unsigned '$TB' >'$WORK/v.out' 2>&1 && grep -q 'UNSIGNED' '$WORK/v.out'"
-check "ssh-keygen signs SHA256SUMS" rc_is 0 ssh-keygen -Y sign -f "$WORK/key" -n akam-release "$WORK/o1/SHA256SUMS"
+check "ssh-keygen signs SHA256SUMS" rc_is 0 ssh-keygen -Y sign -f "$WORK/key" -n openlsc-release "$WORK/o1/SHA256SUMS"
 check "signed kit verifies" rc_is 0 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" "$TB"
 check "  ... and says VERIFIED and signed" grep -q 'VERIFIED and signed' "$WORK/last.out"
 check "--expect-sha256 right prefix ok" rc_is 0 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" \
@@ -133,21 +133,21 @@ check "--expect-sha256 wrong prefix fails" rc_is 1 bash "$VERIFY" --allow-test-k
     --expect-sha256 000000000000 "$TB"
 check "signature from another key: fail" bash -c "
     mkdir '$WORK/o6' && cp '$TB' '$WORK/o1/SHA256SUMS' '$WORK/o6/' && cd '$WORK/o6' &&
-    ssh-keygen -Y sign -f '$WORK/key2' -n akam-release SHA256SUMS >/dev/null 2>&1 &&
-    rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' akam-kit-$MODEL-test1.tar.xz >'$WORK/v.out' 2>&1 || rc=\$?
+    ssh-keygen -Y sign -f '$WORK/key2' -n openlsc-release SHA256SUMS >/dev/null 2>&1 &&
+    rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' openlsc-kit-$MODEL-test1.tar.xz >'$WORK/v.out' 2>&1 || rc=\$?
     [ \$rc = 1 ] && grep -q 'INVALID signature' '$WORK/v.out'"
 check "signature over modified SHA256SUMS: fail" bash -c "
     mkdir '$WORK/o7' && cp '$TB' '$WORK/o1/SHA256SUMS' '$WORK/o1/SHA256SUMS.sig' '$WORK/o7/' &&
     printf '\n' >>'$WORK/o7/SHA256SUMS' &&
-    rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' '$WORK/o7/akam-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1 || rc=\$?; [ \$rc = 1 ]"
+    rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' '$WORK/o7/openlsc-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1 || rc=\$?; [ \$rc = 1 ]"
 check "signature present, no --allowed-signers: fail" rc_is 1 bash "$VERIFY" --allow-test-kit "$TB"
 check "signature with a placeholder allowed_signers: fail" rc_is 1 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed_empty" "$TB"
 check "--allow-unsigned does not excuse an invalid signature" bash -c "
-    ! bash '$VERIFY' --allow-test-kit --allow-unsigned --allowed-signers '$WORK/o6/none' '$WORK/o6/akam-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1"
+    ! bash '$VERIFY' --allow-test-kit --allow-unsigned --allowed-signers '$WORK/o6/none' '$WORK/o6/openlsc-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1"
 
 echo "== tampering"
-# repack <dir-with-akam-kit-$MODEL-test1> <out.tar.xz>: same layout as make_kit.
-repack() { (cd "$1" && tar --sort=name --mtime=@1700000000 --owner=0 --group=0 --numeric-owner -cf - akam-kit-$MODEL-test1 | xz -T1 >"$2"); }
+# repack <dir-with-openlsc-kit-$MODEL-test1> <out.tar.xz>: same layout as make_kit.
+repack() { (cd "$1" && tar --sort=name --mtime=@1700000000 --owner=0 --group=0 --numeric-owner -cf - openlsc-kit-$MODEL-test1 | xz -T1 >"$2"); }
 # tamper <name> <edit-command...>: copy the extracted kit, edit it, repack, re-sum
 # (no signature: --allow-unsigned), so only the kit's own checks can catch it.
 tamper() {
@@ -155,19 +155,19 @@ tamper() {
     shift
     rm -rf "$WORK/t_$name"
     mkdir -p "$WORK/t_$name/out"
-    cp -a "$WORK/x/akam-kit-$MODEL-test1" "$WORK/t_$name/"
-    (cd "$WORK/t_$name/akam-kit-$MODEL-test1" && "$@")
-    repack "$WORK/t_$name" "$WORK/t_$name/out/akam-kit-$MODEL-test1.tar.xz"
-    (cd "$WORK/t_$name/out" && sha256sum akam-kit-$MODEL-test1.tar.xz >SHA256SUMS)
+    cp -a "$WORK/x/openlsc-kit-$MODEL-test1" "$WORK/t_$name/"
+    (cd "$WORK/t_$name/openlsc-kit-$MODEL-test1" && "$@")
+    repack "$WORK/t_$name" "$WORK/t_$name/out/openlsc-kit-$MODEL-test1.tar.xz"
+    (cd "$WORK/t_$name/out" && sha256sum openlsc-kit-$MODEL-test1.tar.xz >SHA256SUMS)
 }
-vt() { rc_is 1 bash "$VERIFY" --allow-test-kit --allow-unsigned "$WORK/t_$1/out/akam-kit-$MODEL-test1.tar.xz"; }
+vt() { rc_is 1 bash "$VERIFY" --allow-test-kit --allow-unsigned "$WORK/t_$1/out/openlsc-kit-$MODEL-test1.tar.xz"; }
 tamper control true
-check "control repack verifies" rc_is 0 bash "$VERIFY" --allow-test-kit --allow-unsigned "$WORK/t_control/out/akam-kit-$MODEL-test1.tar.xz"
+check "control repack verifies" rc_is 0 bash "$VERIFY" --allow-test-kit --allow-unsigned "$WORK/t_control/out/openlsc-kit-$MODEL-test1.tar.xz"
 tamper byte bash -c "printf 'x' >>bin/ak_rtsp"
 check "one byte added to bin/ak_rtsp: fail" vt byte
 tamper licence bash -c "printf 'x' >>licenses/LICENSE.musl"
 check "one byte added to a licence: fail" vt licence
-tamper manifest bash -c "sed -i 's/^akam_version=test1/akam_version=test2/' MANIFEST.txt"
+tamper manifest bash -c "sed -i 's/^openlsc_version=test1/openlsc_version=test2/' MANIFEST.txt"
 check "one edit in MANIFEST.txt: fail" vt manifest
 tamper manhash bash -c "sed -i '0,/^file [0-9a-f]/s/^file [0-9a-f]/file z/' MANIFEST.txt"
 check "edited hash in MANIFEST.txt: fail" vt manhash
@@ -185,18 +185,18 @@ check "  ... says so" grep -q 'kit_format 2 is not supported' "$WORK/last.out"
 tamper gate bash -c "sed -i 's/^time64_gate=pass/time64_gate=skipped/' MANIFEST.txt && sha256sum \$(find . -type f ! -name SHA256SUMS | sort | sed 's|^\./||') >SHA256SUMS"
 check "time64_gate not pass: fail" vt gate
 check "sha256 of the tarball not in SHA256SUMS: fail" bash -c "
-    cp '$WORK/t_byte/out/akam-kit-$MODEL-test1.tar.xz' '$WORK/o7/other.tar.xz'; ! bash '$VERIFY' --allow-test-kit --allow-unsigned '$WORK/o7/other.tar.xz' >/dev/null 2>&1"
+    cp '$WORK/t_byte/out/openlsc-kit-$MODEL-test1.tar.xz' '$WORK/o7/other.tar.xz'; ! bash '$VERIFY' --allow-test-kit --allow-unsigned '$WORK/o7/other.tar.xz' >/dev/null 2>&1"
 
 echo "== hostile archives"
-mkdir -p "$WORK/h/akam-kit-$MODEL-test1/overlay/bin"
-ln -s /etc "$WORK/h/akam-kit-$MODEL-test1/evil"
-(cd "$WORK/h" && tar -cf - akam-kit-$MODEL-test1 | xz >evil_symlink.tar.xz)
+mkdir -p "$WORK/h/openlsc-kit-$MODEL-test1/overlay/bin"
+ln -s /etc "$WORK/h/openlsc-kit-$MODEL-test1/evil"
+(cd "$WORK/h" && tar -cf - openlsc-kit-$MODEL-test1 | xz >evil_symlink.tar.xz)
 (cd "$WORK/h" && sha256sum evil_symlink.tar.xz >SHA256SUMS)
 check "archive with an unexpected symlink: fail" rc_is 1 bash "$VERIFY" --allow-test-kit --allow-unsigned "$WORK/h/evil_symlink.tar.xz"
 check "  ... rejected before extraction" grep -q 'unexpected archive entry' "$WORK/last.out"
-rm "$WORK/h/akam-kit-$MODEL-test1/evil"
+rm "$WORK/h/openlsc-kit-$MODEL-test1/evil"
 echo x >"$WORK/h/outside"
-(cd "$WORK/h/akam-kit-$MODEL-test1" && tar --transform 's|^outside|../outside|' -cf - ../outside 2>/dev/null | xz >../evil_dotdot.tar.xz) || true
+(cd "$WORK/h/openlsc-kit-$MODEL-test1" && tar --transform 's|^outside|../outside|' -cf - ../outside 2>/dev/null | xz >../evil_dotdot.tar.xz) || true
 (cd "$WORK/h" && sha256sum evil_dotdot.tar.xz >SHA256SUMS)
 check "archive with '..' path: fail" rc_is 1 bash "$VERIFY" --allow-test-kit --allow-unsigned "$WORK/h/evil_dotdot.tar.xz"
 
@@ -207,7 +207,7 @@ cp -a "$K" "$WORK/kd"
 printf 'x' >>"$WORK/kd/bin/flash_tool"
 check "directory with a modified file: fail" rc_is 1 bash "$VERIFY" --allow-test-kit "$WORK/kd"
 check "--extract-to keeps the verified tree" bash -c "
-    bash '$VERIFY' --allow-test-kit --allow-unsigned --extract-to '$WORK/keep' '$WORK/t_control/out/akam-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1 &&
+    bash '$VERIFY' --allow-test-kit --allow-unsigned --extract-to '$WORK/keep' '$WORK/t_control/out/openlsc-kit-$MODEL-test1.tar.xz' >/dev/null 2>&1 &&
     test -s '$WORK/keep/MANIFEST.txt'"
 
 echo "== supported hardware (spec addition)"
@@ -230,7 +230,7 @@ check "the registry file is named after its model= header" bash -c "[ \"\$(sed -
 check "MANIFEST carries model=<id>; kit_format stays 1" bash -c "grep -qx 'model=$MODEL' '$K/MANIFEST.txt' && grep -qx kit_format=1 '$K/MANIFEST.txt'"
 check "an unknown --model is refused" fails_msg 'unknown model' bash "$MAKE" --model nope-model --out "$WORK/om1"
 check "a bad --model id is refused" fails_msg 'bad model id' bash "$MAKE" --model 'Bad_Model' --out "$WORK/om2"
-check "--model builds the same kit as the default" bash -c "bash '$MAKE' --model $MODEL --out '$WORK/om3' >/dev/null 2>&1 && cmp -s '$TB' '$WORK/om3/akam-kit-$MODEL-test1.tar.xz'"
+check "--model builds the same kit as the default" bash -c "bash '$MAKE' --model $MODEL --out '$WORK/om3' >/dev/null 2>&1 && cmp -s '$TB' '$WORK/om3/openlsc-kit-$MODEL-test1.tar.xz'"
 check "--expect-model with the right model passes" rc_is 0 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" --expect-model "$MODEL" "$TB"
 check "--expect-model with another model: refused, clear message" bash -c "
     rc=0; bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed' --expect-model other-model '$TB' >'$WORK/m.out' 2>&1 || rc=\$?; [ \$rc = 1 ] && grep -q 'not .other-model.: use the kit of your model' '$WORK/m.out'"
@@ -240,7 +240,7 @@ tamper othermodel bash -c "sed -i 's/^model=.*/model=other-model/' MANIFEST.txt 
 check "archive directory not matching the MANIFEST model: fail" vt othermodel
 
 check "MANIFEST without kit_grade=release: verify refuses without --allow-test-kit" bash -c "
-    rc=0; bash '$VERIFY' --allow-unsigned '$WORK/t_control/out/akam-kit-$MODEL-test1.tar.xz' >'$WORK/g.out' 2>&1 || rc=\$?; [ \$rc = 1 ] && grep -q 'not a release kit' '$WORK/g.out'"
+    rc=0; bash '$VERIFY' --allow-unsigned '$WORK/t_control/out/openlsc-kit-$MODEL-test1.tar.xz' >'$WORK/g.out' 2>&1 || rc=\$?; [ \$rc = 1 ] && grep -q 'not a release kit' '$WORK/g.out'"
 check "stub-built kit is graded test" grep -qx kit_grade=test "$K/MANIFEST.txt"
 # regenerate the inner SHA256SUMS after an edit (so only the semantic checks can catch it).
 resum() { # rewrite SHA256SUMS of the current directory
@@ -272,8 +272,8 @@ check "  ... rejected from the listing" grep -q 'character outside' "$WORK/last.
 tamper dirmode bash -c "chmod 700 licenses"
 check "directory mode 700: fail" vt dirmode
 rm -rf "$WORK/t_dup" && mkdir -p "$WORK/t_dup/out" && cp -a "$K" "$WORK/t_dup/"
-(cd "$WORK/t_dup" && tar --owner=0 --group=0 -cf d.tar akam-kit-$MODEL-test1 && tar --owner=0 --group=0 -rf d.tar akam-kit-$MODEL-test1/MANIFEST.txt && xz -c d.tar >out/akam-kit-$MODEL-test1.tar.xz && rm d.tar &&
-    cd out && sha256sum akam-kit-$MODEL-test1.tar.xz >SHA256SUMS)
+(cd "$WORK/t_dup" && tar --owner=0 --group=0 -cf d.tar openlsc-kit-$MODEL-test1 && tar --owner=0 --group=0 -rf d.tar openlsc-kit-$MODEL-test1/MANIFEST.txt && xz -c d.tar >out/openlsc-kit-$MODEL-test1.tar.xz && rm d.tar &&
+    cd out && sha256sum openlsc-kit-$MODEL-test1.tar.xz >SHA256SUMS)
 check "duplicate archive entry: fail" vt dup
 check "  ... says so" grep -q 'duplicate entries' "$WORK/last.out"
 tamper evillink bash -c "ln -s /etc overlay/bin/evil && printf 'link /etc 777 overlay/bin/evil\n' >>MANIFEST.txt && sha256sum \$(find . -type f ! -name SHA256SUMS | sort | sed 's|^\\./||') >SHA256SUMS"
@@ -295,13 +295,13 @@ check "--expect-sha256 with 4 digits is refused" rc_is 2 bash "$VERIFY" --allow-
 check "--expect-sha256 upper-case prefix accepted" rc_is 0 bash "$VERIFY" --allow-test-kit --allowed-signers "$WORK/allowed" \
     --expect-sha256 "$(sha256sum "$TB" | cut -c1-12 | tr a-f A-F)" "$TB"
 check "version with '.' and '+' verifies" bash -c "
-    AKAM_KIT_VERSION='1.0+rc.1' bash '$MAKE' --out '$WORK/o8' >/dev/null 2>&1 &&
-    bash '$VERIFY' --allow-test-kit --allow-unsigned '$WORK/o8/akam-kit-$MODEL-1.0+rc.1.tar.xz' >/dev/null 2>&1"
+    OPENLSC_KIT_VERSION='1.0+rc.1' bash '$MAKE' --out '$WORK/o8' >/dev/null 2>&1 &&
+    bash '$VERIFY' --allow-test-kit --allow-unsigned '$WORK/o8/openlsc-kit-$MODEL-1.0+rc.1.tar.xz' >/dev/null 2>&1"
 check "signature present, signer principal not allowed: fail" bash -c "
-    printf 'someone-else namespaces=\"akam-release\" %s\n' \"\$(cut -d' ' -f1,2 '$WORK/key.pub')\" >'$WORK/allowed_other'
+    printf 'someone-else namespaces=\"openlsc-release\" %s\n' \"\$(cut -d' ' -f1,2 '$WORK/key.pub')\" >'$WORK/allowed_other'
     ! bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed_other' '$TB' >/dev/null 2>&1"
 check "signature present, key allowed only for another namespace: fail" bash -c "
-    printf 'akam-release namespaces=\"other\" %s\n' \"\$(cut -d' ' -f1,2 '$WORK/key.pub')\" >'$WORK/allowed_ns'
+    printf 'openlsc-release namespaces=\"other\" %s\n' \"\$(cut -d' ' -f1,2 '$WORK/key.pub')\" >'$WORK/allowed_ns'
     ! bash '$VERIFY' --allow-test-kit --allowed-signers '$WORK/allowed_ns' '$TB' >/dev/null 2>&1"
 
 echo "== make_kit content guard and drift"
@@ -315,7 +315,7 @@ check "fixture APP tree exists" test -d "$FIXTURE/sbin"
 DRIFT=$WORK/drift
 mkdir -p "$DRIFT"
 check "build_firmware.sh builds an image with the same stubs" bash -c "
-    cd '$WORK' && env APP_EXTRACTED='$FIXTURE' FW_DIR='$DRIFT' AKAM_ALLOW_UNCHECKED_TIME64=1 bash '$REPO/firmware/board/av130/build_firmware.sh' >'$WORK/drift.log' 2>&1"
+    cd '$WORK' && env APP_EXTRACTED='$FIXTURE' FW_DIR='$DRIFT' OPENLSC_ALLOW_UNCHECKED_TIME64=1 bash '$REPO/firmware/board/av130/build_firmware.sh' >'$WORK/drift.log' 2>&1"
 P=$DRIFT/app_patched
 drift_check() {
     local kind a b c d f rc=0 want="$WORK/drift.want" got="$WORK/drift.got"
@@ -337,18 +337,18 @@ drift_check() {
         esac
     done <"$REPO/kit/image_files.txt"
     # binaries and licences: built from variables, compared by name
-    for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify; do
+    for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/openlsc-verify; do
         echo "$f" >>"$want"
         { cmp -s "$P/$f" "$K/$f" && [ "$(stat -c %a "$P/$f")" = "$(stat -c %a "$K/$f")" ]; } || { echo "$f differs between image and kit"; rc=1; }
     done
     for f in "$K"/licenses/*; do
         f=$(basename "$f")
         case "$f" in THIRD_PARTY_NOTICES.md | LICENSE.*) ;; *) continue ;; esac
-        echo "local/akam/$f" >>"$want"
-        { cmp -s "$P/local/akam/$f" "$K/licenses/$f" && [ "$(stat -c %a "$P/local/akam/$f")" = 644 ]; } || { echo "licence $f differs between image and kit"; rc=1; }
+        echo "local/openlsc/$f" >>"$want"
+        { cmp -s "$P/local/openlsc/$f" "$K/licenses/$f" && [ "$(stat -c %a "$P/local/openlsc/$f")" = 644 ]; } || { echo "licence $f differs between image and kit"; rc=1; }
     done
-    # every Akam-owned path of the image (new or changed against the stock tree) is in the list
-    printf '%s\n' sbin/service.sh sbin/ethernet.sh sbin/drop_caches.sh sbin/main.sh local/akam/MANIFEST.txt >>"$want"
+    # every OpenLSC-owned path of the image (new or changed against the stock tree) is in the list
+    printf '%s\n' sbin/service.sh sbin/ethernet.sh sbin/drop_caches.sh sbin/main.sh local/openlsc/MANIFEST.txt >>"$want"
     (cd "$P" && find . \( -type f -o -type l \) | sed 's|^\./||' | LC_ALL=C sort) |
         while IFS= read -r f; do
             if [ ! -e "$FIXTURE/$f" ] && [ ! -L "$FIXTURE/$f" ]; then echo "$f"; elif [ -L "$P/$f" ]; then [ "$(readlink "$P/$f")" = "$(readlink "$FIXTURE/$f")" ] || echo "$f"; elif ! cmp -s "$P/$f" "$FIXTURE/$f"; then echo "$f"; fi

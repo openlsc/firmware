@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Host test of firmware/core/wifi_change.c (ASan/UBSan). WIFI_HELPER is a stub script here; the real helper
-# (firmware/board/av130/akam_wifi_apply.sh) has its own test (akam_wifi_apply_test.sh). No hardware.
+# (firmware/board/av130/openlsc_wifi_apply.sh) has its own test (openlsc_wifi_apply_test.sh). No hardware.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

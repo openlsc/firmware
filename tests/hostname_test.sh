@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host-side tests for akam_hostname.sh (camera script, run under busybox sh when
+# Host-side tests for openlsc_hostname.sh (camera script, run under busybox sh when
 # available) and patch_ethernet_hostname.sh (build-time patcher). Nothing here
 # touches hardware: the kernel hostname command is replaced by a recording stub.
 # shellcheck disable=SC2016  # single quotes on purpose: literal $ in generated/expected shell text
@@ -8,13 +8,13 @@ set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 TPL=$REPO/firmware/board/av130
-HN=$TPL/akam_hostname.sh
+HN=$TPL/openlsc_hostname.sh
 PATCH=$TPL/patch_ethernet_hostname.sh
 WRAPPER=$TPL/ak_rtsp_wrapper.sh
 FIXTURE_SRC=$REPO/tests/fixtures/app_fake
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif command -v busybox >/dev/null 2>&1; then SH_UNDER_TEST="busybox sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -40,16 +40,16 @@ mkdir -p "$R/sys/class/net/wlan0" "$WORK/bin"
 echo "AA:BB:CC:DD:0E:F1" >"$R/sys/class/net/wlan0/address"
 printf '#!/bin/sh\nif [ $# -gt 0 ]; then echo "$1" > "%s/kernel"; else cat "%s/kernel" 2>/dev/null; fi\n' "$WORK" "$WORK" >"$WORK/bin/hostname"
 chmod +x "$WORK/bin/hostname"
-hn() { env -i PATH="$PATH" AKAM_ROOT="$R" AKAM_HOSTNAME_CMD="$WORK/bin/hostname" "${SHCMD[@]}" "$HN" "$@"; }
-HFILE=$R/etc/config/akam/hostname
+hn() { env -i PATH="$PATH" OPENLSC_ROOT="$R" OPENLSC_HOSTNAME_CMD="$WORK/bin/hostname" "${SHCMD[@]}" "$HN" "$@"; }
+HFILE=$R/etc/config/openlsc/hostname
 
 echo "== default and show"
-eq "default from MAC (lowercase, last 4 hex)" "$(hn show)" "akam-0ef1"
-eq "default status line" "$(hn status | sed -n 3p)" "default=akam-0ef1"
+eq "default from MAC (lowercase, last 4 hex)" "$(hn show)" "openlsc-0ef1"
+eq "default status line" "$(hn status | sed -n 3p)" "default=openlsc-0ef1"
 echo "aa:bb" >"$R/sys/class/net/wlan0/address"
-eq "short/garbage MAC -> akam" "$(hn show)" "akam"
+eq "short/garbage MAC -> openlsc" "$(hn show)" "openlsc"
 rm -f "$R/sys/class/net/wlan0/address"
-eq "missing MAC -> akam" "$(hn show)" "akam"
+eq "missing MAC -> openlsc" "$(hn show)" "openlsc"
 echo "AA:BB:CC:DD:0E:F1" >"$R/sys/class/net/wlan0/address"
 
 echo "== validation"
@@ -70,31 +70,31 @@ eq "file mode 644" "$(stat -c %a "$HFILE")" "644"
 eq "kernel hostname applied at once" "$(cat "$WORK/kernel")" "salon-cam"
 eq "show after set" "$(hn show)" "salon-cam"
 eq "persistent across invocations (status configured)" "$(hn status | sed -n 2p)" "configured=salon-cam"
-check "no temp file left" bash -c "[ \$(ls '$R/etc/config/akam' | wc -l) -eq 1 ]"
+check "no temp file left" bash -c "[ \$(ls '$R/etc/config/openlsc' | wc -l) -eq 1 ]"
 rm -f "$WORK/kernel"
 hn apply
 eq "apply sets the kernel name" "$(cat "$WORK/kernel")" "salon-cam"
 printf 'bad name!\n' >"$HFILE"
-eq "corrupt file ignored -> default" "$(hn show)" "akam-0ef1"
+eq "corrupt file ignored -> default" "$(hn show)" "openlsc-0ef1"
 hn apply
-eq "apply with corrupt file -> default" "$(cat "$WORK/kernel")" "akam-0ef1"
+eq "apply with corrupt file -> default" "$(cat "$WORK/kernel")" "openlsc-0ef1"
 printf '12345\n' >"$HFILE"
-eq "digits-only file ignored" "$(hn show)" "akam-0ef1"
+eq "digits-only file ignored" "$(hn show)" "openlsc-0ef1"
 printf 'CRLF-Cam\r\n' >"$HFILE"
 eq "CRLF tolerated" "$(hn show)" "crlf-cam"
 hn set cam2 >/dev/null
 hn reset >/dev/null
 check "reset removes the file" test ! -e "$HFILE"
-eq "reset applies the default" "$(cat "$WORK/kernel")" "akam-0ef1"
-eq "show after reset" "$(hn show)" "akam-0ef1"
+eq "reset applies the default" "$(cat "$WORK/kernel")" "openlsc-0ef1"
+eq "show after reset" "$(hn show)" "openlsc-0ef1"
 if hn bogus >/dev/null 2>&1; then ko "unknown command fails"; else ok "unknown command fails"; fi
-if env -i PATH="$PATH" AKAM_ROOT="$R" AKAM_HOSTNAME_CMD=/nonexistent "${SHCMD[@]}" "$HN" apply >/dev/null 2>&1; then ok "apply never fails when hostname is missing"; else ko "apply never fails when hostname is missing"; fi
+if env -i PATH="$PATH" OPENLSC_ROOT="$R" OPENLSC_HOSTNAME_CMD=/nonexistent "${SHCMD[@]}" "$HN" apply >/dev/null 2>&1; then ok "apply never fails when hostname is missing"; else ko "apply never fails when hostname is missing"; fi
 check "valid shell (sh -n)" "${SHCMD[@]}" -n "$HN"
 
 echo "== wrapper uses the helper"
 check "wrapper: no hard-coded IPCamera" bash -c "! grep -v '^[[:space:]]*#' '$WRAPPER' | grep -q IPCamera"
-check "wrapper: applies hostname before wpa/udhcpc" bash -c "[ \$(grep -n 'akam_hostname.sh apply' '$WRAPPER' | head -1 | cut -d: -f1) -lt \$(grep -n 'udhcpc -i wlan0' '$WRAPPER' | head -1 | cut -d: -f1) ]"
-check "wrapper: udhcpc uses AKAM_DHCP_HOSTNAME" grep -q 'udhcpc -i wlan0 -x "hostname:$AKAM_DHCP_HOSTNAME"' "$WRAPPER"
+check "wrapper: applies hostname before wpa/udhcpc" bash -c "[ \$(grep -n 'openlsc_hostname.sh apply' '$WRAPPER' | head -1 | cut -d: -f1) -lt \$(grep -n 'udhcpc -i wlan0' '$WRAPPER' | head -1 | cut -d: -f1) ]"
+check "wrapper: udhcpc uses OPENLSC_DHCP_HOSTNAME" grep -q 'udhcpc -i wlan0 -x "hostname:$OPENLSC_DHCP_HOSTNAME"' "$WRAPPER"
 check "wrapper: valid shell (sh -n)" "${SHCMD[@]}" -n "$WRAPPER"
 
 echo "== patch_ethernet_hostname.sh"
@@ -105,7 +105,7 @@ cp -a "$FIXTURE" "$A"
 patch "$A"
 eq "fixture: exit 0" "$PRC" "0"
 check "fixture: no IPCamera left" bash -c "! grep -q IPCamera '$A/sbin/ethernet.sh'"
-check "fixture: line patched" grep -qF 'udhcpc -i wlan0 -x "hostname:$(/usr/sbin/akam_hostname.sh show 2>/dev/null || echo akam)" &' "$A/sbin/ethernet.sh"
+check "fixture: line patched" grep -qF 'udhcpc -i wlan0 -x "hostname:$(/usr/sbin/openlsc_hostname.sh show 2>/dev/null || echo openlsc)" &' "$A/sbin/ethernet.sh"
 check "fixture: sh -n" "${SHCMD[@]}" -n "$A/sbin/ethernet.sh"
 check "fixture: reports line number" grep -q 'line 9 ' "$WORK/p.out"
 cp "$A/sbin/ethernet.sh" "$WORK/once"
@@ -115,9 +115,9 @@ check "idempotent: file unchanged" cmp -s "$A/sbin/ethernet.sh" "$WORK/once"
 check "idempotent: reports already patched" grep -q '0 line(s) patched.*1 already' "$WORK/p.out"
 # The patched command really yields the helper name (or the fallback).
 sed -n 's/.*-x "\(hostname:[^"]*\)".*/echo "\1"/p' "$A/sbin/ethernet.sh" >"$WORK/expr.sh"
-eq "patched expr, helper missing -> fallback" "$(env -i PATH="$PATH" "${SHCMD[@]}" "$WORK/expr.sh")" "hostname:akam"
+eq "patched expr, helper missing -> fallback" "$(env -i PATH="$PATH" "${SHCMD[@]}" "$WORK/expr.sh")" "hostname:openlsc"
 mkdir -p "$WORK/usr-sbin"
-check "patch expr uses absolute helper path" grep -q '/usr/sbin/akam_hostname.sh show' "$WORK/expr.sh"
+check "patch expr uses absolute helper path" grep -q '/usr/sbin/openlsc_hostname.sh show' "$WORK/expr.sh"
 
 echo "== refusals"
 mkapp "$WORK/r1" $'#!/bin/sh\nudhcpc -i wlan0 -x hostname:Other &\n'
@@ -153,9 +153,9 @@ else
 fi
 
 echo "== image contains the script (image_files.txt)"
-check "image_files.txt installs akam_hostname.sh 755" grep -q '^file 755 overlay/sbin/akam_hostname.sh sbin/akam_hostname.sh firmware/board/av130/akam_hostname.sh$' "$REPO/kit/image_files.txt"
+check "image_files.txt installs openlsc_hostname.sh 755" grep -q '^file 755 overlay/sbin/openlsc_hostname.sh sbin/openlsc_hostname.sh firmware/board/av130/openlsc_hostname.sh$' "$REPO/kit/image_files.txt"
 check "image_files.txt lists the ethernet patcher" grep -q 'patches/patch_ethernet_hostname.sh - firmware/board/av130/patch_ethernet_hostname.sh$' "$REPO/kit/image_files.txt"
-# Full image check lives in build_firmware_test.sh (sbin/akam_hostname.sh + patched ethernet.sh).
+# Full image check lives in build_firmware_test.sh (sbin/openlsc_hostname.sh + patched ethernet.sh).
 
 echo
 echo "passed: $PASS  failed: $FAIL"

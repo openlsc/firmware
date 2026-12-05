@@ -3,10 +3,10 @@
  *
  * Pure code: no I/O, no allocation, no global state. Host-testable.
  * Samples are 16-bit signed linear PCM (full scale, as in ITU-T G.191 /
- * Sun g711.c); 8 kHz mono is the only format Akam uses.
+ * Sun g711.c); 8 kHz mono is the only format OpenLSC uses.
  */
-#ifndef AKAM_G711_H
-#define AKAM_G711_H
+#ifndef OPENLSC_G711_H
+#define OPENLSC_G711_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -36,4 +36,4 @@ void    g711_l16le_put(uint8_t *p, int16_t s);
 void g711_l16be_decode_buf(const uint8_t *in, int16_t *out, size_t n_samples);
 void g711_l16le_decode_buf(const uint8_t *in, int16_t *out, size_t n_samples);
 
-#endif /* AKAM_G711_H */
+#endif /* OPENLSC_G711_H */

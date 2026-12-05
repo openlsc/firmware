@@ -8,11 +8,11 @@ writes nothing and offers a flash backup instead (every partition read twice, pl
 | | Indoor (LSC 3215672.3 and .2, AV130) | Solar (LSC 3225730, AV100) |
 |---|---|---|
 | Stock hook | `_ht_ap_mode.conf` + `hostapd` (service.sh / wifi_driver.sh ap) | `test_shell/go` (check_test_shell.sh) |
-| Settings-only hook | the same, with `AKAM_MAINTENANCE` on the card | the image's main.sh (to do) |
+| Settings-only hook | the same, with `OPENLSC_MAINTENANCE` on the card | the image's main.sh (to do) |
 | Access point | static hostapd 2.11 from the card (stock wpa_supplicant has no AP support); udhcpd | AIC8800 OSLINK 0x66; setupd's own DHCP |
 | Page | http://172.14.10.1/ | http://192.168.66.1/ |
 | Firmware | APP (mtd7) with flash_tool | APP2 (cat + raw read-back) |
-| Settings | written to CONFIG directly | written to the card's `akam/` for main.sh to import |
+| Settings | written to CONFIG directly | written to the card's `openlsc/` for main.sh to import |
 
 ## Build
 
@@ -51,10 +51,10 @@ Every input is checked against pinned digests.
 
 On a stock camera the page offers what the image on the card supports (`features` in payload facts). In settings-only
 mode it offers only what the running firmware can read: indoor = OpenLSC's helper per setting in /usr/sbin
-(akam_ntp.sh, akam_mqtt.sh, …), md when ak_rtsp reads /etc/config/akam/md, person with akam_npu; solar = the card
+(openlsc_ntp.sh, openlsc_mqtt.sh, …), md when ak_rtsp reads /etc/config/openlsc/md, person with openlsc_npu; solar = the card
 files the image's /bin/main.sh imports. setupd refuses fields outside that list.
 
-Not offered (yet): the camera relay identity (it goes onto the card as `akam/relay/` by hand, see
+Not offered (yet): the camera relay identity (it goes onto the card as `openlsc/relay/` by hand, see
 `firmware/board/av100/overlay/bin/main.sh` step 6), and the AIC8800 firmware update (connected standby is deferred).
 
 ## Not proven on hardware yet

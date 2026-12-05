@@ -64,7 +64,7 @@ static void test_parse(void)
     CHECK(PARSE("user=viewer\npass=Correct-Horse-9\n") == 0 && !strcmp(u, "viewer") && !strcmp(p, "Correct-Horse-9"), "valid file");
     CHECK(PARSE("user=viewer\npass=Correct-Horse-9") == 0, "no final newline");
     CHECK(PARSE("pass=abcdefgh\nuser=bob.1_@+-\n") == 0 && !strcmp(u, "bob.1_@+-"), "any key order, full user alphabet");
-    CHECK(PARSE("# written by akam\n\nuser=a\n\npass=b\n") == 0, "comments and blank lines");
+    CHECK(PARSE("# written by openlsc\n\nuser=a\n\npass=b\n") == 0, "comments and blank lines");
     CHECK(PARSE("user=a\npass= a=b #c \n") == 0 && !strcmp(p, " a=b #c "), "password taken literally (spaces, '=', '#')");
     CHECK(PARSE("user=a\npass=pa ss\xc3\xa9\n") == 0, "UTF-8 bytes in the password");
     CHECK(PARSE("user=a\n") != 0, "missing pass");
@@ -238,7 +238,7 @@ static void hdr_digest(char *out, size_t cap, const char *user, const char *pass
     char ha1[33], resp[33];
     md5_hex_cat(ha1, user, ":" RTSP_AUTH_REALM ":", pass, (char *)NULL);
     rtsp_auth_response(resp, ha1, nonce, "00000001", "abcdef", method, uri);
-    snprintf(out, cap, "Digest username=\"%s\", realm=\"akam\", nonce=\"%s\", uri=\"%s\", response=\"%s\", "
+    snprintf(out, cap, "Digest username=\"%s\", realm=\"openlsc\", nonce=\"%s\", uri=\"%s\", response=\"%s\", "
              "qop=auth, nc=00000001, cnonce=\"abcdef\"", user, nonce, uri, resp);
 }
 
@@ -247,8 +247,8 @@ static void test_limiter(void)
     printf("shared failure limiter\n");
     fresh();
     char ha1[33], line[128], h[800];
-    md5_hex_cat(ha1, "viewer", ":akam:", "Correct-Horse-9", (char *)NULL);
-    snprintf(line, sizeof(line), "viewer:akam:%s\n", ha1);
+    md5_hex_cat(ha1, "viewer", ":openlsc:", "Correct-Horse-9", (char *)NULL);
+    snprintf(line, sizeof(line), "viewer:openlsc:%s\n", ha1);
     put(apath, line, 0600);
     unsigned d[8];
     for (int i = 0; i < 6; i++) {
@@ -295,8 +295,8 @@ static void test_http_digest(void)
     CHECK(rtsp_auth_new_nonce(nonce) == 0 && strlen(nonce) == RTSP_AUTH_NONCE_HEX, "default generator gives a 32-hex nonce");
     CHECK(cred_auth_enabled() == false, "no htdigest file: RTSP password off");
     char ha1[33], line[128], h[800];
-    md5_hex_cat(ha1, "viewer", ":akam:", "Correct-Horse-9", (char *)NULL);
-    snprintf(line, sizeof(line), "viewer:akam:%s\n", ha1);
+    md5_hex_cat(ha1, "viewer", ":openlsc:", "Correct-Horse-9", (char *)NULL);
+    snprintf(line, sizeof(line), "viewer:openlsc:%s\n", ha1);
     put(apath, line, 0600);
     CHECK(cred_auth_enabled() == true, "htdigest file: enabled");
     rtsp_auth_digest_t d;

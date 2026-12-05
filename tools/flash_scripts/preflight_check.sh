@@ -1,13 +1,13 @@
 #!/bin/sh
-# preflight_check.sh -- pre-flash gates, run on the camera (stock firmware or Akam,
-# BusyBox sh) before writing Akam's APP and again before the card is removed. Never
+# preflight_check.sh -- pre-flash gates, run on the camera (stock firmware or OpenLSC,
+# BusyBox sh) before writing OpenLSC's APP and again before the card is removed. Never
 # prints the SSID or the key: only presence and counts.
 #
 # Usage: sh preflight_check.sh                read-only gates; exit 0 = all pass, 1 = a gate failed
 #        sh preflight_check.sh --ensure-wifi  make sure /etc/config/wpa_supplicant.conf holds a
 #                                             network; creates it from the card when it does not
 #
-# Why: Akam removes anyka_ipc. The Wi-Fi comes back at boot only if the stock
+# Why: OpenLSC removes anyka_ipc. The Wi-Fi comes back at boot only if the stock
 # ethernet.sh finds /etc/config/wpa_supplicant.conf (station mode, DHCP) and
 # nothing forces AP mode (/tmp/_ht_ap_mode.conf, copied from the SD at boot; reported as
 # a warning only, because the toolkit card used for the flash carries that file).
@@ -23,9 +23,9 @@
 # UNSUPPORTED_SECURITY | WRITE_FAILED. The file is written with umask 077, synced, moved into
 # place atomically and left at mode 0600.
 #
-# Paths are prefixed by $AKAM_ROOT (empty on the camera) for the host test.
+# Paths are prefixed by $OPENLSC_ROOT (empty on the camera) for the host test.
 
-ROOT=${AKAM_ROOT:-}
+ROOT=${OPENLSC_ROOT:-}
 WPA=$ROOT/etc/config/wpa_supplicant.conf
 FAIL=0
 
@@ -183,7 +183,7 @@ if [ -s "$WPA" ]; then
     fi
     grep -q '^[[:space:]]*ctrl_interface=' "$WPA" || note "no ctrl_interface line (wpa_cli would not work)"
 else
-    ko "wpa_supplicant.conf missing or empty: Akam would boot without Wi-Fi (fix: sh preflight_check.sh --ensure-wifi)"
+    ko "wpa_supplicant.conf missing or empty: OpenLSC would boot without Wi-Fi (fix: sh preflight_check.sh --ensure-wifi)"
 fi
 
 # The toolkit card itself carries _ht_ap_mode.conf (that is how its hook runs), so

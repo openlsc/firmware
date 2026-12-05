@@ -21,7 +21,7 @@
 #endif
 #define CTL_DEBUG_DEF_MIN    60
 #define CTL_DEBUG_MAX_MIN    1440
-#define CTL_READONLY_MSG     "ERR read-only mode, see akam_debug.sh"
+#define CTL_READONLY_MSG     "ERR read-only mode, see openlsc_debug.sh"
 
 /* 1 when the peer is 127.0.0.0/8 (or ::1, or an IPv4-mapped 127/8), else 0. */
 int ctl_peer_is_loopback(const struct sockaddr *sa);

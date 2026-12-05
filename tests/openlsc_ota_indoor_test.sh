@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Host tests for the indoor OTA script (firmware/board/av130/akam-ota, board av130): real akam-verify,
-# akam-sign and flash_tool built for the host, a regular file standing in for mtd7 (AKAM_FLASH_FAKE_ERASESIZE), a
+# Host tests for the indoor OTA script (firmware/board/av130/openlsc-ota, board av130): real openlsc-verify,
+# openlsc-sign and flash_tool built for the host, a regular file standing in for mtd7 (OPENLSC_FLASH_FAKE_ERASESIZE), a
 # BusyBox stub for the other applets, downloads from tests/http_test_server.py. Linux only (flash_tool needs <mtd/mtd-user.h>).
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-OTA=$REPO/firmware/board/av130/akam-ota
+OTA=$REPO/firmware/board/av130/openlsc-ota
 WORK=$(mktemp -d)
 SRV=
 trap '[ -z "$SRV" ] || kill "$SRV" 2>/dev/null; rm -rf "$WORK"' EXIT
@@ -17,11 +17,11 @@ eq() { if [ "$2" = "$3" ]; then ok "$1"; else ko "$1 (got '$2', want '$3')"; fi;
 
 B=$WORK/bin
 mkdir -p "$B"
-make -s -C "$REPO/firmware/verify" host HOSTOUT="$B/" >/dev/null || { echo "cannot build akam-verify for the host"; exit 1; }
+make -s -C "$REPO/firmware/verify" host HOSTOUT="$B/" >/dev/null || { echo "cannot build openlsc-verify for the host"; exit 1; }
 ${CC:-cc} -std=gnu99 -O1 -o "$B/flash_tool" "$REPO/firmware/core/flash_tool.c" || { echo "cannot build flash_tool"; exit 1; }
-SIGN=$B/akam-sign
-cp "$B/akam-verify-host" "$B/akam-verify"
-export AKAM_FLASH_FAKE_ERASESIZE=4096
+SIGN=$B/openlsc-sign
+cp "$B/openlsc-verify-host" "$B/openlsc-verify"
+export OPENLSC_FLASH_FAKE_ERASESIZE=4096
 SIZE=5242880
 
 # keys: the release key and a stranger's
@@ -39,7 +39,7 @@ image() {
     "$SIGN" sign --board av130 --version "$1" --counter "$2" --key "${4:-$WORK/rel.key}" "$raw" "$out" >/dev/null
     echo "$out"
 }
-sha_of() { "$B/akam-verify" --board av130 --pub "$WORK/rel.pub" "$1" | sed 's/.*sha512=//'; }
+sha_of() { "$B/openlsc-verify" --board av130 --pub "$WORK/rel.pub" "$1" | sed 's/.*sha512=//'; }
 
 # BusyBox stub: no wget (like the indoor camera's); the other applets are the host's
 STUB=$WORK/busybox
@@ -67,8 +67,8 @@ for _ in $(seq 50); do [ -s "$WORK/port" ] && break; sleep 0.1; done
 U=http://127.0.0.1:$(cat "$WORK/port")
 run_ota() { # URL SIZE SHA
     rm -f "$CALLS"
-    AKAM_TEST_TMP=$T AKAM_TEST_MTD=$WORK/mtd AKAM_TEST_DEV=$WORK/flash AKAM_TEST_KEYS=$KEYS AKAM_TEST_BIN=$B \
-        AKAM_TEST_BUSYBOX=$STUB AKAM_TEST_REBOOT="$WORK/reboot" sh "$OTA" "$@"
+    OPENLSC_TEST_TMP=$T OPENLSC_TEST_MTD=$WORK/mtd OPENLSC_TEST_DEV=$WORK/flash OPENLSC_TEST_KEYS=$KEYS OPENLSC_TEST_BIN=$B \
+        OPENLSC_TEST_BUSYBOX=$STUB OPENLSC_TEST_REBOOT="$WORK/reboot" sh "$OTA" "$@"
 }
 cat >"$WORK/reboot" <<'EOF'
 #!/bin/sh
@@ -110,10 +110,10 @@ echo "update"
 run_ota "$U/v2.bin" $SIZE "$H2"; eq "state" "$(st)" "rebooting"
 eq "flash holds the new image" "$(flash_is "$V2")" yes
 eq "rebooted" "$(cat "$CALLS" 2>/dev/null)" "reboot"
-if grep -q "writing 1/" "$T/akam_ota.log"; then ok "progress logged"; else ko "progress logged"; fi
-if grep -q "staged in $T/akam_ota" "$T/akam_ota.log"; then ok "ran from RAM"; else ko "ran from RAM"; fi
-eq "RAM stage PATH has only RAM links" "$(readlink "$T/akam_ota/bin/rm")" "../busybox"
-eq "image removed from RAM" "$([ -e "$T/akam_ota/image" ] && echo left || echo gone)" gone
+if grep -q "writing 1/" "$T/openlsc_ota.log"; then ok "progress logged"; else ko "progress logged"; fi
+if grep -q "staged in $T/openlsc_ota" "$T/openlsc_ota.log"; then ok "ran from RAM"; else ko "ran from RAM"; fi
+eq "RAM stage PATH has only RAM links" "$(readlink "$T/openlsc_ota/bin/rm")" "../busybox"
+eq "image removed from RAM" "$([ -e "$T/openlsc_ota/image" ] && echo left || echo gone)" gone
 
 echo "downgrade allowed once"
 touch "$T/ota.allow_downgrade"
@@ -132,5 +132,5 @@ run_ota "$U/v2.bin" $SIZE "$H2"; eq "refused" "$?" 1
 rmdir "$T/ota.lock"
 eq "flash untouched" "$(flash_is "$V1")" yes
 
-echo "akam_ota_indoor: $PASS passed, $FAIL failed"
+echo "openlsc_ota_indoor: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -35,8 +35,8 @@ else
   slabel=$(kv "$F" STOCK_"$cur")
   if [ -n "$slabel" ]; then
     mode=stock; fw="stock ($slabel)"
-  elif [ "$cur" = "$(kv "$F" IMAGE_MD5)" ] || [ -x /usr/sbin/akam_net.sh ]; then
-    mode=ours; fw="OpenLSC"
+  elif [ "$cur" = "$(kv "$F" IMAGE_MD5)" ] || [ -x "${INST_ROOT:-}"/usr/sbin/openlsc_net.sh ] || [ -x "${INST_ROOT:-}"/usr/sbin/akam_net.sh ]; then
+    mode=ours; fw="OpenLSC"     # akam_net.sh: an Akam image (for Akam installs), settings only as for ours
   else
     mode=blocked; fw="unknown ($cur)"
     echo "problem=This firmware is neither the known stock image nor ours, so it will not be replaced. You can copy the whole flash to this card for study." >> $DIR/info
@@ -49,12 +49,18 @@ fi
 feat=$(kv "$F" features)
 if [ "${mode:-}" = ours ]; then feat=$(indoor_features "${INST_ROOT:-}" "$feat"); log "running firmware supports: $feat"; fi
 echo "features=$feat" >> $DIR/info
-h=$(cat /etc/config/akam/hostname 2>/dev/null); [ -z "$h" ] || echo "hostname=$h" >> $DIR/info
+# Where the running firmware reads its settings: an Akam image (only the akam_ helpers, for Akam installs) reads
+# /etc/config/akam; OpenLSC, and the image a stock camera gets, /etc/config/openlsc.
+confdir=openlsc
+if [ "${mode:-}" = ours ] && [ ! -e "${INST_ROOT:-}"/usr/sbin/openlsc_net.sh ] && [ -e "${INST_ROOT:-}"/usr/sbin/akam_net.sh ]; then confdir=akam; fi
+echo "confdir=$confdir" >> $DIR/info
+h=$(cat "${INST_CFG:-/etc/config}"/$confdir/hostname 2>/dev/null) || h=$(cat "${INST_CFG:-/etc/config}"/akam/hostname 2>/dev/null)
+[ -z "$h" ] || echo "hostname=$h" >> $DIR/info
 
 # --- access point ---
 SSID=$(kv $I/ap.conf SSID); PASS=$(kv $I/ap.conf PASS)
 # OpenLSC starts its own station mode from wpa_supplicant.conf and supervises it: stop that first.
-if [ "$mode" = ours ]; then kill9 akam_net.sh; killall wpa_supplicant udhcpc 2>/dev/null; sleep 1; fi
+if [ "$mode" = ours ]; then kill9 openlsc_net.sh; kill9 akam_net.sh; killall wpa_supplicant udhcpc 2>/dev/null; sleep 1; fi   # akam_net.sh: Akam images
 # Our DHCP range (the stock udhcpd.conf in CONFIG is not ours to trust).
 killall udhcpd 2>/dev/null
 cat > $I/udhcpd.conf <<EOF

@@ -1,6 +1,6 @@
 # Back Up the Camera with a microSD Root Shell (manual, no UART)
 
-> **Advanced / manual procedure (without the wizard).** `./akam prepare-backup-sd`, `find-camera` and
+> **Advanced / manual procedure (without the wizard).** `./openlsc prepare-backup-sd`, `find-camera` and
 > `backup` do all of this for you ([README](../../README.md#install-quick-start)). Read on to understand or audit what
 > they do, or when you cannot run the wizard.
 
@@ -15,13 +15,13 @@ opened and **nothing is flashed**.
 > - **[Flasher]** comes from stage 1 of
 >   [`4ddict/Action-Smart-Connect-Flasher`](https://github.com/4ddict/Action-Smart-Connect-Flasher) v0.3.2
 >   (commit `b99baf2`), which prepares the same toolkit and runs a backup.
-> - **[Akam]** was written for Akam: Akam reproduces the flasher's stage 1 by hand, minus its Wi-Fi
+> - **[OpenLSC]** was written for OpenLSC: OpenLSC reproduces the flasher's stage 1 by hand, minus its Wi-Fi
 >   persistence, and adds a second read plus a hash comparison. The wizard's scripted version of this
 >   procedure was run on two cameras; the manual commands below are the same.
 >
 > The toolkit was reverse-engineered on firmware `6.2863.123` (it says it "should work on any version,
 > as long as you tweak the config files"). The firmware version of your unit is unknown. The flasher
-> lists `3215672.3` / SI `D26228` as "reported working by a user"; Akam validated it on two units. If anything below does not happen as described, stop and fall back to the UART route.
+> lists `3215672.3` / SI `D26228` as "reported working by a user"; OpenLSC validated it on two units. If anything below does not happen as described, stop and fall back to the UART route.
 
 > **WARNING: never boot the camera with `.bin` files on the card.** The stock `service.sh` runs
 > `tf_update.sh` at every boot, which mounts the card on `/mnt` and calls `system_upgrade` on every
@@ -30,7 +30,7 @@ opened and **nothing is flashed**.
 > the file, so a stray OTA-format `.bin` on any card could reflash the camera. The checks in
 > `system_upgrade` (bundle name, higher version) are the only protection. Keep dumps in
 > subdirectories, and **remove the card before powering the camera again** once the dump is done.
-> Akam images built from this repository guard that call behind `/mnt/AKAM_MAINTENANCE`, but the
+> OpenLSC images built from this repository guard that call behind `/mnt/OPENLSC_MAINTENANCE`, but the
 > stock firmware you are dumping is not protected.
 
 ---
@@ -57,11 +57,11 @@ so it can be reproduced by hand without the persistent-Wi-Fi part. That is what 
 - Camera: label `3215672.3`, SI `D26228` (see [backup by UART](backup-uart.md), section 3).
   Write the label down.
 - A microSD card. **[Toolkit]** FAT32 is required. **[Flasher]** "any small card is sufficient"; it creates
-  one MBR partition of type `c` (FAT32 LBA). Akam needs about 17 MiB free for two dumps (8 MiB each).
-  Prefer a small card (up to 32 GB); larger cards were not tested by Akam.
+  one MBR partition of type `c` (FAT32 LBA). OpenLSC needs about 17 MiB free for two dumps (8 MiB each).
+  Prefer a small card (up to 32 GB); larger cards were not tested by OpenLSC.
 - A 2.4 GHz Wi-Fi network the camera can join with DHCP (**[Flasher]**: the camera is 2.4 GHz only),
   and a PC on the same LAN/VLAN.
-- On the PC (the Arch packages are shown; `./akam doctor` prints the command for Debian and Ubuntu): `git`, `dosfstools`, `util-linux`, `inetutils` (for `telnet`), `squashfs-tools`, and optionally `nmap`.
+- On the PC (the Arch packages are shown; `./openlsc doctor` prints the command for Debian and Ubuntu): `git`, `dosfstools`, `util-linux`, `inetutils` (for `telnet`), `squashfs-tools`, and optionally `nmap`.
 
 ```bash
 sudo pacman -S --needed git dosfstools util-linux inetutils squashfs-tools nmap
@@ -74,18 +74,18 @@ The card's contents (Wi-Fi password in clear text) must be treated as secret. Se
 ## 3. Get the pinned toolkit and verify it
 
 **[Flasher]** pins the toolkit to commit `396db8a` (`Do not create dump dirs on each boot`,
-February 2026). Akam uses the same commit. Download it and **only read and copy files; never execute
+February 2026). OpenLSC uses the same commit. Download it and **only read and copy files; never execute
 anything from it on the PC**.
 
 ```bash
-mkdir -p ~/akam-sdprep && cd ~/akam-sdprep
+mkdir -p ~/openlsc-sdprep && cd ~/openlsc-sdprep
 git clone https://github.com/tasarren/lsc-tuya-toolkit.git toolkit
 git -C toolkit checkout --detach 396db8a835d9787b2997de038b48f645c837e754
 git -C toolkit rev-parse HEAD
 # must print: 396db8a835d9787b2997de038b48f645c837e754
 ```
 
-Then check the content of the `sd_card/` tree (37 files). The digests below were computed by Akam at
+Then check the content of the `sd_card/` tree (37 files). The digests below were computed by OpenLSC at
 research time from a clone of that commit:
 
 ```bash
@@ -129,7 +129,7 @@ on your camera.
 
 Other markers in the tree: `_ak39_factory.ini` switches the stock firmware to its factory test mode
 (telnet on port 23 with `root` / `telnet`, RTSP on 554; **[Toolkit]** README). The toolkit ships it with
-an empty `[wifi_station]` section and so does the flasher; Akam leaves it as is, like the flasher.
+an empty `[wifi_station]` section and so does the flasher; OpenLSC leaves it as is, like the flasher.
 Whether the port-23 service really appears on your unit is unverified; this guide uses port 24.
 
 ---
@@ -150,7 +150,7 @@ tools/sd/sd_card.sh verify  --mode backup --device /dev/sdX   # read-only check 
 ```
 
 Run by hand it needs a terminal and a typed `ERASE /dev/sdX` (the wizard asks one red yes/no instead). The Wi-Fi SSID and password come from
-`AKAM_WIFI_SSID` / `AKAM_WIFI_PASS` or are asked (visible; add `--hidden` to hide the password).
+`OPENLSC_WIFI_SSID` / `OPENLSC_WIFI_PASS` or are asked (visible; add `--hidden` to hide the password).
 Add `--dry-run --stage-dir DIR` to build the card tree in `DIR` without touching any device. When
 you are done with the card, `tools/sd/sd_card.sh wipe --device /dev/sdX` zero-fills it.
 
@@ -169,9 +169,9 @@ sudo wipefs -a "$DEV"
 printf 'label: dos\n, , c, *\n' | sudo sfdisk "$DEV"
 sudo partprobe "$DEV"; sleep 2
 PART="${DEV}1"        # for /dev/mmcblkN use "${DEV}p1"
-sudo mkfs.vfat -F 32 -n AKAMSD "$PART"
-mkdir -p ~/akam-sdprep/mnt
-sudo mount -o uid="$(id -u)",gid="$(id -g)",umask=022 "$PART" ~/akam-sdprep/mnt
+sudo mkfs.vfat -F 32 -n OPENLSCSD "$PART"
+mkdir -p ~/openlsc-sdprep/mnt
+sudo mount -o uid="$(id -u)",gid="$(id -g)",umask=022 "$PART" ~/openlsc-sdprep/mnt
 ```
 
 `hack.sh` mounts `/dev/mmcblk0p1` (falling back to `/dev/mmcblk0`), so the card needs a partition
@@ -181,7 +181,7 @@ the flasher uses the same mount options.
 Copy the toolkit payload and apply the flasher's settings:
 
 ```bash
-cd ~/akam-sdprep
+cd ~/openlsc-sdprep
 M=mnt
 cp -a toolkit/sd_card/. "$M"/
 mkdir -p "$M/custom/state" "$M/logs"
@@ -214,14 +214,14 @@ EOF_HOOK
 sync
 ```
 
-Differences from the flasher's stage 1, on purpose: Akam does **not** copy the flasher's
+Differences from the flasher's stage 1, on purpose: OpenLSC does **not** copy the flasher's
 `decloud_stage1.sh` / `decloud_flash.sh` to the card and does **not** add the hook line that runs
 `decloud_stage1.sh` (that script also writes `/etc/config/wpa_supplicant.conf` into flash).
 `SECURITY=3` means WPA/WPA2 (**[Toolkit]** `wifi.conf`: 1 open, 2 WEP, 3 WPA/WPA2). `ONVIF=1` and
 the other toolkit defaults are left untouched, like the flasher (so ONVIF listens on port 8080 while the card is in).
 
 ```bash
-cd ~ && sudo umount ~/akam-sdprep/mnt
+cd ~ && sudo umount ~/openlsc-sdprep/mnt
 ```
 
 ---
@@ -264,7 +264,7 @@ reassess rather than continuing.
 ## 8. Dump the 8 partitions twice and compare (BusyBox shell on the camera)
 
 Everything below runs in the telnet shell. `SD` is where the toolkit mounted the card.
-**[Akam]** unless noted. The `dd if=/dev/mtdblockN bs=64k` dump and the size check use the
+**[OpenLSC]** unless noted. The `dd if=/dev/mtdblockN bs=64k` dump and the size check use the
 same commands as **[Flasher]** stage 1.
 
 ### 8.1 Check card, free space and partition table
@@ -368,12 +368,12 @@ this firmware) and only afterwards take out the card.
 ## 9. Copy to the PC and verify there
 
 ```bash
-sudo mkdir -p /mnt/akamsd
-sudo mount -o ro /dev/disk/by-label/AKAMSD /mnt/akamsd
-mkdir -p ~/akam-backup
-cp -a /mnt/akamsd/dump1 /mnt/akamsd/dump2 /mnt/akamsd/sums_run* /mnt/akamsd/state_*.txt /mnt/akamsd/logs ~/akam-backup/
-sudo umount /mnt/akamsd
-cd ~/akam-backup
+sudo mkdir -p /mnt/openlscsd
+sudo mount -o ro /dev/disk/by-label/OPENLSCSD /mnt/openlscsd
+mkdir -p ~/openlsc-backup
+cp -a /mnt/openlscsd/dump1 /mnt/openlscsd/dump2 /mnt/openlscsd/sums_run* /mnt/openlscsd/state_*.txt /mnt/openlscsd/logs ~/openlsc-backup/
+sudo umount /mnt/openlscsd
+cd ~/openlsc-backup
 ```
 
 Verify with the hash tool the camera used (`sha256sum` or `md5sum`):
@@ -412,12 +412,12 @@ What the toolkit's boot hook does on the camera, from reading `hack.sh` at the p
 Consequences:
 
 - **Your CONFIG dump (`mtdblock6.bin`) is taken after the toolkit hook ran**, so it may include those
-  empty files and updated timestamps. Akam expects it to be functionally the stock CONFIG; this is
+  empty files and updated timestamps. OpenLSC expects it to be functionally the stock CONFIG; this is
   not proven. The other seven partitions are not written by the hook. The flasher takes its
   "pristine" dump at the same point (hook first, then dump), so it has the same property.
 - Unverified: whether the stock `station_connect.sh` (called by the toolkit with your SSID and
   password) saves the network into CONFIG. The flasher's stage 1 comments say the script only adds the
-  network dynamically and that the flasher copies it to CONFIG itself. Akam did not read
+  network dynamically and that the flasher copies it to CONFIG itself. OpenLSC did not read
   `station_connect.sh` (it lives in the camera's APP partition; read it in your dump afterwards if you
   care).
 - While the card is in, the toolkit's `recover_cfg.sh` replaces the stock one and the camera's

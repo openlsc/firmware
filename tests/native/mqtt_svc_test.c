@@ -78,7 +78,7 @@ static int f_set(const char *key, const char *value, int persist, char *msg, siz
     snprintf(msg, cap, "OK");
     return 0;
 }
-static void f_host(char *out) { strcpy(out, "akam-0f0f"); }
+static void f_host(char *out) { strcpy(out, "openlsc-0f0f"); }
 static const char *f_ver(void) { return "b1-test"; }
 static int64_t f_now(void);
 static int  g_ota_calls;
@@ -438,7 +438,13 @@ static void test_parser(void)
     CHECK(mqtt_cfg_parse(full, sizeof(full) - 1, &c) == 0);
     CHECK(c.enabled == 1 && !strcmp(c.host, "broker.lan") && c.port == 1884 && !strcmp(c.user, "a.b_c@d+e-f") &&
           !strcmp(c.client_id, "cam_1-x") && !strcmp(c.base, "home/cams/one") && c.discovery == 0 &&
-          !strcmp(c.prefix, "ha") && c.interval == 60);
+          !strcmp(c.prefix, "ha") && c.interval == 60 && c.node_prefix[0] == 0);
+    /* node_prefix: a camera migrated from an Akam install keeps its Home Assistant ids (akam_<mac>) */
+    static const char akam[] = "enabled=1\nhost=h\nbase_topic=akam/akam-0f0f\nnode_prefix=akam\n";
+    CHECK(mqtt_cfg_parse(akam, sizeof(akam) - 1, &c) == 0 && !strcmp(c.node_prefix, "akam") && !strcmp(c.base, "akam/akam-0f0f"));
+    static const char all10[] = "enabled=1\nhost=broker.lan\nport=1884\nuser=a.b_c@d+e-f\nclient_id=cam_1-x\n"
+                                "base_topic=home/cams/one\ndiscovery=off\ndiscovery_prefix=ha\ninterval=60\nnode_prefix=Cam_1-x\n";
+    CHECK(mqtt_cfg_parse(all10, sizeof(all10) - 1, &c) == 0 && !strcmp(c.node_prefix, "Cam_1-x"));   /* every key once */
     CHECK(mqtt_cfg_parse("host=192.0.2.5\nenabled=0", strlen("host=192.0.2.5\nenabled=0"), &c) == 0 && c.enabled == 0 && c.port == 1883 && c.discovery == 1 &&
           c.interval == 30 && c.user[0] == 0 && c.base[0] == 0 && c.client_id[0] == 0 && c.prefix[0] == 0);   /* no final LF, defaults */
     CHECK(mqtt_cfg_parse("enabled=1\r\nhost=h\r\n", strlen("enabled=1\r\nhost=h\r\n"), &c) == 0 && !strcmp(c.host, "h"));                        /* CRLF tolerated */
@@ -460,6 +466,8 @@ static void test_parser(void)
         { "enabled=1\nhost=h\njunk\n", "no equals" }, { "enabled = 1\nhost=h\n", "spaces" }, { " enabled=1\nhost=h\n", "leading space" },
         { "enabled=1\nhost=h\n#c\n", "comment" }, { "enabled=1\nhost=h\npass=secret\n", "pass is not a config key" },
         { "enabled=1\nhost=h\nuser=a\xff\n", "user high byte" }, { "enabled=1\nhost=h\nuser=-\n", "user is a lone dash" },
+        { "enabled=1\nhost=h\nnode_prefix=\n", "node prefix empty" }, { "enabled=1\nhost=h\nnode_prefix=a/b\n", "node prefix slash" },
+        { "enabled=1\nhost=h\nnode_prefix=a.b\n", "node prefix dot" }, { "enabled=1\nhost=h\nnode_prefix=abcdefghijklmnopq\n", "node prefix 17" },
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         if (mqtt_cfg_parse(bad[i].t, strlen(bad[i].t), &c) == 0) fprintf(stderr, "  accepted: %s\n", bad[i].why);
@@ -542,43 +550,43 @@ static void test_session(void)
     CHECK(mqtt_svc_reload(st, sizeof(st)) == 0 && (!strcmp(st, "connecting") || !strcmp(st, "connected")));
     CHECK(wait_state("connected", 10000));
     CHECK(tasks() == t0 + 1);                                  /* exactly one extra thread */
-    CHECK(WAIT_FOR(pub_find(0, "akam/akam-0f0f/bitrate/state", NULL, 0, NULL) >= 0, 10000));   /* the last state of the announcement */
+    CHECK(WAIT_FOR(pub_find(0, "openlsc/openlsc-0f0f/bitrate/state", NULL, 0, NULL) >= 0, 10000));   /* the last state of the announcement */
 
     /* CONNECT: credentials, keepalive, clean session, will */
     pthread_mutex_lock(&B.mu);
-    CHECK_STR(B.client_id, "akam-0f0f");
+    CHECK_STR(B.client_id, "openlsc-0f0f");
     CHECK(B.has_user && B.has_pass && !strcmp(B.user, "bob") && !strcmp(B.pass, SECRET));
     CHECK(B.keepalive == 2 && B.clean == 1 && B.proto_level == 4);
-    CHECK(B.has_will && B.will_retain && !strcmp(B.will_topic, "akam/akam-0f0f/status") && !strcmp(B.will_msg, "offline"));
-    CHECK_STR(B.sub_filter, "akam/akam-0f0f/+/set");
+    CHECK(B.has_will && B.will_retain && !strcmp(B.will_topic, "openlsc/openlsc-0f0f/status") && !strcmp(B.will_msg, "offline"));
+    CHECK_STR(B.sub_filter, "openlsc/openlsc-0f0f/+/set");
     pthread_mutex_unlock(&B.mu);
     CHECK(BGET(subs) == 1 && BGET(connects) == 1);
 
     /* availability first, retained; discovery retained; states */
-    CHECK(pub_find(0, "akam/akam-0f0f/status", v, sizeof(v), &retain) == 0 && !strcmp(v, "online") && retain == 1);
+    CHECK(pub_find(0, "openlsc/openlsc-0f0f/status", v, sizeof(v), &retain) == 0 && !strcmp(v, "online") && retain == 1);
     int disc = pub_count_prefix(0, "homeassistant/");
     CHECK(disc == 20);                                          /* 19 documents + an empty one clearing the absent temperature */
-    CHECK(pub_find(0, "homeassistant/select/akam_aabbccddee0f/status_led/config", v, sizeof(v), &retain) > 0 && retain == 1);
-    CHECK(strstr(v, "\"unique_id\":\"akam_aabbccddee0f_status_led\"") != NULL);
-    CHECK(pub_find(0, "homeassistant/sensor/akam_aabbccddee0f/temperature/config", v, sizeof(v), &retain) > 0 && v[0] == '\0' && retain == 1);
+    CHECK(pub_find(0, "homeassistant/select/openlsc_aabbccddee0f/status_led/config", v, sizeof(v), &retain) > 0 && retain == 1);
+    CHECK(strstr(v, "\"unique_id\":\"openlsc_aabbccddee0f_status_led\"") != NULL);
+    CHECK(pub_find(0, "homeassistant/sensor/openlsc_aabbccddee0f/temperature/config", v, sizeof(v), &retain) > 0 && v[0] == '\0' && retain == 1);
     pthread_mutex_lock(&B.mu);
     int ordered = 1;
     for (int i = 0; i < B.npub && i <= disc; i++)               /* nothing but status + discovery before the states */
         if (i > 0 && strncmp(B.pubs[i].topic, "homeassistant/", 14) != 0) ordered = 0;
     pthread_mutex_unlock(&B.mu);
     CHECK(ordered);
-    CHECK(pub_find(0, "akam/akam-0f0f/status_led/state", v, sizeof(v), &retain) > 0 && !strcmp(v, "auto") && retain == 1);
-    CHECK(pub_find(0, "akam/akam-0f0f/fps/state", v, sizeof(v), &retain) > 0 && !strcmp(v, "15.0") && retain == 0);
-    CHECK(pub_find(0, "akam/akam-0f0f/wifi_signal/state", v, sizeof(v), &retain) > 0 && !strcmp(v, "-60"));
-    CHECK(pub_find(0, "akam/akam-0f0f/talk/state", v, sizeof(v), NULL) > 0 && !strcmp(v, "ON"));
-    CHECK(pub_find(0, "akam/akam-0f0f/beep/state", NULL, 0, NULL) == -1);       /* a button has no state */
-    CHECK(pub_find(0, "akam/akam-0f0f/temperature/state", NULL, 0, NULL) == -1);
+    CHECK(pub_find(0, "openlsc/openlsc-0f0f/status_led/state", v, sizeof(v), &retain) > 0 && !strcmp(v, "auto") && retain == 1);
+    CHECK(pub_find(0, "openlsc/openlsc-0f0f/fps/state", v, sizeof(v), &retain) > 0 && !strcmp(v, "15.0") && retain == 0);
+    CHECK(pub_find(0, "openlsc/openlsc-0f0f/wifi_signal/state", v, sizeof(v), &retain) > 0 && !strcmp(v, "-60"));
+    CHECK(pub_find(0, "openlsc/openlsc-0f0f/talk/state", v, sizeof(v), NULL) > 0 && !strcmp(v, "ON"));
+    CHECK(pub_find(0, "openlsc/openlsc-0f0f/beep/state", NULL, 0, NULL) == -1);       /* a button has no state */
+    CHECK(pub_find(0, "openlsc/openlsc-0f0f/temperature/state", NULL, 0, NULL) == -1);
 
     /* a valid command: applied through the setter, state republished at once */
     int base = BGET(npub);
     int calls = set_calls();
-    broker_publish("akam/akam-0f0f/volume/set", "42", 2, 0, 0);
-    CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/volume/state", v, sizeof(v), &retain) >= 0, 10000));
+    broker_publish("openlsc/openlsc-0f0f/volume/set", "42", 2, 0, 0);
+    CHECK(WAIT_FOR(pub_find(base, "openlsc/openlsc-0f0f/volume/state", v, sizeof(v), &retain) >= 0, 10000));
     CHECK(!strcmp(v, "42") && retain == 1);
     CHECK(set_calls() == calls + 1 && !strcmp(g_set_key, "audio.out_volume") && !strcmp(g_set_val, "42"));
 
@@ -587,15 +595,15 @@ static void test_session(void)
     {
         static const char cmd[] = "http://10.0.0.5:8765/app2.bin 4374528 0123456789abcdef0123456789abcdef";
         int b2 = BGET(npub), sc = set_calls();
-        broker_publish("akam/akam-0f0f/ota/set", cmd, sizeof(cmd) - 1, 0, 0);
+        broker_publish("openlsc/openlsc-0f0f/ota/set", cmd, sizeof(cmd) - 1, 0, 0);
         CHECK(WAIT_FOR(ota_calls() == 1, 5000));
         pthread_mutex_lock(&g_cam_mu);
         CHECK_STR(g_ota_pl, cmd);
         pthread_mutex_unlock(&g_cam_mu);
-        broker_publish("akam/akam-0f0f/ota/set", cmd, sizeof(cmd) - 1, 1, 0);
+        broker_publish("openlsc/openlsc-0f0f/ota/set", cmd, sizeof(cmd) - 1, 1, 0);
         char o_[40] = "x";
         int r_ = -1;
-        CHECK(WAIT_FOR(pub_find(b2, "akam/akam-0f0f/ota/set", o_, sizeof(o_), &r_) >= 0, 5000));
+        CHECK(WAIT_FOR(pub_find(b2, "openlsc/openlsc-0f0f/ota/set", o_, sizeof(o_), &r_) >= 0, 5000));
         CHECK(o_[0] == '\0' && r_ == 1);
         CHECK(ota_calls() == 1 && set_calls() == sc);
     }
@@ -603,13 +611,13 @@ static void test_session(void)
     /* invalid, hostile and out-of-allow-list commands: nothing happens, the connection stays up */
     base = BGET(npub);
     calls = set_calls();
-    broker_publish("akam/akam-0f0f/volume/set", "101", 3, 0, 0);
-    broker_publish("akam/akam-0f0f/volume/set", "5;reboot", 8, 0, 0);
-    broker_publish("akam/akam-0f0f/reboot/set", "PRESS", 5, 0, 0);
-    broker_publish("akam/akam-0f0f/uptime/set", "0", 1, 0, 0);
-    broker_publish("akam/akam-0f0f/status_led/set", "blink", 5, 0, 0);
-    broker_publish("akam/akam-0f0f/beep/set", "PRESS", 5, 1, 0);          /* retained: refused */
-    broker_publish("akam/akam-0f0f/status_led/state", "off", 3, 0, 0);    /* not a command topic */
+    broker_publish("openlsc/openlsc-0f0f/volume/set", "101", 3, 0, 0);
+    broker_publish("openlsc/openlsc-0f0f/volume/set", "5;reboot", 8, 0, 0);
+    broker_publish("openlsc/openlsc-0f0f/reboot/set", "PRESS", 5, 0, 0);
+    broker_publish("openlsc/openlsc-0f0f/uptime/set", "0", 1, 0, 0);
+    broker_publish("openlsc/openlsc-0f0f/status_led/set", "blink", 5, 0, 0);
+    broker_publish("openlsc/openlsc-0f0f/beep/set", "PRESS", 5, 1, 0);          /* retained: refused */
+    broker_publish("openlsc/openlsc-0f0f/status_led/state", "off", 3, 0, 0);    /* not a command topic */
     broker_publish("other/topic", "x", 1, 0, 0);
     char stats[200];
     CHECK(WAIT_FOR(({ mqtt_svc_stats(stats, sizeof(stats)); strstr(stats, "rejected=6") != NULL; }), 5000));
@@ -617,7 +625,7 @@ static void test_session(void)
     /* a rejected command republishes the entity's real value (the UI snaps back), never the rejected one */
     {
         char x_[40] = "";
-        CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/volume/state", x_, sizeof(x_), NULL) >= 0, 5000));
+        CHECK(WAIT_FOR(pub_find(base, "openlsc/openlsc-0f0f/volume/state", x_, sizeof(x_), NULL) >= 0, 5000));
         CHECK_STR(x_, "42");
     }
     mqtt_svc_state(st, sizeof(st));
@@ -630,10 +638,10 @@ static void test_session(void)
         char *big = malloc(n);
         memset(big, '9', n);
         base = BGET(npub);
-        broker_publish("akam/akam-0f0f/volume/set", big, n, 0, 0);
+        broker_publish("openlsc/openlsc-0f0f/volume/set", big, n, 0, 0);
         free(big);
-        broker_publish("akam/akam-0f0f/volume/set", "17", 2, 0, 0);
-        CHECK(WAIT_FOR(({ char x_[40] = ""; pub_find(base, "akam/akam-0f0f/volume/state", x_, sizeof(x_), NULL) >= 0 && set_calls() == calls + 1; }), 10000));
+        broker_publish("openlsc/openlsc-0f0f/volume/set", "17", 2, 0, 0);
+        CHECK(WAIT_FOR(({ char x_[40] = ""; pub_find(base, "openlsc/openlsc-0f0f/volume/state", x_, sizeof(x_), NULL) >= 0 && set_calls() == calls + 1; }), 10000));
         CHECK(!strcmp(g_set_val, "17"));
         mqtt_svc_state(st, sizeof(st));
         CHECK_STR(st, "connected");
@@ -644,7 +652,7 @@ static void test_session(void)
     {
         uint8_t pk[800];
         size_t o = 0;
-        const char *tp = "akam/akam-0f0f/volume/set";
+        const char *tp = "openlsc/openlsc-0f0f/volume/set";
         size_t tl = strlen(tp), plen = 609, body = 2 + tl + plen;
         pk[o++] = 0x30; pk[o++] = (uint8_t)((body & 0x7f) | 0x80); pk[o++] = (uint8_t)(body >> 7);
         pk[o++] = 0; pk[o++] = (uint8_t)tl;
@@ -669,7 +677,7 @@ static void test_session(void)
         char *big = malloc(n);
         memset(big, '9', n);
         int cc = BGET(connects);
-        broker_publish("akam/akam-0f0f/volume/set", big, n, 0, 0);
+        broker_publish("openlsc/openlsc-0f0f/volume/set", big, n, 0, 0);
         free(big);
         CHECK(WAIT_FOR(BGET(connects) == cc + 1, 8000));
         CHECK(wait_state("connected", 8000));
@@ -682,34 +690,34 @@ static void test_session(void)
     base = BGET(npub);
     calls = set_calls();
     int64_t t_saved = now_ms();
-    broker_publish("akam/akam-0f0f/status_led/set", "on", 2, 0, 0);
-    broker_publish("akam/akam-0f0f/ir_led/set", "off", 3, 0, 0);
-    broker_publish("akam/akam-0f0f/night_mode/set", "day", 3, 0, 0);
-    broker_publish("akam/akam-0f0f/talk/set", "OFF", 3, 0, 0);
-    broker_publish("akam/akam-0f0f/status_led/set", "auto", 4, 0, 0);
-    CHECK(WAIT_FOR(({ char x_[40] = ""; pub_find(base, "akam/akam-0f0f/status_led/state", x_, sizeof(x_), NULL) >= 0 &&
-                      pub_count_prefix(base, "akam/akam-0f0f/status_led/state") >= 2; }), 5000));
+    broker_publish("openlsc/openlsc-0f0f/status_led/set", "on", 2, 0, 0);
+    broker_publish("openlsc/openlsc-0f0f/ir_led/set", "off", 3, 0, 0);
+    broker_publish("openlsc/openlsc-0f0f/night_mode/set", "day", 3, 0, 0);
+    broker_publish("openlsc/openlsc-0f0f/talk/set", "OFF", 3, 0, 0);
+    broker_publish("openlsc/openlsc-0f0f/status_led/set", "auto", 4, 0, 0);
+    CHECK(WAIT_FOR(({ char x_[40] = ""; pub_find(base, "openlsc/openlsc-0f0f/status_led/state", x_, sizeof(x_), NULL) >= 0 &&
+                      pub_count_prefix(base, "openlsc/openlsc-0f0f/status_led/state") >= 2; }), 5000));
     CHECK(set_calls() == calls + 4 && !strcmp(g_set_key, "audio.talk_enable"));
-    CHECK(pub_find(base, "akam/akam-0f0f/status_led/state", v, sizeof(v), &retain) >= 0 && !strcmp(v, "on") && retain == 1);
+    CHECK(pub_find(base, "openlsc/openlsc-0f0f/status_led/state", v, sizeof(v), &retain) >= 0 && !strcmp(v, "on") && retain == 1);
     kv_set("led.status", "auto"); kv_set("night.ir_led", "auto"); kv_set("night.mode", "auto"); kv_set("audio.talk_enable", "1");
 
     /* QoS 1 delivery: PUBACK comes back */
-    broker_publish("akam/akam-0f0f/brightness/set", "-5", 2, 0, 1);
+    broker_publish("openlsc/openlsc-0f0f/brightness/set", "-5", 2, 0, 1);
     CHECK(WAIT_FOR(BGET(pubacks) == 1, 10000));
     CHECK(WAIT_FOR(!strcmp(g_set_key, "isp.brightness"), 10000));
 
     /* a change made elsewhere (8091, the shell) is published within a few ticks, retained */
     base = BGET(npub);
     kv_set("led.status", "off");
-    CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/status_led/state", v, sizeof(v), &retain) >= 0, 10000));
+    CHECK(WAIT_FOR(pub_find(base, "openlsc/openlsc-0f0f/status_led/state", v, sizeof(v), &retain) >= 0, 10000));
     CHECK(!strcmp(v, "off") && retain == 1);
     kv_set("night.state", "night");
-    CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/night_state/state", v, sizeof(v), &retain) >= 0, 10000));
+    CHECK(WAIT_FOR(pub_find(base, "openlsc/openlsc-0f0f/night_state/state", v, sizeof(v), &retain) >= 0, 10000));
     CHECK(!strcmp(v, "night") && retain == 0);
     /* an unchanged control is not republished by the scan */
-    int again = pub_count_prefix(base, "akam/akam-0f0f/status_led/state");
+    int again = pub_count_prefix(base, "openlsc/openlsc-0f0f/status_led/state");
     usleep(400000);
-    CHECK(pub_count_prefix(base, "akam/akam-0f0f/status_led/state") == again);
+    CHECK(pub_count_prefix(base, "openlsc/openlsc-0f0f/status_led/state") == again);
 
     /* keepalive: the broker is silent, the camera pings and the broker answers */
     CHECK(WAIT_FOR(BGET(pings) >= 2, 12000));
@@ -738,11 +746,11 @@ static void test_session(void)
     /* the flash-write bucket survives the reconnect: a new session does not refill it (skipped when 25 s went by) */
     if (now_ms() - t_saved < 25000) {
         calls = set_calls();
-        broker_publish("akam/akam-0f0f/status_led/set", "off", 3, 0, 0);
+        broker_publish("openlsc/openlsc-0f0f/status_led/set", "off", 3, 0, 0);
         CHECK(WAIT_FOR(({ mqtt_svc_stats(stats, sizeof(stats)); strstr(stats, "rejected=1") != NULL; }), 5000));
         CHECK(set_calls() == calls);
     }
-    CHECK(pub_find(base, "akam/akam-0f0f/status", v, sizeof(v), NULL) >= 0 && !strcmp(v, "online"));
+    CHECK(pub_find(base, "openlsc/openlsc-0f0f/status", v, sizeof(v), NULL) >= 0 && !strcmp(v, "online"));
     mqtt_svc_stats(stats, sizeof(stats));
     CHECK(strstr(stats, "connects=") != NULL);
 
@@ -755,14 +763,14 @@ static void test_session(void)
     for (int i = 1; i <= 40; i++) {
         char num[16];
         snprintf(num, sizeof(num), "%d", i);                   /* all different: none is "the current value" */
-        broker_publish("akam/akam-0f0f/sharpness/set", num, strlen(num), 0, 0);
+        broker_publish("openlsc/openlsc-0f0f/sharpness/set", num, strlen(num), 0, 0);
     }
     CHECK(WAIT_FOR(({ mqtt_svc_stats(stats, sizeof(stats)); strstr(stats, "received=") != NULL && strstr(stats, "rejected=") != NULL &&
                       set_calls() >= calls + 10 && BGET(npub) > base; }), 5000));
     usleep(300000);
     int applied_n = set_calls() - calls;
     CHECK(applied_n >= 10 && applied_n <= 25);
-    CHECK(pub_count_prefix(base, "akam/akam-0f0f/sharpness/state") <= applied_n);   /* no answer for the dropped ones */
+    CHECK(pub_count_prefix(base, "openlsc/openlsc-0f0f/sharpness/state") <= applied_n);   /* no answer for the dropped ones */
     mqtt_svc_state(st, sizeof(st));
     CHECK_STR(st, "connected");
 
@@ -775,7 +783,7 @@ static void test_session(void)
     c0 = BGET(connects);
     kv_set("night.state", "flushed");
     mqtt_svc_flush(2000);
-    CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/night_state/state", v, sizeof(v), NULL) >= 0, 300) && !strcmp(v, "flushed"));
+    CHECK(WAIT_FOR(pub_find(base, "openlsc/openlsc-0f0f/night_state/state", v, sizeof(v), NULL) >= 0, 300) && !strcmp(v, "flushed"));
     mqtt_svc_flush(2000);                                       /* nothing changed: nothing sent, still connected */
     mqtt_svc_state(st, sizeof(st));
     CHECK_STR(st, "connected");
@@ -786,10 +794,10 @@ static void test_session(void)
     int d0 = BGET(disconnects);
     kv_set("night.state", "last");
     mqtt_svc_stop();
-    CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/night_state/state", v, sizeof(v), NULL) >= 0, 10000) && !strcmp(v, "last"));
+    CHECK(WAIT_FOR(pub_find(base, "openlsc/openlsc-0f0f/night_state/state", v, sizeof(v), NULL) >= 0, 10000) && !strcmp(v, "last"));
     mqtt_svc_state(st, sizeof(st));
     CHECK_STR(st, "off");
-    CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/status", v, sizeof(v), &retain) >= 0, 10000));
+    CHECK(WAIT_FOR(pub_find(base, "openlsc/openlsc-0f0f/status", v, sizeof(v), &retain) >= 0, 10000));
     CHECK(!strcmp(v, "offline") && retain == 1);
     CHECK(WAIT_FOR(BGET(disconnects) == d0 + 1, 10000));
     CHECK(WAIT_FOR(tasks() == t0 && broker_idle() && fds() == f0, 10000));
@@ -937,12 +945,12 @@ static void test_failures(void)
     int base = BGET(npub);
     mqtt_svc_reload(st, sizeof(st));
     CHECK(wait_state("connected", 10000));
-    CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/volume/state", NULL, 0, NULL) >= 0, 10000));
+    CHECK(WAIT_FOR(pub_find(base, "openlsc/openlsc-0f0f/volume/state", NULL, 0, NULL) >= 0, 10000));
     CHECK(pub_count_prefix(base, "homeassistant/") == 0);       /* discovery=off: states only */
     write_cfg("user=bob\nbase_topic=home/cam1\ndiscovery_prefix=ha\nclient_id=cam_one\n");
     mqtt_svc_reload(st, sizeof(st));
     CHECK(wait_state("connected", 10000));
-    CHECK(WAIT_FOR(pub_find(base, "ha/select/akam_aabbccddee0f/status_led/config", NULL, 0, NULL) >= 0, 10000));
+    CHECK(WAIT_FOR(pub_find(base, "ha/select/openlsc_aabbccddee0f/status_led/config", NULL, 0, NULL) >= 0, 10000));
     CHECK(pub_find(base, "home/cam1/status", NULL, 0, NULL) >= 0);
     pthread_mutex_lock(&B.mu);
     CHECK_STR(B.client_id, "cam_one");
@@ -1027,7 +1035,7 @@ static void test_oneshot(void)
     CHECK_STR(st, "ok");
     CHECK(BGET(connects) == c0 + 1 && WAIT_FOR(BGET(disconnects) == d0 + 1, 10000));
     pthread_mutex_lock(&B.mu);
-    CHECK_STR(B.client_id, "akam-0f0f-test");                   /* never the id of the real session */
+    CHECK_STR(B.client_id, "openlsc-0f0f-test");                   /* never the id of the real session */
     CHECK(!strcmp(B.user, "bob") && !strcmp(B.pass, SECRET) && !B.has_will);
     pthread_mutex_unlock(&B.mu);
     mqtt_svc_state(st, sizeof(st));

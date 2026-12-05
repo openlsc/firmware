@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Host test of firmware/core/isp_blocks.c (ISP block table, sensor_isp.conf loader, live-versus-file
 # comparison, ISPB records) against a synthetic conf file and a fake ISP driver. No camera.
-# AKAM_ISP_CONF_REAL=/path/to/isp_gc20c3.conf also checks the table against a real file (local only).
+# OPENLSC_ISP_CONF_REAL=/path/to/isp_gc20c3.conf also checks the table against a real file (local only).
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

@@ -1,4 +1,4 @@
-/* Entry of akam_npu (AV100). The kernel's initial stack (argc, argv, envp, auxv) is kept: loader() maps the
+/* Entry of openlsc_npu (AV100). The kernel's initial stack (argc, argv, envp, auxv) is kept: loader() maps the
  * stock app_media, points the auxv at its program headers and returns app_media's _start, which then runs with
  * that same stack, so its uClibc initialises itself (TLS, stdio) and calls npu_main() in place of its main. */
     .text

@@ -22,8 +22,8 @@ check() { # name expected actual
 
 osrel() {
     printf '%s\n' "$@" >"$WORK/os-release"
-    AKAM_OS_RELEASE=$WORK/os-release
-    export AKAM_OS_RELEASE
+    OPENLSC_OS_RELEASE=$WORK/os-release
+    export OPENLSC_OS_RELEASE
 }
 
 osrel 'NAME="Arch Linux"' 'ID=arch'
@@ -41,16 +41,16 @@ check "os manjaro" arch "$(host_os)"
 osrel 'ID=fedora'
 check "os unknown" unknown "$(host_os)"
 check "hint unknown" "install with your package manager: foo" "$(host_pkg_install_hint foo)"
-AKAM_OS_RELEASE=$WORK/missing
+OPENLSC_OS_RELEASE=$WORK/missing
 check "os missing file" unknown "$(host_os)"
-unset AKAM_OS_RELEASE
+unset OPENLSC_OS_RELEASE
 
 printf 'abc' >"$WORK/f"
 check "sha256" ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad "$(host_sha256 "$WORK/f")"
 check "md5" 900150983cd24fb0d6963f7d28e17f72 "$(host_md5 "$WORK/f")"
 
 # Piped stdin is not a TTY: confirm must refuse (rc 2) even if "y" is supplied.
-unset AKAM_FORCE_TTY
+unset OPENLSC_FORCE_TTY
 out=$(echo y | host_confirm "go?" 2>&1)
 rc=$?
 check "confirm refuses without tty (rc)" 2 "$rc"
@@ -60,7 +60,7 @@ case $out in
 esac
 echo YES | host_confirm_typed "flash?" YES >/dev/null 2>&1
 check "typed refuses without tty" 2 "$?"
-export AKAM_FORCE_TTY=1
+export OPENLSC_FORCE_TTY=1
 echo y | host_confirm "go?" >/dev/null 2>&1
 check "confirm y" 0 "$?"
 echo n | host_confirm "go?" >/dev/null 2>&1
@@ -69,7 +69,7 @@ echo YES | host_confirm_typed "flash?" YES >/dev/null 2>&1
 check "typed exact" 0 "$?"
 echo yes | host_confirm_typed "flash?" YES >/dev/null 2>&1
 check "typed wrong case" 1 "$?"
-unset AKAM_FORCE_TTY
+unset OPENLSC_FORCE_TTY
 
 check "say plain when piped" "hello world" "$(host_say red hello world)"
 check "say no escape with NO_COLOR" "x" "$(NO_COLOR=1 host_say green x)"

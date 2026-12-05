@@ -89,7 +89,9 @@ def stage(args, work):
                     f"wpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase={passphrase}\n")
     assert len(hostapd_conf) < 1024          # stock service.sh copies the first 1 KiB only
     (st / "_ht_ap_mode.conf").write_text(hostapd_conf)
-    (st / "AKAM_MAINTENANCE").write_text("Lets OpenLSC run the installer hook (settings only).\n")
+    (st / "OPENLSC_MAINTENANCE").write_text("Lets OpenLSC run the installer hook (settings only).\n")
+    # for Akam installs: an indoor camera still running an Akam image only honours the Akam flag name
+    (st / "AKAM_MAINTENANCE").write_text("Lets an Akam image run the installer hook (settings only).\n")
     if args.hostapd:
         shutil.copyfile(need(args.hostapd, "hostapd"), inst / "bin/hostapd")
     images = sorted(Path(args.indoor_build).glob("ak_rtsp_firmware_*.squashfs"))

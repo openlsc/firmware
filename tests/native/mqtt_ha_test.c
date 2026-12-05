@@ -62,7 +62,7 @@ static int f_set(const char *key, const char *value, int persist, char *msg, siz
     snprintf(msg, cap, "OK %s=%s", key, value);
     return 0;
 }
-static void f_host(char *out) { strcpy(out, "akam-0f0f"); }
+static void f_host(char *out) { strcpy(out, "openlsc-0f0f"); }
 static const char *f_ver(void) { return "b12-abc1234"; }
 static int64_t g_now = 1000;
 static int64_t f_now(void) { return g_now; }
@@ -147,10 +147,10 @@ static int has(const char *doc, const char *frag) { return strstr(doc, frag) != 
 static void test_init(void)
 {
     mqtt_ha_t h;
-    CHECK(mqtt_ha_init(&h, &g_ops, "", "", 1) == 0);
-    CHECK_STR(h.base, "akam/akam-0f0f");
+    CHECK(mqtt_ha_init(&h, &g_ops, "", "", NULL, 1) == 0);
+    CHECK_STR(h.base, "openlsc/openlsc-0f0f");
     CHECK_STR(h.prefix, "homeassistant");
-    CHECK_STR(h.node, "akam_aabbccddee0f");
+    CHECK_STR(h.node, "openlsc_aabbccddee0f");
     CHECK_STR(h.mac, "aa:bb:cc:dd:ee:0f");
     CHECK_STR(h.version, "b12-abc1234");
     CHECK(!mqtt_ha_entity_present(&h, 17));            /* temperature: unknown on this camera */
@@ -159,7 +159,7 @@ static void test_init(void)
 
     kv_set("sys.temp", "41.5");
     kv_set("net.wifi_rssi", "unknown");
-    mqtt_ha_init(&h, &g_ops, "home/cam1", "ha", 0);
+    mqtt_ha_init(&h, &g_ops, "home/cam1", "ha", NULL, 0);
     CHECK_STR(h.base, "home/cam1");
     CHECK_STR(h.prefix, "ha");
     CHECK(mqtt_ha_present(&h) == mqtt_ha_count() - 1);  /* now the Wi-Fi signal is the missing one */
@@ -174,26 +174,36 @@ static void test_init(void)
 
     /* an unknown MAC is not replaced by the (renamable) host name: init asks the caller to retry later */
     kv_set("net.mac", "unknown");
-    CHECK(mqtt_ha_init(&h, &g_ops, "", "", 1) == -2);
+    CHECK(mqtt_ha_init(&h, &g_ops, "", "", NULL, 1) == -2);
     CHECK(h.mac[0] == '\0');
     kv_set("net.mac", "AA:BB:CC:DD:EE:0F");              /* upper case is not what ctl_sys reports: refused, no half-trusted id */
-    CHECK(mqtt_ha_init(&h, &g_ops, "", "", 1) == -2);
+    CHECK(mqtt_ha_init(&h, &g_ops, "", "", NULL, 1) == -2);
     CHECK(h.mac[0] == '\0');
     kv_set("net.mac", "aa:bb:cc:dd:ee:0f");
 
+    /* node prefix: default openlsc; a camera migrated from an Akam install pins akam (its Home Assistant ids stay) */
+    CHECK(mqtt_ha_init(&h, &g_ops, "akam/akam-0f0f", "", "akam", 1) == 0);
+    CHECK_STR(h.node, "akam_aabbccddee0f");
+    CHECK_STR(h.base, "akam/akam-0f0f");
+    CHECK(mqtt_ha_init(&h, &g_ops, "", "", "", 1) == 0);
+    CHECK_STR(h.node, "openlsc_aabbccddee0f");
+    CHECK(mqtt_ha_init(&h, &g_ops, "", "", "abcdefghijklmnop", 1) == 0);   /* 16: the longest */
+    CHECK_STR(h.node, "abcdefghijklmnop_aabbccddee0f");
+    CHECK(mqtt_ha_init(&h, &g_ops, "", "", "abcdefghijklmnopq", 1) == -1);
+
     /* invalid topics are refused */
-    CHECK(mqtt_ha_init(&h, &g_ops, "a/+/b", "", 1) == -1);
-    CHECK(mqtt_ha_init(&h, &g_ops, "a/#", "", 1) == -1);
-    CHECK(mqtt_ha_init(&h, &g_ops, "/a", "", 1) == -1);
-    CHECK(mqtt_ha_init(&h, &g_ops, "a/", "", 1) == -1);
-    CHECK(mqtt_ha_init(&h, &g_ops, "a//b", "", 1) == -1);
-    CHECK(mqtt_ha_init(&h, &g_ops, "a b", "", 1) == -1);
-    CHECK(mqtt_ha_init(&h, &g_ops, "", "x y", 1) == -1);
+    CHECK(mqtt_ha_init(&h, &g_ops, "a/+/b", "", NULL, 1) == -1);
+    CHECK(mqtt_ha_init(&h, &g_ops, "a/#", "", NULL, 1) == -1);
+    CHECK(mqtt_ha_init(&h, &g_ops, "/a", "", NULL, 1) == -1);
+    CHECK(mqtt_ha_init(&h, &g_ops, "a/", "", NULL, 1) == -1);
+    CHECK(mqtt_ha_init(&h, &g_ops, "a//b", "", NULL, 1) == -1);
+    CHECK(mqtt_ha_init(&h, &g_ops, "a b", "", NULL, 1) == -1);
+    CHECK(mqtt_ha_init(&h, &g_ops, "", "x y", NULL, 1) == -1);
     char longb[80];
     memset(longb, 'a', 65); longb[65] = 0;
-    CHECK(mqtt_ha_init(&h, &g_ops, longb, "", 1) == -1);
+    CHECK(mqtt_ha_init(&h, &g_ops, longb, "", NULL, 1) == -1);
     longb[64] = 0;
-    CHECK(mqtt_ha_init(&h, &g_ops, longb, "", 1) == 0);
+    CHECK(mqtt_ha_init(&h, &g_ops, longb, "", NULL, 1) == 0);
     CHECK(mqtt_ha_topic_ok("a-b_c/D1", 64) && !mqtt_ha_topic_ok("", 64) && !mqtt_ha_topic_ok("é", 64));
 }
 
@@ -204,28 +214,28 @@ static void test_discovery(void)
     char uids[MQTT_HA_MAX_ENT][100];
     size_t nuid = 0, maxlen = 0;
     kv_set("sys.temp", "41.5");
-    mqtt_ha_init(&h, &g_ops, "", "", 1);
+    mqtt_ha_init(&h, &g_ops, "", "", NULL, 1);
     for (size_t i = 0; i < mqtt_ha_count(); i++) {
         int n = mqtt_ha_discovery(&h, i, t, sizeof(t), d, sizeof(d));
         CHECK(n > 0 && (size_t)n == strlen(d));
         if (n <= 0) continue;
         if ((size_t)n > maxlen) maxlen = (size_t)n;
         CHECK(json_ok(d));
-        CHECK(has(t, "homeassistant/") && has(t, "/akam_aabbccddee0f/") && has(t, "/config"));
-        CHECK(has(d, "\"name\":\"") && has(d, "\"unique_id\":\"akam_aabbccddee0f_"));
+        CHECK(has(t, "homeassistant/") && has(t, "/openlsc_aabbccddee0f/") && has(t, "/config"));
+        CHECK(has(d, "\"name\":\"") && has(d, "\"unique_id\":\"openlsc_aabbccddee0f_"));
         {   /* the battery camera's telemetry and its mailbox stay usable while it sleeps: no availability gate */
             static const char *const asleep[] = { "/battery/", "/battery_mv/", "/battery_state/", "/signal/", "/wake/",
                                                   "/power_state/", "/stay_awake/", "/ota_state/" };
             int gated = 1;
             for (size_t k = 0; k < sizeof(asleep) / sizeof(asleep[0]); k++) if (has(t, asleep[k])) gated = 0;
-            CHECK(has(d, "\"availability_topic\":\"akam/akam-0f0f/status\"") == gated);
+            CHECK(has(d, "\"availability_topic\":\"openlsc/openlsc-0f0f/status\"") == gated);
         }
-        CHECK(has(d, "\"device\":{\"identifiers\":[\"akam_aabbccddee0f\"]"));
+        CHECK(has(d, "\"device\":{\"identifiers\":[\"openlsc_aabbccddee0f\"]"));
         CHECK(has(d, "\"connections\":[[\"mac\",\"aa:bb:cc:dd:ee:0f\"]]"));
-        CHECK(has(d, "\"sw_version\":\"b12-abc1234\"") && has(d, "\"manufacturer\":\"Akam\""));
+        CHECK(has(d, "\"sw_version\":\"b12-abc1234\"") && has(d, "\"manufacturer\":\"OpenLSC\""));
         int is_btn = has(t, "/button/"), is_sel = has(t, "/select/"), is_num = has(t, "/number/"), is_sw = has(t, "/switch/");
         CHECK(has(d, "\"state_topic\":") == !is_btn);
-        CHECK(has(d, "\"command_topic\":\"akam/akam-0f0f/") == (is_btn || is_sel || is_num || is_sw));
+        CHECK(has(d, "\"command_topic\":\"openlsc/openlsc-0f0f/") == (is_btn || is_sel || is_num || is_sw));
         CHECK(has(d, "\"options\":[") == is_sel);
         CHECK(has(d, "\"mode\":\"slider\"") == is_num);
         /* the topic's entity segment is the one in the unique id and in every topic of the document */
@@ -248,14 +258,14 @@ static void test_discovery(void)
     printf("mqtt_ha_test: %zu entities, longest discovery document %zu bytes\n", nuid, maxlen);
 
     /* golden documents, character for character: the keys HA reads, in the order the builder writes them */
-    mqtt_ha_init(&h, &g_ops, "", "", 1);
+    mqtt_ha_init(&h, &g_ops, "", "", NULL, 1);
     mqtt_ha_discovery(&h, 0, t, sizeof(t), d, sizeof(d));
-    CHECK_STR(t, "homeassistant/select/akam_aabbccddee0f/status_led/config");
-    CHECK_STR(d, "{\"name\":\"Status LED\",\"unique_id\":\"akam_aabbccddee0f_status_led\","
-                 "\"availability_topic\":\"akam/akam-0f0f/status\",\"state_topic\":\"akam/akam-0f0f/status_led/state\","
-                 "\"command_topic\":\"akam/akam-0f0f/status_led/set\",\"options\":[\"on\",\"off\",\"auto\"],"
-                 "\"device\":{\"identifiers\":[\"akam_aabbccddee0f\"],\"connections\":[[\"mac\",\"aa:bb:cc:dd:ee:0f\"]],"
-                 "\"name\":\"akam-0f0f\",\"manufacturer\":\"Akam\",\"model\":\"" TEST_MODEL "\","
+    CHECK_STR(t, "homeassistant/select/openlsc_aabbccddee0f/status_led/config");
+    CHECK_STR(d, "{\"name\":\"Status LED\",\"unique_id\":\"openlsc_aabbccddee0f_status_led\","
+                 "\"availability_topic\":\"openlsc/openlsc-0f0f/status\",\"state_topic\":\"openlsc/openlsc-0f0f/status_led/state\","
+                 "\"command_topic\":\"openlsc/openlsc-0f0f/status_led/set\",\"options\":[\"on\",\"off\",\"auto\"],"
+                 "\"device\":{\"identifiers\":[\"openlsc_aabbccddee0f\"],\"connections\":[[\"mac\",\"aa:bb:cc:dd:ee:0f\"]],"
+                 "\"name\":\"openlsc-0f0f\",\"manufacturer\":\"OpenLSC\",\"model\":\"" TEST_MODEL "\","
                  "\"sw_version\":\"b12-abc1234\"}}");
     size_t vol = 3;
     CHECK_STR(mqtt_ha_entity_id(vol), "volume");
@@ -273,9 +283,9 @@ static void test_discovery(void)
 
     /* an entity the camera does not have publishes nothing */
     kv_set("sys.temp", "unknown");
-    mqtt_ha_init(&h, &g_ops, "", "", 1);
+    mqtt_ha_init(&h, &g_ops, "", "", NULL, 1);
     CHECK(mqtt_ha_discovery(&h, 17, t, sizeof(t), d, sizeof(d)) == 0);
-    CHECK_STR(t, "homeassistant/sensor/akam_aabbccddee0f/temperature/config");   /* topic filled: cleared with an empty payload */
+    CHECK_STR(t, "homeassistant/sensor/openlsc_aabbccddee0f/temperature/config");   /* topic filled: cleared with an empty payload */
     /* buffers too small are refused, never overrun */
     mqtt_ha_discovery(&h, 0, t, sizeof(t), d, sizeof(d));
     size_t full = strlen(d);
@@ -292,14 +302,14 @@ static void test_discovery(void)
     CHECK(mqtt_ha_discovery(&h, 99, t, sizeof(t), d, sizeof(d)) == -1);
 
     /* a hostile version string cannot break the JSON */
-    mqtt_ha_init(&h, &g_ops, "", "", 1);
+    mqtt_ha_init(&h, &g_ops, "", "", NULL, 1);
     snprintf(h.version, sizeof(h.version), "x\"y\\z\n");
     mqtt_ha_discovery(&h, 0, t, sizeof(t), d, sizeof(d));
     CHECK(json_ok(d));
 
     char f[MQTT_HA_TOPIC_MAX];
-    CHECK(mqtt_ha_status_topic(&h, f, sizeof(f)) > 0 && !strcmp(f, "akam/akam-0f0f/status"));
-    CHECK(mqtt_ha_cmd_filter(&h, f, sizeof(f)) > 0 && !strcmp(f, "akam/akam-0f0f/+/set"));
+    CHECK(mqtt_ha_status_topic(&h, f, sizeof(f)) > 0 && !strcmp(f, "openlsc/openlsc-0f0f/status"));
+    CHECK(mqtt_ha_cmd_filter(&h, f, sizeof(f)) > 0 && !strcmp(f, "openlsc/openlsc-0f0f/+/set"));
     CHECK(mqtt_ha_status_topic(&h, f, 5) == -1 && mqtt_ha_cmd_filter(&h, f, 5) == -1);
 }
 
@@ -321,14 +331,14 @@ static void test_state(void)
     mqtt_ha_t h;
     char v[MQTT_HA_VAL_MAX], t[MQTT_HA_TOPIC_MAX];
     int retain = -1;
-    mqtt_ha_init(&h, &g_ops, "", "", 1);
+    mqtt_ha_init(&h, &g_ops, "", "", NULL, 1);
     CHECK(state_of(&h, "status_led", 0, v, sizeof(v), &retain) == 1 && !strcmp(v, "auto") && retain == 1);
     CHECK(state_of(&h, "status_led", 0, v, sizeof(v), &retain) == 0);            /* unchanged */
     CHECK(state_of(&h, "status_led", 1, v, sizeof(v), &retain) == 1);            /* forced */
     kv_set("led.status", "off");
     CHECK(state_of(&h, "status_led", 0, v, sizeof(v), &retain) == 1 && !strcmp(v, "off"));
     mqtt_ha_state(&h, idx_of("status_led"), 1, t, sizeof(t), v, sizeof(v), &retain);
-    CHECK_STR(t, "akam/akam-0f0f/status_led/state");
+    CHECK_STR(t, "openlsc/openlsc-0f0f/status_led/state");
     CHECK(state_of(&h, "volume", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "60") && retain == 1);
     CHECK(state_of(&h, "saturation", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "-7"));
     CHECK(state_of(&h, "talk", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "ON") && retain == 1);
@@ -408,7 +418,7 @@ static int cmd(mqtt_ha_t *h, const char *id, const char *payload, int retained)
 static void test_commands(void)
 {
     mqtt_ha_t h;
-    mqtt_ha_init(&h, &g_ops, "", "", 1);
+    mqtt_ha_init(&h, &g_ops, "", "", NULL, 1);
     for (size_t i = 0; i < sizeof(k_cmds) / sizeof(k_cmds[0]); i++) {
         const cmd_t *c = &k_cmds[i];
         g_set_calls = 0;
@@ -447,33 +457,33 @@ static void test_commands(void)
 
     /* topics that are not command topics at all answer -2 and are not counted */
     inv = h.invalid;
-    static const char *const other[] = { "akam/akam-0f0f/status", "akam/akam-0f0f/volume/state", "akam/other/volume/set",
-        "akam/akam-0f0f", "akam/akam-0f0f/", "akam/akam-0f0f/set", "akam/akam-0f0fx/volume/set", "x", "",
-        "akam/akam-0f0f/volume/setx", "homeassistant/status" };
+    static const char *const other[] = { "openlsc/openlsc-0f0f/status", "openlsc/openlsc-0f0f/volume/state", "openlsc/other/volume/set",
+        "openlsc/openlsc-0f0f", "openlsc/openlsc-0f0f/", "openlsc/openlsc-0f0f/set", "openlsc/openlsc-0f0fx/volume/set", "x", "",
+        "openlsc/openlsc-0f0f/volume/setx", "homeassistant/status" };
     for (size_t i = 0; i < sizeof(other) / sizeof(other[0]); i++)
         CHECK(mqtt_ha_command(&h, other[i], strlen(other[i]), (const uint8_t *)"10", 2, 0) == -2);
     CHECK(h.invalid == inv && g_set_calls == 0);
 
     /* payload hygiene: NUL, control and high bytes, length bounds */
     static const uint8_t nul[] = { '1', 0, '0' };
-    CHECK(mqtt_ha_command(&h, "akam/akam-0f0f/volume/set", 25, nul, 3, 0) == -1);
+    CHECK(mqtt_ha_command(&h, "openlsc/openlsc-0f0f/volume/set", 31, nul, 3, 0) == -1);
     static const uint8_t hi[] = { 0xc3, 0xa9 };
-    CHECK(mqtt_ha_command(&h, "akam/akam-0f0f/status_led/set", 29, hi, 2, 0) == -1);
+    CHECK(mqtt_ha_command(&h, "openlsc/openlsc-0f0f/status_led/set", 35, hi, 2, 0) == -1);
     static const uint8_t ctl[] = { 'o', 'n', '\n' };
-    CHECK(mqtt_ha_command(&h, "akam/akam-0f0f/status_led/set", 29, ctl, 3, 0) == -1);
-    CHECK(mqtt_ha_command(&h, "akam/akam-0f0f/volume/set", 25, (const uint8_t *)"", 0, 0) == -1);
+    CHECK(mqtt_ha_command(&h, "openlsc/openlsc-0f0f/status_led/set", 35, ctl, 3, 0) == -1);
+    CHECK(mqtt_ha_command(&h, "openlsc/openlsc-0f0f/volume/set", 31, (const uint8_t *)"", 0, 0) == -1);
     uint8_t big[4096];
     memset(big, '1', sizeof(big));
-    CHECK(mqtt_ha_command(&h, "akam/akam-0f0f/volume/set", 25, big, sizeof(big), 0) == -1);
-    CHECK(mqtt_ha_command(&h, "akam/akam-0f0f/volume/set", 25, big, MQTT_HA_VAL_MAX, 0) == -1);
-    CHECK(mqtt_ha_command(&h, "akam/akam-0f0f/volume/set", 25, big, MQTT_HA_VAL_MAX - 1, 0) == -1);   /* printable, still not a number in range */
+    CHECK(mqtt_ha_command(&h, "openlsc/openlsc-0f0f/volume/set", 31, big, sizeof(big), 0) == -1);
+    CHECK(mqtt_ha_command(&h, "openlsc/openlsc-0f0f/volume/set", 31, big, MQTT_HA_VAL_MAX, 0) == -1);
+    CHECK(mqtt_ha_command(&h, "openlsc/openlsc-0f0f/volume/set", 31, big, MQTT_HA_VAL_MAX - 1, 0) == -1);   /* printable, still not a number in range */
     CHECK(g_set_calls == 0);
 
     /* with a custom base topic */
-    mqtt_ha_init(&h, &g_ops, "home/cam1", "", 1);
+    mqtt_ha_init(&h, &g_ops, "home/cam1", "", NULL, 1);
     g_set_calls = 0;
     CHECK(mqtt_ha_command(&h, "home/cam1/volume/set", 20, (const uint8_t *)"33", 2, 0) == (int)idx_of("volume") && g_set_calls == 1);
-    CHECK(mqtt_ha_command(&h, "akam/akam-0f0f/volume/set", 25, (const uint8_t *)"33", 2, 0) == -2);
+    CHECK(mqtt_ha_command(&h, "openlsc/openlsc-0f0f/volume/set", 31, (const uint8_t *)"33", 2, 0) == -2);
 }
 
 /* Saved changes: burst then slow refill; sliders only under the global command bucket; the rejected entity is
@@ -485,7 +495,7 @@ static void test_rate_limit(void)
     memset(&lim, 0, sizeof(lim));
     kv_set("led.status", "auto"); kv_set("night.ir_led", "auto"); kv_set("night.mode", "auto");
     kv_set("audio.talk_enable", "1"); kv_set("audio.out_volume", "60");
-    mqtt_ha_init(&h, &g_ops_clk, "", "", 1);
+    mqtt_ha_init(&h, &g_ops_clk, "", "", NULL, 1);
     mqtt_ha_use_limits(&h, &lim);
     g_now = 5000;
     g_set_calls = 0;
@@ -511,7 +521,7 @@ static void test_rate_limit(void)
     CHECK(cmd(&h, "status_led", "off", 0) == (int)idx_of("status_led") && g_set_calls == 8);
     CHECK(cmd(&h, "status_led", "on", 0) == -1);
     /* a reconnect (new init, same limits) does not refill the bucket */
-    mqtt_ha_init(&h, &g_ops_clk, "", "", 1);
+    mqtt_ha_init(&h, &g_ops_clk, "", "", NULL, 1);
     mqtt_ha_use_limits(&h, &lim);
     CHECK(cmd(&h, "status_led", "auto", 0) == -1 && g_set_calls == 8);
     /* a failed or invalid saved command does not take a token */
@@ -527,7 +537,7 @@ static void test_flood(void)
     mqtt_ha_t h;
     static mqtt_ha_limits_t lim;
     memset(&lim, 0, sizeof(lim));
-    mqtt_ha_init(&h, &g_ops_clk, "", "", 1);
+    mqtt_ha_init(&h, &g_ops_clk, "", "", NULL, 1);
     mqtt_ha_use_limits(&h, &lim);
     g_now = 200000;
     g_set_calls = 0;
@@ -562,18 +572,18 @@ static void test_fuzz(void)
         "saturation", "sharpness", "talk", "beep", "uptime", "reboot", "x" };
     static const char *const words[] = { "on", "off", "auto", "day", "night", "ON", "OFF", "PRESS", "0", "1", "-50", "50",
         "100", "101", "-51", "9", "x", "reboot", "1;reboot", "$(reboot)", "50\n", "5 0", "" };
-    mqtt_ha_init(&h, &g_ops, "", "", 1);
+    mqtt_ha_init(&h, &g_ops, "", "", NULL, 1);
     for (int it = 0; it < 40000; it++) {
         char topic[96], pl[40];
         size_t pn;
         if (rnd() % 4) {
-            snprintf(topic, sizeof(topic), "akam/akam-0f0f/%s/set", ids[rnd() % (sizeof(ids) / sizeof(ids[0]))]);
+            snprintf(topic, sizeof(topic), "openlsc/openlsc-0f0f/%s/set", ids[rnd() % (sizeof(ids) / sizeof(ids[0]))]);
             snprintf(pl, sizeof(pl), "%s", words[rnd() % (sizeof(words) / sizeof(words[0]))]);
             pn = strlen(pl);
             if (rnd() % 8 == 0) pl[rnd() % (pn + 1)] = (char)rnd();      /* one random byte */
         } else {
             size_t tn = rnd() % 60;
-            for (size_t i = 0; i < tn; i++) topic[i] = (char)(rnd() % 3 ? "akam-0f0/volumeset"[rnd() % 18] : (char)rnd());
+            for (size_t i = 0; i < tn; i++) topic[i] = (char)(rnd() % 3 ? "openlsc-0f0/volumeset"[rnd() % 18] : (char)rnd());
             topic[tn] = 0;
             pn = rnd() % 30;
             for (size_t i = 0; i < pn; i++) pl[i] = (char)rnd();
@@ -597,7 +607,7 @@ static void test_mailbox(void)
 {
     mqtt_ha_t h;
     char t[MQTT_HA_TOPIC_MAX], doc[MQTT_HA_PAYLOAD_MAX];
-    mqtt_ha_init(&h, &g_ops, "", "", 1);
+    mqtt_ha_init(&h, &g_ops, "", "", NULL, 1);
     CHECK(mqtt_ha_discovery(&h, idx_of("stay_awake"), t, sizeof(t), doc, sizeof(doc)) > 0 && strstr(doc, "\"retain\":true"));
     CHECK(mqtt_ha_discovery(&h, idx_of("volume"), t, sizeof(t), doc, sizeof(doc)) > 0 && !strstr(doc, "\"retain\""));
     CHECK(mqtt_ha_discovery(&h, idx_of("sleep"), t, sizeof(t), doc, sizeof(doc)) > 0 && !strstr(doc, "\"retain\""));

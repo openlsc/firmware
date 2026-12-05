@@ -145,17 +145,17 @@ int klog_run(const char *kmsg_path, const char *sock_path, long window_s)
     return rc;
 }
 
-/* The process shows up as "akam_klog" in ps and /proc/PID/cmdline instead of a second "ak_rtsp", so the
+/* The process shows up as "openlsc_klog" in ps and /proc/PID/cmdline instead of a second "ak_rtsp", so the
  * health checks that look for ak_rtsp (CPU, pid) keep seeing one process. */
 static void rename_process(char **argv)
 {
-    static const char name[] = "akam_klog";
+    static const char name[] = "openlsc_klog";
     size_t room = strlen(argv[0]);
     if (room >= sizeof(name) - 1) {
         memset(argv[0], 0, room);
         memcpy(argv[0], name, sizeof(name) - 1);
     }
-    (void)prctl(PR_SET_NAME, (unsigned long)"akam_klog", 0, 0, 0);
+    (void)prctl(PR_SET_NAME, (unsigned long)"openlsc_klog", 0, 0, 0);
 }
 
 int klog_main(int argc, char **argv)
@@ -176,6 +176,6 @@ int klog_main(int argc, char **argv)
     signal(SIGUSR1, SIG_IGN);
     signal(SIGHUP, SIG_IGN);
     rename_process(argv);
-    for (int i = 1; i < argc; i++) memset(argv[i], 0, strlen(argv[i])); /* cmdline reads just "akam_klog" */
+    for (int i = 1; i < argc; i++) memset(argv[i], 0, strlen(argv[i])); /* cmdline reads just "openlsc_klog" */
     return klog_run(kmsg, sock, window);
 }

@@ -140,7 +140,8 @@ static int plain_text_ok(const char *s)
     return 1;
 }
 
-int mqtt_ha_init(mqtt_ha_t *h, const mqtt_ops_t *ops, const char *base, const char *prefix, int discovery)
+int mqtt_ha_init(mqtt_ha_t *h, const mqtt_ops_t *ops, const char *base, const char *prefix, const char *node_prefix,
+                 int discovery)
 {
     char v[64];
     memset(h, 0, sizeof(*h));
@@ -156,9 +157,11 @@ int mqtt_ha_init(mqtt_ha_t *h, const mqtt_ops_t *ops, const char *base, const ch
     h->mac[0] = '\0';
     if (ops->get("net.mac", v, sizeof(v)) == 0 && mac_ok(v)) memcpy(h->mac, v, 18);                    /* mac_ok(): exactly 17 characters */
     if (h->mac[0]) {
-        size_t o = 0;
-        memcpy(h->node, "akam_", 5);
-        o = 5;
+        const char *np = node_prefix && node_prefix[0] ? node_prefix : "openlsc";
+        size_t o = strlen(np);
+        if (o > 16) return -1;                  /* node_prefix: 1 to 16 characters (mqtt_svc.h) */
+        memcpy(h->node, np, o);
+        h->node[o++] = '_';
         for (int i = 0; i < 17; i++)
             if (h->mac[i] != ':') h->node[o++] = h->mac[i];
         h->node[o] = '\0';
@@ -169,7 +172,7 @@ int mqtt_ha_init(mqtt_ha_t *h, const mqtt_ops_t *ops, const char *base, const ch
         if (!mqtt_ha_topic_ok(base, 64)) return -1;
         snprintf(h->base, sizeof(h->base), "%s", base);
     } else {
-        if (snprintf(h->base, sizeof(h->base), "akam/%s", h->host) >= (int)sizeof(h->base) || !mqtt_ha_topic_ok(h->base, 64)) return -1;
+        if (snprintf(h->base, sizeof(h->base), "openlsc/%s", h->host) >= (int)sizeof(h->base) || !mqtt_ha_topic_ok(h->base, 64)) return -1;
     }
     if (prefix && prefix[0]) {
         if (!mqtt_ha_topic_ok(prefix, 32)) return -1;
@@ -294,7 +297,7 @@ int mqtt_ha_discovery(const mqtt_ha_t *h, size_t i, char *topic, size_t tcap, ch
     jb_raw(&j, ",\"device\":{\"identifiers\":["); jb_str(&j, h->node); jb_raw(&j, "]");
     if (h->mac[0]) { jb_raw(&j, ",\"connections\":[[\"mac\","); jb_str(&j, h->mac); jb_raw(&j, "]]"); }
     jb_raw(&j, ",\"name\":"); jb_str(&j, h->host);
-    jb_kv(&j, "manufacturer", "Akam");
+    jb_kv(&j, "manufacturer", "OpenLSC");
 #ifdef AK_BOARD_AV100
     jb_kv(&j, "model", "AK3918AV100 IP camera");
 #else

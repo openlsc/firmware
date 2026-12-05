@@ -7,7 +7,7 @@
 # Usage: firmware/aux/build.sh [OUT_DIR]      (default dist/aux; needs tools/build/bootstrap.sh once)
 #        firmware/aux/build.sh --test         host tests only (aic_ota's protocol test on a synthetic container;
 #                                             needs cc and python3, no toolchain)
-# fsck: fsck/build-fsck.sh. akam_npu: npu-av100/build.sh (needs a Bootlin toolchain).
+# fsck: fsck/build-fsck.sh. openlsc_npu: npu-av100/build.sh (needs a Bootlin toolchain).
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)

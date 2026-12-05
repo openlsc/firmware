@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Host test of firmware/core/ota.c (ASan/UBSan), plain and AV100 builds. OTA_HELPER is a stub script here; the real
-# helpers (the boards' akam-ota) have their own tests. Touches no hardware.
+# helpers (the boards' openlsc-ota) have their own tests. Touches no hardware.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

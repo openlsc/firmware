@@ -2,13 +2,13 @@
 # shellcheck disable=SC2034  # D_* results are read by sd_card.sh
 # Linux backend of tools/sd/sd_card.sh (Arch, Debian/Ubuntu): device discovery, safety
 # guards and the privileged disk operations. Source it, do not run it.
-# Test hooks (tests only): AKAM_SYSFS overrides /sys; lsblk may be replaced by a stub on PATH.
+# Test hooks (tests only): OPENLSC_SYSFS overrides /sys; lsblk may be replaced by a stub on PATH.
 # Tools: lsblk findmnt wipefs sfdisk mkfs.vfat partprobe blockdev mount umount sync dd.
 
 BE_MIN_BYTES=134217728     # 128 MiB
 BE_MAX_BYTES=137438953472  # 128 GiB
 
-be_sysfs() { printf '%s\n' "${AKAM_SYSFS:-/sys}"; }
+be_sysfs() { printf '%s\n' "${OPENLSC_SYSFS:-/sys}"; }
 
 # be_kv LINE KEY: value of KEY="..." in an `lsblk -P` line (empty if absent).
 be_kv() {
@@ -244,7 +244,7 @@ be_part_of() {
     [ "$pk" = "$(basename "$2")" ]
 }
 
-# be_format DEV IDENT PTUUID: wipe signatures, one MBR partition, FAT32 label AKAMSD. The partition
+# be_format DEV IDENT PTUUID: wipe signatures, one MBR partition, FAT32 label OPENLSCSD. The partition
 # node is left in D_PART (not on stdout: a subshell would lose D_WHY). IDENT/PTUUID are D_IDENT/D_PTUUID
 # of the confirmed disk: it is re-checked (still the same, still eligible) right before wipefs,
 # sfdisk and mkfs. Returns 4 when the re-check refuses (reason in D_WHY).
@@ -266,7 +266,7 @@ be_format() {
     $SUDO umount "$part" 2>/dev/null || true # a desktop automounter may have grabbed it
     be_recheck "$dev" "$ident" || return 4
     be_part_of "$part" "$dev" || { D_WHY="$part is not a partition of $dev"; return 4; }
-    $SUDO mkfs.vfat -F 32 -n AKAMSD "$part" >/dev/null || return 1
+    $SUDO mkfs.vfat -F 32 -n OPENLSCSD "$part" >/dev/null || return 1
     D_PART=$part
     return 0
 }

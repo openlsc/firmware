@@ -6,7 +6,7 @@ Please report privately, not in a public issue: use GitHub's private vulnerabili
 the repository, "Report a vulnerability", i.e. a repository security advisory). Include the version, the camera model,
 the steps to reproduce, and the impact. Do not attach a backup, a dump or a firmware image.
 
-Akam is a personal, non-commercial project. I answer when I can and have no fixed response time.
+OpenLSC is a personal, non-commercial project. I answer when I can and have no fixed response time.
 
 ## Scope
 

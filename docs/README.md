@@ -1,18 +1,18 @@
 # Documentation index
 
-New here? Read the [README](../README.md) and run `./akam`: you do not need anything below to install Akam. These
+New here? Read the [README](../README.md) and run `./openlsc`: you do not need anything below to install OpenLSC. These
 pages are for details, hacking, or when something goes wrong.
 
-## Understand Akam
+## Understand OpenLSC
 
-- [Features and protocols](features.md): everything Akam implements, with ports, defaults and test status.
+- [Features and protocols](features.md): everything OpenLSC implements, with ports, defaults and test status.
 - [How it works](how-it-works.md): hardware, flash map, boot, `ak_rtsp`, configuration, security.
 - [Compatible cameras](compatible-cameras.md): is my camera supported, and how to report a new one.
 - [Legal notes](legal.md): your device, privacy, radio, interoperability.
 
 ## Install and use
 
-- [Using Akam day to day](using_akam.md): every command and setting, ports, updates, security notes.
+- [Using OpenLSC day to day](using_openlsc.md): every command and setting, ports, updates, security notes.
 - [Troubleshooting](troubleshooting.md): real problems and their fixes.
 - [Two-way audio](two_way_audio.md): talk through the speaker.
 - [MQTT and Home Assistant](mqtt.md).
@@ -29,7 +29,7 @@ pages are for details, hacking, or when something goes wrong.
 ## Tests and status
 
 - [Testing status](testing-status.md): what was tested on the host, in RAM and on hardware.
-- [Hardware test checklists](hardware-test-checklists.md): tick-lists for your own camera and for the `akam` program.
+- [Hardware test checklists](hardware-test-checklists.md): tick-lists for your own camera and for the `openlsc` program.
 
 Project history: [CHANGELOG](../CHANGELOG.md). Contributors: [CONTRIBUTING](../CONTRIBUTING.md). Exact behaviour of the
 code: [specs/](../specs/README.md).

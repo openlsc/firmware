@@ -1,4 +1,4 @@
-/* akam_npu for the LSC 3225730 solar camera (AK3918AV100N): person detection with the NPU.
+/* openlsc_npu for the LSC 3225730 solar camera (AK3918AV100N): person detection with the NPU.
  *
  * The AV100's NPU runtime (Anyka SVP v1, libmpi_svp V1.2.19) exists only statically linked into the stock
  * /bin/app_media; no SDK for this chip is available. app_media is a static, non-PIE uClibc program, so this
@@ -13,7 +13,7 @@
  *   response  int32 count (negative = failed), then 16 boxes of six int32: label, left, top, right, bottom, score
  * The stock model is RES_360P, so the picture goes in as it is and the boxes come back on 640x360.
  *
- * Progress and errors go to /tmp/akam_npu.status (one line), which ak_rtsp's md.npu_probe shows. */
+ * Progress and errors go to /tmp/openlsc_npu.status (one line), which ak_rtsp's md.npu_probe shows. */
 #include <stdint.h>
 
 /* ---- app_media (stock, md5 of the file is checked by the layout probes below) ---------------------------- */
@@ -37,11 +37,11 @@
 #define F_SVP_PROCESS   0x000b5600u   /* int ak_svp_process(handle, img *, out *) */
 #define F_SVP_RELEASE   0x000b62d0u   /* int ak_svp_release(out *) */
 
-#define AM_FLASH        "/usr/lib/akam_npu/app_media"
-#define AM_RAM          "/tmp/akam_npu/app_media"
-#define MODEL_FLASH     "/usr/lib/akam_npu/svp_param.bin"
-#define MODEL_RAM       "/tmp/akam_npu/svp_param.bin"
-#define STATUS          "/tmp/akam_npu.status"
+#define AM_FLASH        "/usr/lib/openlsc_npu/app_media"
+#define AM_RAM          "/tmp/openlsc_npu/app_media"
+#define MODEL_FLASH     "/usr/lib/openlsc_npu/svp_param.bin"
+#define MODEL_RAM       "/tmp/openlsc_npu/svp_param.bin"
+#define STATUS          "/tmp/openlsc_npu.status"
 
 #define SOCK        3
 #define DW          640
@@ -254,7 +254,7 @@ int npu_main(int argc, char **argv, char **envp)
     rc = ((svp_create_f)F_SVP_CREATE)(0, attr, 0, model);
     if (rc != 0) die("ak_svp_create_chn", rc);
 
-    unsigned char *frame = ((dma_alloc_f)F_DMA_ALLOC)(DMA_MODULE, DFRAME, "akam_npu", __LINE__);
+    unsigned char *frame = ((dma_alloc_f)F_DMA_ALLOC)(DMA_MODULE, DFRAME, "openlsc_npu", __LINE__);
     if (!frame) die("dma_alloc", -1);
     unsigned long pa = 0;
     rc = ((vaddr2paddr_f)F_VADDR2PADDR)(frame, &pa);

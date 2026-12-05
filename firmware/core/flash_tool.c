@@ -38,8 +38,8 @@ void print_progress(const char *label, long long current, long long total) {
  * garbage covers only the blocks that really change.
  * Lines on stdout: "diff: changed K of N blocks", "progress I/K" after each written block, then "DIFF RESULT: OK"
  * or "DIFF RESULT: FAILED ...". Exit 1 on any failure, 2 on usage or a size mismatch (nothing written then).
- * Test hooks (host tests only): AKAM_FLASH_FAKE_ERASESIZE=N treats a regular file as a flash of N-byte blocks
- * (erase = fill with 0xFF); AKAM_FLASH_FAIL_AFTER=K fails after K written blocks (an interrupted write). */
+ * Test hooks (host tests only): OPENLSC_FLASH_FAKE_ERASESIZE=N treats a regular file as a flash of N-byte blocks
+ * (erase = fill with 0xFF); OPENLSC_FLASH_FAIL_AFTER=K fails after K written blocks (an interrupted write). */
 static int g_fake;          /* the target is a regular file standing in for a flash */
 static unsigned g_fake_es;
 
@@ -105,7 +105,7 @@ static int diff_main(int compare_only, const char *image_path, const char *mtd_p
     unsigned es;
     long long dsize;
     struct mtd_info_user mi;
-    const char *fake = getenv("AKAM_FLASH_FAKE_ERASESIZE");
+    const char *fake = getenv("OPENLSC_FLASH_FAKE_ERASESIZE");
     struct stat dst;
     if (fake && fstat(fd, &dst) == 0 && S_ISREG(dst.st_mode)) {
         g_fake = 1;
@@ -145,7 +145,7 @@ static int diff_main(int compare_only, const char *image_path, const char *mtd_p
     if (k == 0) { printf("IDENTICAL\n"); close(fd); return 0; }
     if (compare_only) { close(fd); return 3; }
 
-    long long fail_after = getenv("AKAM_FLASH_FAIL_AFTER") ? atoll(getenv("AKAM_FLASH_FAIL_AFTER")) : -1;
+    long long fail_after = getenv("OPENLSC_FLASH_FAIL_AFTER") ? atoll(getenv("OPENLSC_FLASH_FAIL_AFTER")) : -1;
     long long done = 0;
     /* 3. block 0 first: from now on the old superblock is gone */
     if (dev_erase(fd, 0, es) < 0 && dev_erase(fd, 0, es) < 0) {

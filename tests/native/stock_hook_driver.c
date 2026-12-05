@@ -264,7 +264,7 @@ int main(int argc, char **argv)
         FILE *pw = popen("cat >/dev/null; : popen-marker-w", "w");
         CHECK(pw != NULL && pclose(pw) == 0, "popen() for writing");
         /* a command that does not exist: the shell says 127 exactly like without the hook */
-        rc = system("/nonexistent/akam-test-command 2>/dev/null");
+        rc = system("/nonexistent/openlsc-test-command 2>/dev/null");
         CHECK(WIFEXITED(rc) && WEXITSTATUS(rc) == 127, "system() of a missing command gives 127");
     }
 

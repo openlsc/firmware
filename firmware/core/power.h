@@ -4,11 +4,11 @@
  * address, battery telemetry and the decision when to deep-sleep. Uses oslink.h; see
  * docs/av100/oslink.md for the measured behaviour.
  *
- * Settings (all optional), /etc/config/akam/power, key=value lines:
+ * Settings (all optional), /etc/config/openlsc/power, key=value lines:
  *   autosleep=0|1   deep-sleep when nothing keeps the camera awake (default 1)
  *   awake_s=N       how long a power-on or reboot keeps it awake, 30..86400 (default 600)
  *   event_s=N       how long a motion (PIR) wake keeps it awake at least, 10..3600 (default 60)
- * Wi-Fi: /etc/config/akam/wifi, lines ssid=... and pass=..., mode 0600 (refused otherwise). Never logged.
+ * Wi-Fi: /etc/config/openlsc/wifi, lines ssid=... and pass=..., mode 0600 (refused otherwise). Never logged.
  *
  * Control keys (8091 and MQTT): power.wake (timer|pir|power_on|reboot|wifi|0xNN), power.state
  * (starting|connecting|online|no_network|sleeping), power.battery (percent), power.battery_mv, power.battery_state,

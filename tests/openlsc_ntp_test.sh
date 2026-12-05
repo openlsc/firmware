@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2012,SC2016  # ls for modes and inodes, single-quoted commands for other shells
-# Host tests for akam_ntp.sh (camera time sync helper, G08), run under the pinned BusyBox sh when available.
+# Host tests for openlsc_ntp.sh (camera time sync helper, G08), run under the pinned BusyBox sh when available.
 # ntpd, date, timeout, nice, sleep, kill and logger are stubs: nothing touches the network or the host clock.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-NTP=$REPO/firmware/board/av130/akam_ntp.sh
+NTP=$REPO/firmware/board/av130/openlsc_ntp.sh
 WRAP=$REPO/firmware/board/av130/ak_rtsp_wrapper.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif command -v busybox >/dev/null 2>&1; then SH_UNDER_TEST="busybox sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -84,13 +84,13 @@ new_env() {
 }
 # run_ntp ARGS... : the helper with stubs first in PATH
 run_ntp() {
-    env FAKE="$E/fake" AKAM_ROOT="$E" AKAM_TMP_DIR="$E/tmp" AKAM_NTPD="$STUBS/ntpd" AKAM_KILL="$STUBS/kill" \
-        AKAM_LOGGER="$STUBS/logger" AKAM_NTP_NO_START=1 PATH="$STUBS:$PATH" "${EXTRA[@]}" \
+    env FAKE="$E/fake" OPENLSC_ROOT="$E" OPENLSC_TMP_DIR="$E/tmp" OPENLSC_NTPD="$STUBS/ntpd" OPENLSC_KILL="$STUBS/kill" \
+        OPENLSC_LOGGER="$STUBS/logger" OPENLSC_NTP_NO_START=1 PATH="$STUBS:$PATH" "${EXTRA[@]}" \
         "${SHCMD[@]}" "$NTP" "$@" 2>&1
 }
 EXTRA=()
 count() { grep -c "$1" "$E/fake/calls" 2>/dev/null || true; }
-CONF() { echo "$E/etc/config/akam/ntp"; }
+CONF() { echo "$E/etc/config/openlsc/ntp"; }
 
 # 1. off by default: run does nothing, no traffic
 new_env off
@@ -107,8 +107,8 @@ out=$(run_ntp set pool.ntp.org 192.0.2.1)
 case $out in *"Time sync on, servers: pool.ntp.org 192.0.2.1"*) ok "set: confirms" ;; *) ko "set: $out" ;; esac
 eq "set: file content" "$(cat "$(CONF)")" "$(printf 'server=pool.ntp.org\nserver=192.0.2.1')"
 eq "set: file mode 600" "$(ls -l "$(CONF)" | cut -c1-10)" "-rw-------"
-eq "set: directory mode 700" "$(ls -ld "$E/etc/config/akam" | cut -c1-10)" "drwx------"
-eq "set: no temporary file left" "$(ls "$E/etc/config/akam" | wc -l | tr -d ' ')" 1
+eq "set: directory mode 700" "$(ls -ld "$E/etc/config/openlsc" | cut -c1-10)" "drwx------"
+eq "set: no temporary file left" "$(ls "$E/etc/config/openlsc" | wc -l | tr -d ' ')" 1
 eq "set: ntpd not run by set itself (the helper does, at boot or when started)" "$(count '^ntpd')" 0
 run_ntp set time.example.net >/dev/null
 eq "set again: replaces the list" "$(cat "$(CONF)")" "server=time.example.net"
@@ -137,32 +137,32 @@ eq "off takes no argument" "$?" 2
 # 4. run: one-shot ntpd -q with every server, low priority, bounded by timeout; clock set -> slow resync
 new_env run
 run_ntp set pool.ntp.org 10.0.0.1 >/dev/null
-EXTRA=(AKAM_NTP_MAX_CYCLES=1)
+EXTRA=(OPENLSC_NTP_MAX_CYCLES=1)
 run_ntp run >/dev/null
 EXTRA=()
 eq "run: ntpd called once" "$(count '^ntpd')" 1
 eq "run: -n -q and every server as -p" "$(grep '^ntpd' "$E/fake/calls")" "ntpd -n -q -p pool.ntp.org -p 10.0.0.1"
 eq "run: under timeout 60" "$(grep '^timeout' "$E/fake/calls")" "timeout 60"
 eq "run: low priority (nice -n 10)" "$(grep '^nice' "$E/fake/calls")" "nice -n 10"
-eq "run: success logged" "$(grep -c 'sync ok' "$E/tmp/akam_ntp.log")" 1
-eq "run: lock removed at exit" "$([ -e "$E/tmp/akam_ntp.lock" ] && echo held || echo free)" free
+eq "run: success logged" "$(grep -c 'sync ok' "$E/tmp/openlsc_ntp.log")" 1
+eq "run: lock removed at exit" "$([ -e "$E/tmp/openlsc_ntp.lock" ] && echo held || echo free)" free
 out=$(run_ntp status)
 case $out in *"sys.time_set: 1"*) ok "status: clock 2025 reported as set" ;; *) ko "status after sync: $out" ;; esac
 
 # 4b. no `timeout` applet: ntpd -q still runs, and a hung ntpd is killed by the shell watchdog
 new_env notimeout
 run_ntp set pool.ntp.org >/dev/null
-EXTRA=(AKAM_NTP_MAX_CYCLES=1 AKAM_TIMEOUT_BIN=no-such-timeout-applet)
+EXTRA=(OPENLSC_NTP_MAX_CYCLES=1 OPENLSC_TIMEOUT_BIN=no-such-timeout-applet)
 run_ntp run >/dev/null
 eq "no timeout applet: ntpd called once, no timeout call" "$(count '^ntpd')$(count '^timeout')" 10
-eq "no timeout applet: success logged" "$(grep -c 'sync ok' "$E/tmp/akam_ntp.log")" 1
+eq "no timeout applet: success logged" "$(grep -c 'sync ok' "$E/tmp/openlsc_ntp.log")" 1
 cp "$STUBS/ntpd" "$STUBS/ntpd.real"
 printf '#!/bin/sh\necho "ntpd $*" >>"$FAKE/calls"\nexec tail -f /dev/null\n' >"$STUBS/ntpd"
 new_env hang
 run_ntp set pool.ntp.org >/dev/null
-EXTRA=(AKAM_NTP_MAX_CYCLES=1 AKAM_TIMEOUT_BIN=no-such-timeout-applet AKAM_NTP_TIMEOUT=3)
+EXTRA=(OPENLSC_NTP_MAX_CYCLES=1 OPENLSC_TIMEOUT_BIN=no-such-timeout-applet OPENLSC_NTP_TIMEOUT=3)
 run_ntp run >/dev/null
-eq "hung ntpd: killed by the watchdog, reported as a failed pass" "$(grep -c 'sync failed' "$E/tmp/akam_ntp.log")" 1
+eq "hung ntpd: killed by the watchdog, reported as a failed pass" "$(grep -c 'sync failed' "$E/tmp/openlsc_ntp.log")" 1
 mv "$STUBS/ntpd.real" "$STUBS/ntpd"
 EXTRA=()
 
@@ -171,7 +171,7 @@ cp "$STUBS/ntpd" "$STUBS/ntpd.real"
 printf '#!/bin/sh\necho $$ >"$FAKE/ntpd.pid"\nexec tail -f /dev/null\n' >"$STUBS/ntpd"
 new_env orphan
 run_ntp set pool.ntp.org >/dev/null
-EXTRA=(AKAM_NTP_MAX_CYCLES=1 AKAM_TIMEOUT_BIN=no-such-timeout-applet AKAM_NTP_TIMEOUT=100)
+EXTRA=(OPENLSC_NTP_MAX_CYCLES=1 OPENLSC_TIMEOUT_BIN=no-such-timeout-applet OPENLSC_NTP_TIMEOUT=100)
 run_ntp run >/dev/null &
 hp=$!
 for _i in $(seq 1 20); do [ -s "$E/fake/ntpd.pid" ] && break; sleep 0.25; done
@@ -189,7 +189,7 @@ EXTRA=()
 new_env retry
 run_ntp set pool.ntp.org >/dev/null
 : >"$E/fake/ntpd_fail"
-EXTRA=(AKAM_NTP_MAX_CYCLES=7)
+EXTRA=(OPENLSC_NTP_MAX_CYCLES=7)
 run_ntp run >/dev/null
 EXTRA=()
 eq "retry: sleeps 15 30 60 120 300 600" "$(grep '^sleep' "$E/fake/calls" | tr '\n' ' ' | sed 's/sleep //g')" "15 30 60 120 300 600 "
@@ -198,32 +198,32 @@ new_env recover
 run_ntp set pool.ntp.org >/dev/null
 : >"$E/fake/ntpd_fail"
 echo 2 >"$E/fake/ntpd_fail_n"
-EXTRA=(AKAM_NTP_MAX_CYCLES=4)
+EXTRA=(OPENLSC_NTP_MAX_CYCLES=4)
 run_ntp run >/dev/null
 EXTRA=()
 eq "recover: 2 failures then success then the 6 h wait" "$(grep '^sleep' "$E/fake/calls" | tr '\n' ' ' | sed 's/sleep //g')" "15 30 21600 "
-eq "recover: recovery logged" "$(grep -c 'sync ok after 2 failed' "$E/tmp/akam_ntp.log")" 1
+eq "recover: recovery logged" "$(grep -c 'sync ok after 2 failed' "$E/tmp/openlsc_ntp.log")" 1
 
 # 6. a clock set by hand and an unreachable server: slow rhythm, not a retry storm
 new_env hand
 run_ntp set pool.ntp.org >/dev/null
 echo 2025 >"$E/fake/year"
 : >"$E/fake/ntpd_fail"
-EXTRA=(AKAM_NTP_MAX_CYCLES=2)
+EXTRA=(OPENLSC_NTP_MAX_CYCLES=2)
 run_ntp run >/dev/null
 EXTRA=()
 eq "clock already set: failure waits the long interval" "$(grep '^sleep' "$E/fake/calls" | head -1)" "sleep 21600"
 
 # 7. invalid or extra lines in the file are ignored, at most 3 servers are used, CRLF tolerated
 new_env messy
-mkdir -p "$E/etc/config/akam"
+mkdir -p "$E/etc/config/openlsc"
 printf 'server=a.org\r\nserver=-evil\nserver=b.org\nserver=bad name\nrubbish\nserver=c.org\nserver=d.org\n' >"$(CONF)"
-EXTRA=(AKAM_NTP_MAX_CYCLES=1)
+EXTRA=(OPENLSC_NTP_MAX_CYCLES=1)
 run_ntp run >/dev/null
 EXTRA=()
 eq "messy file: only valid servers, max 3" "$(grep '^ntpd' "$E/fake/calls")" "ntpd -n -q -p a.org -p b.org -p c.org"
 new_env novalid
-mkdir -p "$E/etc/config/akam"
+mkdir -p "$E/etc/config/openlsc"
 printf 'server=-x\nfoo\n' >"$(CONF)"
 run_ntp run >/dev/null
 eq "file without a valid server: ntpd never called" "$(count '^ntpd')" 0
@@ -233,14 +233,14 @@ case $out in *"no valid server"*) ok "status: says no valid server" ;; *) ko "st
 # 8. only one helper at a time (lock), a stale lock is taken over
 new_env lock
 run_ntp set pool.ntp.org >/dev/null
-mkdir -p "$E/tmp/akam_ntp.lock"
-echo $$ >"$E/tmp/akam_ntp.lock/pid"       # a live pid ...
+mkdir -p "$E/tmp/openlsc_ntp.lock"
+echo $$ >"$E/tmp/openlsc_ntp.lock/pid"       # a live pid ...
 mkdir -p "$E/proc/$$"
-echo "sh /usr/sbin/akam_ntp.sh run" >"$E/proc/$$/cmdline"   # ... that really is a helper
-EXTRA=(AKAM_NTP_MAX_CYCLES=1 AKAM_PROC_DIR="$E/proc")
+echo "sh /usr/sbin/openlsc_ntp.sh run" >"$E/proc/$$/cmdline"   # ... that really is a helper
+EXTRA=(OPENLSC_NTP_MAX_CYCLES=1 OPENLSC_PROC_DIR="$E/proc")
 run_ntp run >/dev/null
 eq "live helper holds the lock: second run exits at once" "$(count '^ntpd')" 0
-echo 999999 >"$E/tmp/akam_ntp.lock/pid"
+echo 999999 >"$E/tmp/openlsc_ntp.lock/pid"
 run_ntp run >/dev/null
 EXTRA=()
 eq "stale lock: taken over" "$(count '^ntpd')" 1
@@ -248,10 +248,10 @@ eq "stale lock: taken over" "$(count '^ntpd')" 1
 # 9. off: removes the file, stops the helper, idempotent
 new_env offcmd
 run_ntp set pool.ntp.org >/dev/null
-mkdir -p "$E/tmp/akam_ntp.lock" "$E/proc/$$"
-echo $$ >"$E/tmp/akam_ntp.lock/pid"
-echo "sh /usr/sbin/akam_ntp.sh run" >"$E/proc/$$/cmdline"
-EXTRA=(AKAM_PROC_DIR="$E/proc")
+mkdir -p "$E/tmp/openlsc_ntp.lock" "$E/proc/$$"
+echo $$ >"$E/tmp/openlsc_ntp.lock/pid"
+echo "sh /usr/sbin/openlsc_ntp.sh run" >"$E/proc/$$/cmdline"
+EXTRA=(OPENLSC_PROC_DIR="$E/proc")
 out=$(run_ntp off)
 EXTRA=()
 case $out in *"Time sync off"*) ok "off: confirms" ;; *) ko "off: $out" ;; esac
@@ -264,18 +264,18 @@ case $out in *"already off"*) ok "off twice: says already off" ;; *) ko "off twi
 new_env logcap
 run_ntp set pool.ntp.org >/dev/null
 : >"$E/fake/ntpd_fail"
-EXTRA=(AKAM_NTP_MAX_CYCLES=150)
+EXTRA=(OPENLSC_NTP_MAX_CYCLES=150)
 run_ntp run >/dev/null
 EXTRA=()
-n=$(wc -l <"$E/tmp/akam_ntp.log" | tr -d ' ')
+n=$(wc -l <"$E/tmp/openlsc_ntp.log" | tr -d ' ')
 if [ "$n" -le 101 ] && [ "$n" -ge 20 ]; then ok "log capped ($n lines after 150 failures)"; else ko "log lines: $n"; fi
 
 # 11. the wrapper starts the helper only when the file exists
-if grep -Fq '[ -f "$AKAM_ROOT/etc/config/akam/ntp" ] && [ -x /usr/sbin/akam_ntp.sh ]' "$WRAP" &&
-    grep -Fq '( /usr/sbin/akam_ntp.sh run </dev/null >/dev/null 2>&1 & )' "$WRAP"; then ok "wrapper: helper started detached, only when the file exists"; else ko "wrapper does not guard the ntp helper"; fi
+if grep -Fq '[ -f "$OPENLSC_ROOT/etc/config/openlsc/ntp" ] && [ -x /usr/sbin/openlsc_ntp.sh ]' "$WRAP" &&
+    grep -Fq '( /usr/sbin/openlsc_ntp.sh run </dev/null >/dev/null 2>&1 & )' "$WRAP"; then ok "wrapper: helper started detached, only when the file exists"; else ko "wrapper does not guard the ntp helper"; fi
 
 # 12. no hostname or option can reach ntpd as an option
 if ! grep -n 'ntpd.*\$1\b' "$NTP" | grep -v '^#' >/dev/null; then ok "ntpd never gets a raw argument"; else ko "ntpd gets a raw argument"; fi
 
-echo "akam_ntp_test: $PASS passed, $FAIL failed"
+echo "openlsc_ntp_test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

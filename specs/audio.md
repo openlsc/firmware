@@ -1,12 +1,12 @@
 # Audio
 
-Akam captures the microphone into the RTSP stream, drives the speaker, and accepts two-way audio from standard clients
+OpenLSC captures the microphone into the RTSP stream, drives the speaker, and accepts two-way audio from standard clients
 through the RTSP audio backchannel (ONVIF Streaming Specification Require header) on the same RTSP port. This file
 covers all three and the safety guards around the vendor audio driver.
 
 Status: **hardware-validated**: microphone track exists and plays, speaker output, backchannel talk with go2rtc-style
 clients on two cameras (password required). **host-tested only**: microphone supervisor with backoff, `audio.mic_enable=0`
-on a camera, `akam say` for MP3, FLAC and Ogg files on a camera.
+on a camera, `openlsc say` for MP3, FLAC and Ogg files on a camera.
 
 ## 1. Microphone capture
 
@@ -48,13 +48,13 @@ enabled `audio_out.c` runs the stock vendor sequence and a playback thread; when
 | States | `off`, `idle`, `talking`, `test`, `chime` (reserved), `disabled_crash`, `error` |
 | Failure | 5 consecutive write failures stop the thread (`error`) |
 
-**Crash guard.** Before the first device call `ak_rtsp` creates `/etc/config/akam/audio_out.trying`. It is removed after
+**Crash guard.** Before the first device call `ak_rtsp` creates `/etc/config/openlsc/audio_out.trying`. It is removed after
 5 s of clean playback, and also after a sequence that failed cleanly (an error, not a crash). If the marker exists at
 the next start, `ak_rtsp` died during audio initialisation: the sequence is skipped (state `disabled_crash`), the legacy
 silence loop runs, and the log says to remove the file to retry. This prevents a reboot loop. On `SIGTERM`/`SIGINT` the
 amplifier is switched off with an async-signal-safe ioctl.
 
-**Saved settings.** `/etc/config/akam/audio_out`, key=value lines, atomic write, mode 0600, directory 0700, foreign lines
+**Saved settings.** `/etc/config/openlsc/audio_out`, key=value lines, atomic write, mode 0600, directory 0700, foreign lines
 are kept:
 
 | Key | Values | Default |

@@ -40,8 +40,8 @@ printf '#!/bin/sh\necho stub ak_rtsp\n' >"$WORK/stub/ak_rtsp"
 mkdir -p "$WORK/stub/relay"
 printf '#!/bin/sh\necho stub camera-relay\n' >"$WORK/stub/relay/camera-relay"
 printf '#!/bin/sh\necho stub flash_tool\n' >"$WORK/stub/flash_tool"
-printf '#!/bin/sh\necho stub akam-verify\n' >"$WORK/stub/akam-verify"
-chmod 755 "$WORK/stub/flash_tool" "$WORK/stub/akam-verify"
+printf '#!/bin/sh\necho stub openlsc-verify\n' >"$WORK/stub/openlsc-verify"
+chmod 755 "$WORK/stub/flash_tool" "$WORK/stub/openlsc-verify"
 printf 'Mbed TLS stub licence\n' >"$WORK/stub/relay/LICENSE.mbedtls"
 chmod 755 "$WORK/stub/ak_rtsp" "$WORK/stub/relay/camera-relay"
 # Stub licence sources (the real build copies the pinned ones).
@@ -53,9 +53,9 @@ for d in slice99 metalang99 datatype99 interface99; do
 done
 printf 'musl stub copyright\n' >"$WORK/stub/COPYRIGHT"
 printf 'zig stub licence\n' >"$WORK/stub/ZIGLICENSE"
-export AK_RTSP_BIN=$WORK/stub/ak_rtsp CAMERA_RELAY_BIN=$WORK/stub/relay/camera-relay FLASH_TOOL_BIN=$WORK/stub/flash_tool AKAM_VERIFY_BIN=$WORK/stub/akam-verify
+export AK_RTSP_BIN=$WORK/stub/ak_rtsp CAMERA_RELAY_BIN=$WORK/stub/relay/camera-relay FLASH_TOOL_BIN=$WORK/stub/flash_tool OPENLSC_VERIFY_BIN=$WORK/stub/openlsc-verify
 # The stubs are not ARM ELF files: skip the time64 machine code gate (section 5b tests it).
-export AKAM_ALLOW_UNCHECKED_TIME64=1
+export OPENLSC_ALLOW_UNCHECKED_TIME64=1
 export SMOLRTSP_DIR=$WORK/stub/smol MUSL_COPYRIGHT=$WORK/stub/COPYRIGHT ZIG_LICENSE=$WORK/stub/ZIGLICENSE
 
 # run_build <outdir> [VAR=val ...]: build from another cwd, as the flasher does.
@@ -88,40 +88,40 @@ unsquashfs -no-xattrs -d "$WORK/x1" "$IMG" >/dev/null 2>&1 || true
 X=$WORK/x1
 check "bin/anyka_ipc removed" test ! -e "$X/bin/anyka_ipc"
 check "bin/ak_rtsp present, 755" test "$(stat -c %a "$X/bin/ak_rtsp")" = 755
-check "sbin/akam_rtsp_auth.sh 755" test "$(stat -c %a "$X/sbin/akam_rtsp_auth.sh")" = 755
-check "sbin/akam_hostname.sh 755" test "$(stat -c %a "$X/sbin/akam_hostname.sh")" = 755
-check "sbin/akam_debug.sh 755" test "$(stat -c %a "$X/sbin/akam_debug.sh")" = 755
-check "sbin/akam_net.sh 755" test "$(stat -c %a "$X/sbin/akam_net.sh")" = 755
-check "sbin/akam_ntp.sh 755" test "$(stat -c %a "$X/sbin/akam_ntp.sh")" = 755
-check "sbin/akam_mqtt.sh 755" test "$(stat -c %a "$X/sbin/akam_mqtt.sh")" = 755
-check "sbin/akam_relay.sh 755" test "$(stat -c %a "$X/sbin/akam_relay.sh")" = 755
+check "sbin/openlsc_rtsp_auth.sh 755" test "$(stat -c %a "$X/sbin/openlsc_rtsp_auth.sh")" = 755
+check "sbin/openlsc_hostname.sh 755" test "$(stat -c %a "$X/sbin/openlsc_hostname.sh")" = 755
+check "sbin/openlsc_debug.sh 755" test "$(stat -c %a "$X/sbin/openlsc_debug.sh")" = 755
+check "sbin/openlsc_net.sh 755" test "$(stat -c %a "$X/sbin/openlsc_net.sh")" = 755
+check "sbin/openlsc_ntp.sh 755" test "$(stat -c %a "$X/sbin/openlsc_ntp.sh")" = 755
+check "sbin/openlsc_mqtt.sh 755" test "$(stat -c %a "$X/sbin/openlsc_mqtt.sh")" = 755
+check "sbin/openlsc_relay.sh 755" test "$(stat -c %a "$X/sbin/openlsc_relay.sh")" = 755
 check "bin/camera-relay present, 755" test "$(stat -c %a "$X/bin/camera-relay")" = 755
-check "bin/akam-ota 755" test "$(stat -c %a "$X/bin/akam-ota")" = 755
-check "bin/flash_tool and bin/akam-verify 755" test "$(stat -c %a "$X/bin/flash_tool")$(stat -c %a "$X/bin/akam-verify")" = 755755
-check "release key at local/akam/keys/release.pub" cmp -s "$X/local/akam/keys/release.pub" "$REPO/keys/release-ed25519.pub"
-check "MANIFEST has akam_verify_sha256" grep -q '^akam_verify_sha256=' "$X/local/akam/MANIFEST.txt"
-check "MANIFEST has camera_relay_sha256" grep -q '^camera_relay_sha256=' "$X/local/akam/MANIFEST.txt"
-check "wrapper starts akam_relay.sh" grep -q 'akam_relay.sh start' "$X/sbin/ak_rtsp_wrapper.sh"
+check "bin/openlsc-ota 755" test "$(stat -c %a "$X/bin/openlsc-ota")" = 755
+check "bin/flash_tool and bin/openlsc-verify 755" test "$(stat -c %a "$X/bin/flash_tool")$(stat -c %a "$X/bin/openlsc-verify")" = 755755
+check "release key at local/openlsc/keys/release.pub" cmp -s "$X/local/openlsc/keys/release.pub" "$REPO/keys/release-ed25519.pub"
+check "MANIFEST has openlsc_verify_sha256" grep -q '^openlsc_verify_sha256=' "$X/local/openlsc/MANIFEST.txt"
+check "MANIFEST has camera_relay_sha256" grep -q '^camera_relay_sha256=' "$X/local/openlsc/MANIFEST.txt"
+check "wrapper starts openlsc_relay.sh" grep -q 'openlsc_relay.sh start' "$X/sbin/ak_rtsp_wrapper.sh"
 check "drop_caches.sh slowed to 60 s, still valid, mode kept" bash -c "grep -q '^[[:space:]]*sleep 60\$' '$X/sbin/drop_caches.sh' && ! grep -q 'sleep 5\$' '$X/sbin/drop_caches.sh' && sh -n '$X/sbin/drop_caches.sh' && test \"\$(stat -c %a '$X/sbin/drop_caches.sh')\" = 755"
 check "main.sh runs the kernel log filter with klogd as fallback, still valid, mode kept" bash -c "grep -q '^{ _k=0; while .*/usr/bin/ak_rtsp klog; .*-ge 128.*klogd -n; } & #' '$X/sbin/main.sh' && ! grep -q '^klogd -n &' '$X/sbin/main.sh' && grep -q '^syslogd ' '$X/sbin/main.sh' && sh -n '$X/sbin/main.sh' && test \"\$(stat -c %a '$X/sbin/main.sh')\" = 755"
-check "ethernet.sh: DHCP hostname patched, valid shell" bash -c "grep -q 'akam_hostname.sh show' '$X/sbin/ethernet.sh' && ! grep -q IPCamera '$X/sbin/ethernet.sh' && sh -n '$X/sbin/ethernet.sh'"
+check "ethernet.sh: DHCP hostname patched, valid shell" bash -c "grep -q 'openlsc_hostname.sh show' '$X/sbin/ethernet.sh' && ! grep -q IPCamera '$X/sbin/ethernet.sh' && sh -n '$X/sbin/ethernet.sh'"
 check "sbin/ak_rtsp_wrapper.sh 755" test "$(stat -c %a "$X/sbin/ak_rtsp_wrapper.sh")" = 755
 for l in mbedtls musl smolrtsp slice99 metalang99 datatype99 interface99; do
-    check "LICENSE.$l shipped, 644, listed in MANIFEST" bash -c "[ -s '$X/local/akam/LICENSE.$l' ] && [ \$(stat -c %a '$X/local/akam/LICENSE.$l') = 644 ] && grep -q '^licence: LICENSE.$l ' '$X/local/akam/MANIFEST.txt'"
+    check "LICENSE.$l shipped, 644, listed in MANIFEST" bash -c "[ -s '$X/local/openlsc/LICENSE.$l' ] && [ \$(stat -c %a '$X/local/openlsc/LICENSE.$l') = 644 ] && grep -q '^licence: LICENSE.$l ' '$X/local/openlsc/MANIFEST.txt'"
 done
-check "LICENSE.zig shipped, 644, listed in MANIFEST" bash -c "[ -s '$X/local/akam/LICENSE.zig' ] && [ \$(stat -c %a '$X/local/akam/LICENSE.zig') = 644 ] && grep -q '^licence: LICENSE.zig ' '$X/local/akam/MANIFEST.txt'"
-check "LICENSE.akam is the repo LICENSE" cmp -s "$REPO/LICENSE" "$X/local/akam/LICENSE.akam"
-check "THIRD_PARTY_NOTICES.md shipped (flasher MIT notice)" cmp -s "$REPO/THIRD_PARTY_NOTICES.md" "$X/local/akam/THIRD_PARTY_NOTICES.md"
+check "LICENSE.zig shipped, 644, listed in MANIFEST" bash -c "[ -s '$X/local/openlsc/LICENSE.zig' ] && [ \$(stat -c %a '$X/local/openlsc/LICENSE.zig') = 644 ] && grep -q '^licence: LICENSE.zig ' '$X/local/openlsc/MANIFEST.txt'"
+check "LICENSE.openlsc is the repo LICENSE" cmp -s "$REPO/LICENSE" "$X/local/openlsc/LICENSE.openlsc"
+check "THIRD_PARTY_NOTICES.md shipped (flasher MIT notice)" cmp -s "$REPO/THIRD_PARTY_NOTICES.md" "$X/local/openlsc/THIRD_PARTY_NOTICES.md"
 if run_build "$WORK/o_nozig" ZIG_LICENSE="$WORK/nonexistent"; then ko "build fails without Zig LICENSE"; else ok "build fails without Zig LICENSE"; fi
 if run_build "$WORK/o_nomusl" MUSL_COPYRIGHT="$WORK/nonexistent"; then ko "build fails without musl COPYRIGHT"; else ok "build fails without musl COPYRIGHT"; fi
 if run_build "$WORK/o_nosmol" SMOLRTSP_DIR="$WORK/nonexistent"; then ko "build fails without SmolRTSP licences"; else ok "build fails without SmolRTSP licences"; fi
-check "MANIFEST has ak_rtsp sha256" grep -q "^ak_rtsp_sha256=$(sha256sum "$WORK/stub/ak_rtsp" | cut -d' ' -f1)" "$X/local/akam/MANIFEST.txt"
+check "MANIFEST has ak_rtsp sha256" grep -q "^ak_rtsp_sha256=$(sha256sum "$WORK/stub/ak_rtsp" | cut -d' ' -f1)" "$X/local/openlsc/MANIFEST.txt"
 check "fixture symlink preserved" test "$(readlink "$X/lib/libfake.so")" = libfake.so.1
 check "ini has a single ak_rtsp_wrapper.sh entry" bash -c "[ \$(grep -c '^\[process_' '$X/local/_ht_process.ini') = 1 ] && grep -q 'ak_rtsp_wrapper.sh' '$X/local/_ht_process.ini'"
-check "service.sh: no active telnetd/ftpd launch" bash -c "! grep -v '^[[:space:]]*:[[:space:]]*# AKAM-DISABLED' '$X/sbin/service.sh' | grep -vE '^[[:space:]]*#' | grep -Eq 'telnetd|ftpd'"
-check "service.sh: disabled markers present" grep -q 'AKAM-DISABLED:' "$X/sbin/service.sh"
+check "service.sh: no active telnetd/ftpd launch" bash -c "! grep -v '^[[:space:]]*:[[:space:]]*# OPENLSC-DISABLED' '$X/sbin/service.sh' | grep -vE '^[[:space:]]*#' | grep -Eq 'telnetd|ftpd'"
+check "service.sh: disabled markers present" grep -q 'OPENLSC-DISABLED:' "$X/sbin/service.sh"
 check "service.sh: valid shell" sh -n "$X/sbin/service.sh"
-check "service.sh: SD hook guarded" grep -q 'AKAM_MAINTENANCE' "$X/sbin/service.sh"
+check "service.sh: SD hook guarded" grep -q 'OPENLSC_MAINTENANCE' "$X/sbin/service.sh"
 check "service.sh: card hook intact" sh "$REPO/firmware/board/av130/check_card_hook.sh" "$X"
 check "report: card hook" grep -q '^card hook: *intact' "$O/build_report.txt"
 check "image passes the no-remote-shell gate" sh "$REPO/firmware/board/av130/check_no_remote_shell.sh" "$X"
@@ -139,7 +139,7 @@ s2=$(grep '^squashfs sha256' "$WORK/o2/build_report.txt" | awk '{print $3}')
 check "same SOURCE_DATE_EPOCH -> same squashfs sha256" test -n "$s1" -a "$s1" = "$s2"
 
 echo "== 3. gzip (opt-in)"
-check "gzip build exits 0" run_build "$WORK/o3" AKAM_SQUASHFS_COMP=gzip
+check "gzip build exits 0" run_build "$WORK/o3" OPENLSC_SQUASHFS_COMP=gzip
 IMGX=$(find "$WORK/o3" -name 'ak_rtsp_firmware_*.squashfs' | head -1)
 check "gzip image is exactly $TARGET bytes" test "$(stat -c %s "$IMGX")" = "$TARGET"
 check "gzip recorded" bash -c "unsquashfs -s '$IMGX' | grep -qi '^Compression gzip'"
@@ -153,7 +153,7 @@ check "oversize: counts the signature trailer" grep -q 'signature trailer' "$WOR
 check "oversize: no padded image written" test -z "$(find "$WORK/o4" -name 'ak_rtsp_firmware_*' | head -1)"
 head -c 5150000 /dev/urandom >"$WORK/big/lib/blob.bin"
 if APP=$WORK/big run_build "$WORK/o4b"; then ko "tight image (< 1 block free) refused"; else ok "tight image (< 1 block free) refused"; fi
-check "tight accepted with AKAM_ALLOW_TIGHT=1" with_app "$WORK/big" "$WORK/o4c" AKAM_ALLOW_TIGHT=1
+check "tight accepted with OPENLSC_ALLOW_TIGHT=1" with_app "$WORK/big" "$WORK/o4c" OPENLSC_ALLOW_TIGHT=1
 
 echo "== 5. refusals"
 mkdir -p "$WORK/nosbin"
@@ -170,7 +170,7 @@ if AK_RTSP_BIN=$WORK/nonexistent run_build "$WORK/o5c"; then ko "missing ak_rtsp
 check "missing ak_rtsp: clear message" grep -q 'ak_rtsp binary not found' "$WORK/o5c.log"
 
 echo "== 5b. time64 machine code gate on the installed binaries"
-if AK_RTSP_BIN=$WORK/stub/ak_rtsp run_build "$WORK/o5e" AKAM_ALLOW_UNCHECKED_TIME64=0; then
+if AK_RTSP_BIN=$WORK/stub/ak_rtsp run_build "$WORK/o5e" OPENLSC_ALLOW_UNCHECKED_TIME64=0; then
     ko "stub binaries refused by the time64 gate"
 else
     ok "stub binaries refused by the time64 gate"
@@ -182,7 +182,7 @@ RA=$REPO/firmware/core/ak_rtsp
 RD=$REPO/dist/camera-relay/camera-relay
 if host_arm_gdb >/dev/null 2>&1 && [ -f "$RA" ] && [ -f "$RD" ]; then
     check "real ak_rtsp + camera-relay pass the gate" \
-        with_app "$FIXTURE" "$WORK/o5g" AK_RTSP_BIN="$RA" CAMERA_RELAY_BIN="$RD" AKAM_ALLOW_UNCHECKED_TIME64=0
+        with_app "$FIXTURE" "$WORK/o5g" AK_RTSP_BIN="$RA" CAMERA_RELAY_BIN="$RD" OPENLSC_ALLOW_UNCHECKED_TIME64=0
     check "gate ran on the installed files" grep -q 'check_time32: .*bin/camera-relay: ok' "$WORK/o5g.log"
 else
     echo "  skip - needs gdb, firmware/core/ak_rtsp and dist/camera-relay/camera-relay"
@@ -194,11 +194,11 @@ cp -a "$FIXTURE/." "$WORK/nosvc/"
 printf '#!/bin/sh\necho nothing to see\n' >"$WORK/nosvc/sbin/service.sh"
 if with_app "$WORK/nosvc" "$WORK/o6a"; then ko "unpatchable service.sh is fatal"; else ok "unpatchable service.sh is fatal"; fi
 check "unpatchable: patcher exit named" grep -q 'patch_service_sh.sh exit 3' "$WORK/o6a.log"
-# The former AKAM_ALLOW_UNPATCHED_SERVICE override is gone: setting it changes nothing.
+# The former OPENLSC_ALLOW_UNPATCHED_SERVICE override is gone: setting it changes nothing.
 mkdir -p "$WORK/nosvc2"
 cp -a "$FIXTURE/." "$WORK/nosvc2/"
-printf '#!/bin/sh\nif [ -f /mnt/AKAM_MAINTENANCE ] && [ -f /mnt/_ht_ap_mode.conf ]; then /mnt/hostapd; fi\n' >"$WORK/nosvc2/sbin/service.sh"
-if with_app "$WORK/nosvc2" "$WORK/o6b" AKAM_ALLOW_UNPATCHED_SERVICE=1; then ko "old override variable is ignored"; else ok "old override variable is ignored"; fi
+printf '#!/bin/sh\nif [ -f /mnt/OPENLSC_MAINTENANCE ] && [ -f /mnt/_ht_ap_mode.conf ]; then /mnt/hostapd; fi\n' >"$WORK/nosvc2/sbin/service.sh"
+if with_app "$WORK/nosvc2" "$WORK/o6b" OPENLSC_ALLOW_UNPATCHED_SERVICE=1; then ko "old override variable is ignored"; else ok "old override variable is ignored"; fi
 # LSC 3215672.3 shape: launch lines already commented out, SD hook through AP_MODE_FILE.
 mkdir -p "$WORK/svc3"
 cp -a "$FIXTURE/." "$WORK/svc3/"
@@ -220,13 +220,14 @@ hook_tree() {   # hook_tree DIR SERVICE_SH_TEXT
     mkdir -p "$1/sbin"
     printf '%s\n' "$2" >"$1/sbin/service.sh"
 }
-G='{ [ -f /mnt/AKAM_MAINTENANCE ] || [ -f /mnt/CAMYN_MAINTENANCE ]; } &&'
+# the guard also names the flag of Akam installs (cards prepared for them)
+G='{ [ -f /mnt/OPENLSC_MAINTENANCE ] || [ -f /mnt/AKAM_MAINTENANCE ]; } &&'
 hook_tree "$WORK/h1" "AP_MODE_FILE=_ht_ap_mode.conf
 $G dd if=\"/mnt/\${AP_MODE_FILE}\" of=\"/tmp/\${AP_MODE_FILE}\" bs=1024 count=1
 $G cp /mnt/hostapd /tmp/"
 check "hook: stock layout (AP_MODE_FILE variable) accepted" sh "$H" "$WORK/h1"
 hook_tree "$WORK/h2" "$G dd if=/mnt/_ht_ap_mode.conf of=/tmp/x
-: # AKAM-DISABLED: $G cp /mnt/hostapd /tmp/"
+: # OPENLSC-DISABLED: $G cp /mnt/hostapd /tmp/"
 if sh "$H" "$WORK/h2" >"$WORK/h2.out"; then ko "hook: disabled hostapd line refused"; else ok "hook: disabled hostapd line refused"; fi
 check "hook: says hostapd" grep -q '/mnt/hostapd' "$WORK/h2.out"
 hook_tree "$WORK/h3" "dd if=/mnt/_ht_ap_mode.conf of=/tmp/x
@@ -248,7 +249,7 @@ mkdir -p "$WORK/o7/app_patched/sbin"
 echo stale >"$WORK/o7/app_patched/sbin/stale.sh"
 run_build "$WORK/o7" || true
 check "stale file gone" test ! -e "$WORK/o7/app_patched/sbin/stale.sh"
-check "patch applied" grep -q 'AKAM-DISABLED' "$WORK/o7/app_patched/sbin/service.sh"
+check "patch applied" grep -q 'OPENLSC-DISABLED' "$WORK/o7/app_patched/sbin/service.sh"
 
 echo
 echo "passed: $PASS  failed: $FAIL"

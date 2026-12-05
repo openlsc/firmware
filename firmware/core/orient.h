@@ -3,7 +3,7 @@
  * done by the ISP (the sensor reads out in the other direction), so the stream, the snapshots and the motion
  * detection all see the turned picture. Both together are a rotation by 180 degrees.
  *
- * Saved as flip=0|1 and mirror=0|1 in /etc/config/akam/video (video_cfg.h); 8091 keys video.flip and video.mirror
+ * Saved as flip=0|1 and mirror=0|1 in /etc/config/openlsc/video (video_cfg.h); 8091 keys video.flip and video.mirror
  * (video_ctl.h). Unlike the other video settings they apply at once. The ISP forgets them when it reloads its
  * configuration for a day/night switch, so they are sent again after each one. */
 

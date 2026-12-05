@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Host-side tests for tools/flash_scripts/flash_guard.sh (and its wiring in the
-# flash scripts). Runs under $SH_UNDER_TEST (default: "$AKAM_BUSYBOX sh", else
+# flash scripts). Runs under $SH_UNDER_TEST (default: "$OPENLSC_BUSYBOX sh", else
 # tools/.toolchain/busybox-1.35.0-x86_64/busybox sh if built, else "sh") with a
 # fake /proc/mounts. Nothing here writes any device.
 set -uo pipefail
@@ -11,7 +11,7 @@ FS=$REPO/tools/flash_scripts
 TCBB=$REPO/tools/.toolchain/busybox-1.35.0-x86_64/busybox
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif [ -x "$TCBB" ]; then SH_UNDER_TEST="$TCBB sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -32,15 +32,15 @@ printf '/dev/mtdblock6 /usr squashfs ro 0 0\n' >"$WORK/mounts_other"
 # Driver: guard on $1 (script) $2 (tool).
 cat >"$WORK/driver.sh" <<'DRV'
 . "$FS/flash_guard.sh"
-akam_flash_guard "$1" "${2:-}"
+openlsc_flash_guard "$1" "${2:-}"
 DRV
 
 # run NAME EXPECT(0|1) MOUNTS SCRIPT TOOL [VAR=VAL...]
 run() {
     local name=$1 want=$2 mounts=$3 script=$4 tool=$5
     shift 5
-    env -u SSH_CONNECTION -u SSH_CLIENT -u AKAM_FLASH_I_KNOW -u CAMYN_FLASH_I_KNOW \
-        FS="$FS" AKAM_PROC_MOUNTS="$WORK/$mounts" "$@" \
+    env -u SSH_CONNECTION -u SSH_CLIENT -u OPENLSC_FLASH_I_KNOW -u AKAM_FLASH_I_KNOW \
+        FS="$FS" OPENLSC_PROC_MOUNTS="$WORK/$mounts" "$@" \
         "${SHCMD[@]}" "$WORK/driver.sh" "$script" "$tool" >"$WORK/out" 2>&1
     local rc=$?
     if [ "$want" = 0 ] && [ $rc -eq 0 ]; then ok "$name"
@@ -62,22 +62,22 @@ run "APP on /usr, script under /usr: refused" 1 mounts_app /usr/bin/x.sh /mnt/fl
 run "APP on /usr, tool under /usr: refused" 1 mounts_app /mnt/x.sh /usr/bin/flash_tool
 run "other mtd on /usr, script under /usr: allowed" 0 mounts_other /usr/bin/x.sh ""
 run "/usr not mounted from mtdblock7: allowed" 0 mounts_stock /usr/bin/x.sh ""
-run "override on SSH: allowed" 0 mounts_stock /mnt/x.sh "" SSH_CONNECTION=x AKAM_FLASH_I_KNOW=1
+run "override on SSH: allowed" 0 mounts_stock /mnt/x.sh "" SSH_CONNECTION=x OPENLSC_FLASH_I_KNOW=1
 outhas "override prints loud warning" "WARNING"
-run "override on /usr script: allowed" 0 mounts_app /usr/bin/x.sh "" AKAM_FLASH_I_KNOW=1
-run "override must be exactly 1" 1 mounts_stock /mnt/x.sh "" SSH_CONNECTION=x AKAM_FLASH_I_KNOW=yes
-# Deprecated alias (one release): the former CAMYN_FLASH_I_KNOW=1 still works, with a warning.
-run "deprecated CAMYN_FLASH_I_KNOW=1: allowed" 0 mounts_stock /mnt/x.sh "" SSH_CONNECTION=x CAMYN_FLASH_I_KNOW=1
-outhas "deprecated override says so" "CAMYN_FLASH_I_KNOW is deprecated, use AKAM_FLASH_I_KNOW=1"
-outhas "deprecated override still prints the loud warning" "AKAM_FLASH_I_KNOW=1 set, flashing anyway"
-run "deprecated override must be exactly 1" 1 mounts_stock /mnt/x.sh "" SSH_CONNECTION=x CAMYN_FLASH_I_KNOW=yes
+run "override on /usr script: allowed" 0 mounts_app /usr/bin/x.sh "" OPENLSC_FLASH_I_KNOW=1
+run "override must be exactly 1" 1 mounts_stock /mnt/x.sh "" SSH_CONNECTION=x OPENLSC_FLASH_I_KNOW=yes
+# Deprecated alias for Akam installs: the Akam name AKAM_FLASH_I_KNOW=1 still works, with a warning.
+run "deprecated AKAM_FLASH_I_KNOW=1: allowed" 0 mounts_stock /mnt/x.sh "" SSH_CONNECTION=x AKAM_FLASH_I_KNOW=1
+outhas "deprecated override says so" "AKAM_FLASH_I_KNOW is deprecated, use OPENLSC_FLASH_I_KNOW=1"
+outhas "deprecated override still prints the loud warning" "OPENLSC_FLASH_I_KNOW=1 set, flashing anyway"
+run "deprecated override must be exactly 1" 1 mounts_stock /mnt/x.sh "" SSH_CONNECTION=x AKAM_FLASH_I_KNOW=yes
 
 # Wiring: every APP-writing script refuses under SSH before doing anything else.
 for s in install_with_flash_tool restore restore_full_firmware; do
     d=$WORK/sd_$s
     mkdir -p "$d"
     cp "$FS/$s.sh" "$FS/flash_guard.sh" "$d/"
-    SSH_CONNECTION=x AKAM_PROC_MOUNTS="$WORK/mounts_stock" \
+    SSH_CONNECTION=x OPENLSC_PROC_MOUNTS="$WORK/mounts_stock" \
         "${SHCMD[@]}" "$d/$s.sh" >"$WORK/out" 2>&1
     rc=$?
     if [ $rc -ne 0 ] && grep -q "refusing to write the APP" "$WORK/out"; then ok "$s.sh guarded"
@@ -102,7 +102,7 @@ if [ "${#SHCMD[@]}" -gt 1 ]; then
     for s in install_with_flash_tool restore restore_full_firmware; do
         d=$WORK/sd_$s
         cp "$FS/flash_guard.sh" "$d/"
-        (cd "$d" && env -i PATH="$RB" SSH_CONNECTION=x AKAM_PROC_MOUNTS="$WORK/mounts_stock" \
+        (cd "$d" && env -i PATH="$RB" SSH_CONNECTION=x OPENLSC_PROC_MOUNTS="$WORK/mounts_stock" \
             "${SHCMD[0]}" sh "./$s.sh" >"$WORK/out" 2>&1)
         rc=$?
         if [ $rc -ne 0 ] && grep -q "refusing to write the APP" "$WORK/out"; then ok "$s.sh: guard loads without dirname (rootfs applets only)"

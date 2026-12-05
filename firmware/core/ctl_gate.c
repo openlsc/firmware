@@ -52,7 +52,7 @@ void ctl_debug_command(ctl_debug_t *d, int64_t now_ms, int is_loopback,
                        const char *arg, const char *arg2, char *out, size_t cap)
 {
     if (!is_loopback) {
-        snprintf(out, cap, "ERR DEBUG is loopback-only, use akam_debug.sh on the camera");
+        snprintf(out, cap, "ERR DEBUG is loopback-only, use openlsc_debug.sh on the camera");
     } else if (arg && !strcasecmp(arg, "off") && !arg2) {
         d->on = 0;
         snprintf(out, cap, "OK ctl.debug=0");
@@ -112,7 +112,7 @@ int ctl_slots_count(const ctl_slots_t *s)
 }
 
 /* "ak_rtsp ctl <line...>": send one line to the control port on 127.0.0.1 and print the
- * answer (without the LOG lines the port pushes by itself). Used by akam_debug.sh and the
+ * answer (without the LOG lines the port pushes by itself). Used by openlsc_debug.sh and the
  * other helper scripts, so they do not depend on the BusyBox nc. Runs before any hardware
  * init. Exit 0 when the first reply line is not an ERR, 1 otherwise (also: no connection,
  * no reply). Ends at the "." of a LIST, or 250 ms after the last data once a reply line

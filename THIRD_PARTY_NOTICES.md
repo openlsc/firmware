@@ -43,12 +43,12 @@ SOFTWARE.
 
 ## Licence texts in the image
 
-The image carries, in `/usr/local/akam/`, the licence texts of the
+The image carries, in `/usr/local/openlsc/`, the licence texts of the
 code linked into `ak_rtsp` and `camera-relay`: `LICENSE.musl` (musl's
 `COPYRIGHT`, from the pinned Zig tarball), `LICENSE.smolrtsp`, and
 `LICENSE.slice99`, `LICENSE.metalang99`, `LICENSE.datatype99`,
 `LICENSE.interface99` (their macros are expanded into `ak_rtsp`), `LICENSE.zig`
-(Zig's compiler-rt is linked into every binary) and `LICENSE.akam` (the
+(Zig's compiler-rt is linked into every binary) and `LICENSE.openlsc` (the
 repository's own MIT licence, covering `ak_rtsp`), plus this file as
 `THIRD_PARTY_NOTICES.md` (it carries the flasher's MIT notice above). They are
 copied unmodified from the pinned sources by `build_firmware.sh`, which fails
@@ -59,7 +59,7 @@ if one is missing, and are listed with their SHA-256 in `MANIFEST.txt`.
 The camera relay client built by `firmware/relay/build_camera_relay.sh` links Mbed TLS 3.6.8
 (`tools/build/deps.lock`), configured by `firmware/relay/relay_mbedtls_config.h`; the library sources are
 unmodified. Copyright The Mbed TLS Contributors, licensed under the Apache License 2.0. The licence text ships in the
-image as `local/akam/LICENSE.mbedtls` (from the pinned release tarball).
+image as `local/openlsc/LICENSE.mbedtls` (from the pinned release tarball).
 
 ## SmolRTSP and its dependencies (all MIT)
 
@@ -77,10 +77,10 @@ other four). Each project's own `LICENSE` file carries the full text.
 ## Monocypher (BSD-2-Clause or CC0)
 
 Version 4.0.3, https://monocypher.org, copied unmodified to `firmware/verify/monocypher/` (provenance and
-checksum in its README.md). Linked into `akam-verify` (camera) and `akam-sign` (build machine) for ed25519 and
+checksum in its README.md). Linked into `openlsc-verify` (camera) and `openlsc-sign` (build machine) for ed25519 and
 SHA-512. Copyright (c) 2017-2023 Loup Vaillant, (c) 2017-2019 Michael Savage, (c) 2017-2023 Fabio Scotoni; used
 under the 2-clause BSD licence, full text in `firmware/verify/monocypher/LICENCE.md`. Images that ship
-`akam-verify` must also ship that licence file.
+`openlsc-verify` must also ship that licence file.
 
 ## Zig (MIT) - build tool only
 
@@ -94,7 +94,7 @@ notices ship in the image (`LICENSE.musl`, `LICENSE.zig`).
 
 ## lsc-tuya-toolkit (tasarren): not distributed
 
-lsc-tuya-toolkit (tasarren) is not part of Akam and is not distributed by it: the tools download it from
+lsc-tuya-toolkit (tasarren) is not part of OpenLSC and is not distributed by it: the tools download it from
 its author's repository onto your computer. It carries no licence file: do not redistribute it.
 
 ## Built from source by OpenLSC scripts (not stored in this repository)

@@ -9,7 +9,11 @@ CARDLOG=$CARD/installer/log/indoor.log
 # shellcheck source=installer/scripts/lib.sh
 . "$DIR"/scripts/lib.sh
 CFG=${INST_CFG:-/etc/config}
-A=$CFG/akam
+# confdir (indoor-start.sh): akam when the camera runs an Akam image, which reads /etc/config/akam and the realm akam
+# (for Akam installs); openlsc otherwise.
+confdir=$(kv "$DIR"/info confdir); [ "$confdir" = akam ] || confdir=openlsc
+A=$CFG/$confdir
+REALM=openlsc; [ "$confdir" = openlsc ] || REALM=akam
 P=$CARD/installer/payload/indoor
 F=$P/facts
 mode=$(kv "$DIR"/info mode); mac=$(kv "$DIR"/info mac)
@@ -36,6 +40,12 @@ if [ "$mode" = stock ]; then
 fi
 
 next "writing the settings"
+# An OpenLSC camera whose first boot has not migrated /etc/config/akam yet (Akam installs): migrate before writing,
+# or the new directory would hide the old settings from the migration.
+if [ "$confdir" = openlsc ] && [ ! -e "$A" ] && [ -d "$CFG"/akam ] && [ -x "${INST_ROOT:-}"/usr/sbin/openlsc_hostname.sh ]; then
+  OPENLSC_ROOT=${CFG%/etc/config} "${INST_ROOT:-}"/usr/sbin/openlsc_hostname.sh migrate 2>/dev/null
+  log "settings of the Akam install migrated"
+fi
 { mkdir -p "$A" && chmod 700 "$A"; } || die "cannot create $A"
 ssid=$(ans wifi_ssid); pass=$(ans wifi_pass)
 case $ssid in *\"* | *\\*) die "the network name may not contain a double quote or backslash" ;; esac
@@ -50,7 +60,9 @@ if [ -n "$h" ]; then echo "$h" > "$A"/hostname.new && chmod 644 "$A"/hostname.ne
 mh=$(ans mqtt_host)
 if [ -n "$mh" ]; then
   mp=$(ans mqtt_port); mu=$(ans mqtt_user)
-  { echo "enabled=1"; echo "host=$mh"; echo "port=${mp:-1883}"; echo "user=$mu"; } | write_secret "$A"/mqtt || die "cannot write mqtt"
+  # base_topic and node_prefix pinned for a camera migrated from an Akam install stay (its Home Assistant entities)
+  keep=; [ "$confdir" != openlsc ] || keep=$(grep -e '^base_topic=' -e '^node_prefix=' "$A"/mqtt 2>/dev/null)
+  { echo "enabled=1"; echo "host=$mh"; echo "port=${mp:-1883}"; echo "user=$mu"; [ -z "$keep" ] || echo "$keep"; } | write_secret "$A"/mqtt || die "cannot write mqtt"
   printf '%s\n' "$(ans mqtt_pass)" | write_secret "$A"/mqtt_pass || die "cannot write mqtt_pass"
   [ -n "$(ans mqtt_pass)" ] || rm -f "$A"/mqtt_pass
   log "mqtt: $mu@$mh:${mp:-1883}"
@@ -62,9 +74,9 @@ fi
 ru=$(ans rtsp_user)
 if [ -n "$ru" ]; then
   rp=$(ans rtsp_pass)
-  ha1=$(printf '%s' "$ru:akam:$rp" | md5sum | awk '{ print $1 }')
+  ha1=$(printf '%s' "$ru:$REALM:$rp" | md5sum | awk '{ print $1 }')
   [ ${#ha1} -eq 32 ] || die "md5sum failed"
-  echo "$ru:akam:$ha1" | write_secret "$A"/rtsp_auth || die "cannot write rtsp_auth"
+  echo "$ru:$REALM:$ha1" | write_secret "$A"/rtsp_auth || die "cannot write rtsp_auth"
   printf 'user=%s\npass=%s\n' "$ru" "$rp" | write_secret "$A"/credentials || die "cannot write credentials"
   log "rtsp login: $ru"
 fi
@@ -100,7 +112,8 @@ if [ "$mode" = stock ]; then
 fi
 
 next "disarming the card"
-for f in _ht_ap_mode.conf hostapd AKAM_MAINTENANCE; do [ ! -e "$CARD"/$f ] || mv "$CARD"/$f "$CARD"/$f.done; done
+# AKAM_MAINTENANCE: the flag name an Akam image honours (for Akam installs)
+for f in _ht_ap_mode.conf hostapd OPENLSC_MAINTENANCE AKAM_MAINTENANCE; do [ ! -e "$CARD"/$f ] || mv "$CARD"/$f "$CARD"/$f.done; done
 sync
 next "restarting"
 log "done; the camera restarts and joins $ssid"

@@ -1,6 +1,6 @@
 /* Host test of firmware/core/isp_blocks.c: the block table against a synthetic two-subfile
  * sensor_isp.conf, the conf loader, the comparison and the dump (fake ISP driver, no camera).
- * With AKAM_ISP_CONF_REAL=/path/to/isp_gc20c3.conf it also checks that every table entry fits the real
+ * With OPENLSC_ISP_CONF_REAL=/path/to/isp_gc20c3.conf it also checks that every table entry fits the real
  * file (the file is the vendor's: it is never part of the repository). */
 #include <assert.h>
 #include <stdio.h>
@@ -303,7 +303,7 @@ int main(void)
     isp_conf_free(&night);
 
     /* the real file: every table entry must fit its module, both modes */
-    const char *real = getenv("AKAM_ISP_CONF_REAL");
+    const char *real = getenv("OPENLSC_ISP_CONF_REAL");
     if (real && *real) {
         for (int mode = 0; mode < 2; mode++) {
             isp_conf_t rc2;

@@ -1,15 +1,15 @@
 #!/bin/sh
-# akam_ntp.sh -- opt-in time sync for a camera that has no clock (no RTC: it boots in the past) (G08).
+# openlsc_ntp.sh -- opt-in time sync for a camera that has no clock (no RTC: it boots in the past) (G08).
 #
-# Installed as /usr/sbin/akam_ntp.sh (mode 755). Run it in a shell on the camera, as root:
-#   akam_ntp.sh set SERVER [SERVER [SERVER]]   save 1 to 3 NTP servers (host names or IPv4 addresses) and start
-#   akam_ntp.sh off                            remove the setting and stop the helper
-#   akam_ntp.sh status                         servers, the camera clock, whether the helper runs, last log line
-#   akam_ntp.sh run                            the loop (started by ak_rtsp_wrapper.sh at boot, only when the
+# Installed as /usr/sbin/openlsc_ntp.sh (mode 755). Run it in a shell on the camera, as root:
+#   openlsc_ntp.sh set SERVER [SERVER [SERVER]]   save 1 to 3 NTP servers (host names or IPv4 addresses) and start
+#   openlsc_ntp.sh off                            remove the setting and stop the helper
+#   openlsc_ntp.sh status                         servers, the camera clock, whether the helper runs, last log line
+#   openlsc_ntp.sh run                            the loop (started by ak_rtsp_wrapper.sh at boot, only when the
 #                                              file below exists; fire and forget, detached)
 # Exit status: 0 ok, 1 failure, 2 usage or an invalid server.
 #
-# OFF BY DEFAULT: no file, no helper, no network traffic. The setting is /etc/config/akam/ntp (CONFIG partition,
+# OFF BY DEFAULT: no file, no helper, no network traffic. The setting is /etc/config/openlsc/ntp (CONFIG partition,
 # persistent, mode 0600, directory 0700): one `server=NAME` line per server, at most 3, LF only. A server is a
 # host name (letters, digits, hyphens, dots) or a dotted IPv4 address; anything else is refused (a name cannot
 # start with a hyphen, so it can never be taken as an option by ntpd).
@@ -21,42 +21,42 @@
 # later) it retries after 15, 30, 60, 120, 300 then 600 s (the network may still be coming up); once set it syncs
 # again every 6 hours. Low priority: `nice -n 10` when nice exists. The clock is stepped by ntpd (settimeofday);
 # a step during a viewing session shifts the RTCP wall clock once (the stream itself uses the monotonic clock).
-# Log: /tmp/akam_ntp.log (RAM, capped at 100 lines), and syslog when `logger` exists.
+# Log: /tmp/openlsc_ntp.log (RAM, capped at 100 lines), and syslog when `logger` exists.
 #
-# POSIX sh for the camera's BusyBox 1.30.1: no tr, no mktemp, no stat. All paths are prefixed by $AKAM_ROOT (empty
-# on the camera) and the commands are overridable, so tests/akam_ntp_test.sh can run it with stubs.
+# POSIX sh for the camera's BusyBox 1.30.1: no tr, no mktemp, no stat. All paths are prefixed by $OPENLSC_ROOT (empty
+# on the camera) and the commands are overridable, so tests/openlsc_ntp_test.sh can run it with stubs.
 
-AKAM_ROOT=${AKAM_ROOT:-}
-CONFIG_DIR=${AKAM_CONFIG_DIR:-$AKAM_ROOT/etc/config}
-AKAM_DIR=$CONFIG_DIR/akam
-NTP_FILE=${AKAM_NTP_FILE:-$AKAM_DIR/ntp}
-TMP_DIR=${AKAM_TMP_DIR:-$AKAM_ROOT/tmp}
-LOG=$TMP_DIR/akam_ntp.log
-LOCKDIR=$TMP_DIR/akam_ntp.lock
-NTPD=${AKAM_NTPD:-ntpd}
-DATE=${AKAM_DATE:-date}
-LOGGER=${AKAM_LOGGER:-logger}
-KILL=${AKAM_KILL:-kill}
-SYNC_TIMEOUT=${AKAM_NTP_TIMEOUT:-60}
-TIMEOUT_BIN=${AKAM_TIMEOUT_BIN:-timeout}
-RESYNC_S=${AKAM_NTP_RESYNC_S:-21600}
-MAX_CYCLES=${AKAM_NTP_MAX_CYCLES:-0} # 0 = forever (the tests set a number)
+OPENLSC_ROOT=${OPENLSC_ROOT:-}
+CONFIG_DIR=${OPENLSC_CONFIG_DIR:-$OPENLSC_ROOT/etc/config}
+OPENLSC_DIR=$CONFIG_DIR/openlsc
+NTP_FILE=${OPENLSC_NTP_FILE:-$OPENLSC_DIR/ntp}
+TMP_DIR=${OPENLSC_TMP_DIR:-$OPENLSC_ROOT/tmp}
+LOG=$TMP_DIR/openlsc_ntp.log
+LOCKDIR=$TMP_DIR/openlsc_ntp.lock
+NTPD=${OPENLSC_NTPD:-ntpd}
+DATE=${OPENLSC_DATE:-date}
+LOGGER=${OPENLSC_LOGGER:-logger}
+KILL=${OPENLSC_KILL:-kill}
+SYNC_TIMEOUT=${OPENLSC_NTP_TIMEOUT:-60}
+TIMEOUT_BIN=${OPENLSC_TIMEOUT_BIN:-timeout}
+RESYNC_S=${OPENLSC_NTP_RESYNC_S:-21600}
+MAX_CYCLES=${OPENLSC_NTP_MAX_CYCLES:-0} # 0 = forever (the tests set a number)
 MAX_SERVERS=3
 LOG_MAX_LINES=100
 LOG_KEEP_LINES=50
 MIN_YEAR=2024
 
 log() {
-    echo "akam_ntp: $*" >>"$LOG" 2>/dev/null
+    echo "openlsc_ntp: $*" >>"$LOG" 2>/dev/null
     if [ "$(wc -l <"$LOG" 2>/dev/null)" -gt "$LOG_MAX_LINES" ] 2>/dev/null; then
         tail -n "$LOG_KEEP_LINES" "$LOG" >"$LOG.tmp" 2>/dev/null && mv -f "$LOG.tmp" "$LOG"
     fi
-    command -v "$LOGGER" >/dev/null 2>&1 && "$LOGGER" -t akam_ntp "$*" 2>/dev/null
+    command -v "$LOGGER" >/dev/null 2>&1 && "$LOGGER" -t openlsc_ntp "$*" 2>/dev/null
     return 0
 }
 
 die() {
-    echo "akam_ntp: $*" >&2
+    echo "openlsc_ntp: $*" >&2
     exit 1
 }
 
@@ -111,7 +111,7 @@ helper_pid() {
     read -r _lp 2>/dev/null <"$LOCKDIR/pid"
     case "$_lp" in '' | *[!0-9]*) return 1 ;; esac
     kill -0 "$_lp" 2>/dev/null || return 1
-    grep -qa akam_ntp "${AKAM_PROC_DIR:-/proc}/$_lp/cmdline" 2>/dev/null || return 1
+    grep -qa openlsc_ntp "${OPENLSC_PROC_DIR:-/proc}/$_lp/cmdline" 2>/dev/null || return 1
     HPID=$_lp
     return 0
 }
@@ -237,8 +237,8 @@ do_run() {
 # write_file SERVER...: atomic, 0600, directory 0700.
 write_file() {
     umask 077
-    mkdir -p "$AKAM_DIR" 2>/dev/null || die "cannot create $AKAM_DIR (is /etc/config writable?)"
-    chmod 700 "$AKAM_DIR" 2>/dev/null
+    mkdir -p "$OPENLSC_DIR" 2>/dev/null || die "cannot create $OPENLSC_DIR (is /etc/config writable?)"
+    chmod 700 "$OPENLSC_DIR" 2>/dev/null
     _tmp=$NTP_FILE.new.$$
     rm -f "$_tmp"
     ( : >"$_tmp" ) 2>/dev/null || { rm -f "$_tmp"; die "cannot write $_tmp"; }
@@ -260,14 +260,14 @@ stop_helper() {
 }
 
 do_set() {
-    { [ "$#" -ge 1 ] && [ "$#" -le "$MAX_SERVERS" ]; } || { echo "akam_ntp: give 1 to $MAX_SERVERS servers" >&2; exit 2; }
+    { [ "$#" -ge 1 ] && [ "$#" -le "$MAX_SERVERS" ]; } || { echo "openlsc_ntp: give 1 to $MAX_SERVERS servers" >&2; exit 2; }
     for _s in "$@"; do
-        valid_server "$_s" || { echo "akam_ntp: '$_s' is not a host name or IPv4 address; nothing changed." >&2; exit 2; }
+        valid_server "$_s" || { echo "openlsc_ntp: '$_s' is not a host name or IPv4 address; nothing changed." >&2; exit 2; }
     done
     write_file "$@"
     echo "Time sync on, servers: $*. The camera asks them for the time at start and every 6 hours (UDP 123 outgoing)."
     stop_helper
-    if [ -z "${AKAM_NTP_NO_START:-}" ]; then
+    if [ -z "${OPENLSC_NTP_NO_START:-}" ]; then
         "$0" run </dev/null >/dev/null 2>&1 &
         echo "Started now; see: $0 status"
     else

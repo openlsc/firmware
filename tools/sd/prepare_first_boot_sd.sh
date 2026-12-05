@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# prepare_first_boot_sd.sh -- HOST tool: build the "first-boot" microSD for Akam.
+# prepare_first_boot_sd.sh -- HOST tool: build the "first-boot" microSD for OpenLSC.
 #
-# The card is left in the camera for the FIRST Akam boot and contains:
+# The card is left in the camera for the FIRST OpenLSC boot and contains:
 #   - the pinned lsc-tuya-toolkit payload configured as for the backup
 #     (telnet on 24, OFFLINE=1, wifi.conf, entrypoint lock, hack.sh hook, dump.done),
-#   - an empty AKAM_MAINTENANCE at the card root (keeps that telnet alive: the
-#     patched service.sh records it in /tmp/akam_maintenance),
+#   - an empty OPENLSC_MAINTENANCE at the card root (keeps that telnet alive: the
+#     patched service.sh records it in /tmp/openlsc_maintenance),
 #   - NO *.bin at the card root (stock tf_update.sh would feed it to system_upgrade).
 # After the first boot is validated, remove the card and reboot: no telnet.
 #
 # Usage: prepare_first_boot_sd.sh --device /dev/sdX
 #                                 [--toolkit DIR] [--dry-run --stage-dir DIR]
-#   --toolkit    clone of lsc-tuya-toolkit (default ~/akam-sdprep/toolkit; cloned
+#   --toolkit    clone of lsc-tuya-toolkit (default ~/openlsc-sdprep/toolkit; cloned
 #                if absent). Commit and sd_card tree hash are verified.
 #   --dry-run    touches NO device: verifies the toolkit, builds the card tree in
 #                --stage-dir and lists it. SSID/password may come from
-#                AKAM_SD_SSID / AKAM_SD_PASS (otherwise asked, echoed visibly).
+#                OPENLSC_SD_SSID / OPENLSC_SD_PASS (otherwise asked, echoed visibly).
 #
 # The real run refuses anything that is not a whole, removable, USB-attached disk
 # and needs a typed YES before wiping. The Wi-Fi password ends up in clear text on
@@ -29,16 +29,16 @@ PIN_TREE_SHA=3aa3f698fd6d6f228ee785726970f708035799aa5bbcb73ef369bc3757747c2f
 TOOLKIT_URL=https://github.com/tasarren/lsc-tuya-toolkit.git
 # Test hook, honoured ONLY with --dry-run: point the pins at a synthetic toolkit.
 TESTPIN=0
-if [ "${AKAM_TEST_DRYRUN_ONLY:-}" = 1 ]; then
+if [ "${OPENLSC_TEST_DRYRUN_ONLY:-}" = 1 ]; then
     TESTPIN=1
-    PIN_TREE_SHA=${AKAM_TEST_PIN_TREE_SHA:-}
+    PIN_TREE_SHA=${OPENLSC_TEST_PIN_TREE_SHA:-}
 fi
 
 die() { echo "prepare_first_boot_sd: error: $*" >&2; exit 1; }
 log() { echo "prepare_first_boot_sd: $*"; }
 
 DEV=
-TOOLKIT=$HOME/akam-sdprep/toolkit
+TOOLKIT=$HOME/openlsc-sdprep/toolkit
 DRY=0
 STAGE=
 while [ $# -gt 0 ]; do
@@ -51,7 +51,7 @@ while [ $# -gt 0 ]; do
         *) die "unknown argument: $1" ;;
     esac
 done
-if [ "$TESTPIN" = 1 ] && [ "$DRY" = 0 ]; then die "AKAM_TEST_DRYRUN_ONLY is for --dry-run only"; fi
+if [ "$TESTPIN" = 1 ] && [ "$DRY" = 0 ]; then die "OPENLSC_TEST_DRYRUN_ONLY is for --dry-run only"; fi
 if [ "$DRY" = 1 ]; then
     [ -n "$STAGE" ] || die "--dry-run needs --stage-dir DIR"
 else
@@ -108,8 +108,8 @@ got=$( (cd "$TOOLKIT/sd_card" && find . -type f | LC_ALL=C sort | LC_ALL=C xargs
 log "toolkit verified: sd_card tree $got"
 
 # --- Wi-Fi (visible prompts, by user preference) ---------------------------------
-SSID=${AKAM_SD_SSID:-}
-PASS=${AKAM_SD_PASS:-}
+SSID=${OPENLSC_SD_SSID:-}
+PASS=${OPENLSC_SD_PASS:-}
 if [ -z "$SSID" ]; then read -r -p 'Wi-Fi SSID: ' SSID; fi
 if [ -z "$PASS" ]; then read -r -p 'Wi-Fi password (shown): ' PASS; fi
 { [ -n "$SSID" ] && [ -n "$PASS" ]; } || die "SSID and password must not be empty"
@@ -151,7 +151,7 @@ cat >>"$S/hack.sh" <<'EOF_HOOK'
 # DECLOUD_WIZARD_HOOK
 /bin/sh "${SCRIPTS_DIR}/entrypoint.sh" >/dev/null 2>&1 &
 EOF_HOOK
-: >"$S/AKAM_MAINTENANCE"
+: >"$S/OPENLSC_MAINTENANCE"
 
 # Safety: nothing the stock tf_update.sh could treat as an update (top level *.bin).
 if find "$S" -maxdepth 1 -iname '*.bin' | grep -q .; then
@@ -199,16 +199,16 @@ done
 [ -b "$PART" ] || die "$PART did not appear"
 wait_disk
 $SUDO umount "$PART" 2>/dev/null || true # a desktop automounter may have grabbed it
-$SUDO mkfs.vfat -F 32 -n AKAMSD "$PART" >/dev/null || die "mkfs.vfat failed"
+$SUDO mkfs.vfat -F 32 -n OPENLSCSD "$PART" >/dev/null || die "mkfs.vfat failed"
 MNT=$(mktemp -d) || die "mktemp failed"
 $SUDO mount -o "uid=$(id -u),gid=$(id -g),umask=022" "$PART" "$MNT" || die "mount failed"
 cp -r "$S/." "$MNT/" || die "copy to the card failed"
 sync
 # Re-check on the card itself.
-[ -f "$MNT/AKAM_MAINTENANCE" ] || die "card verification failed"
+[ -f "$MNT/OPENLSC_MAINTENANCE" ] || die "card verification failed"
 if find "$MNT" -maxdepth 1 -iname '*.bin' | grep -q .; then die "a *.bin sits at the card root"; fi
 $SUDO umount "$MNT" || die "umount failed"
 rmdir "$MNT"
 MNT=
-log "done. Card ready: toolkit telnet 24 on the first boot (AKAM_MAINTENANCE present)."
+log "done. Card ready: toolkit telnet 24 on the first boot (OPENLSC_MAINTENANCE present)."
 log "After the first boot is checked: remove the card and reboot; the telnet must be gone."

@@ -41,20 +41,20 @@ server pulling RTSP.
 | Bitrate and key-frame interval | same | Not yet exercised | Applied at the next video restart |
 | Control port 8091, read-only from the network | `control_test.sh`, `ctl_sys_test.sh` | Yes: reads work, `SET` refused remotely | |
 | Strict `SET` ranges (`ae.*`, `night.*`, `isp.*`) | `control_test.sh` | Not yet | |
-| Debug mode (`./akam debug on`) | `akam_debug_test.sh` | Not yet on the final image | |
+| Debug mode (`./openlsc debug on`) | `openlsc_debug_test.sh` | Not yet on the final image | |
 | MQTT client with Home Assistant discovery | codec (with fuzzing), discovery, fake broker tests | **Not yet.** No camera, no real broker | Off by default |
-| Opt-in NTP | `akam_ntp_test.sh` | Yes, both cameras | The clock starts in 1970 without it |
+| Opt-in NTP | `openlsc_ntp_test.sh` | Yes, both cameras | The clock starts in 1970 without it |
 | First install from a stock camera (bash wizard) | `wizard_camera_test.sh`, `build_from_kit_test.sh` | Yes, two cameras: backup, flash through the maintenance telnet, boots without the card | Linux bash wizard only |
-| Update Akam to Akam (signed network update, `akam-ota`) | `ota_test.sh`, `akam_ota_indoor_test.sh`, `flash_diff_test.sh`, `flash_guard_test.sh` | Not recorded here | The earlier update over SSH (removed) was validated on two cameras |
+| Update OpenLSC to OpenLSC (signed network update, `openlsc-ota`) | `ota_test.sh`, `openlsc_ota_indoor_test.sh`, `flash_diff_test.sh`, `flash_guard_test.sh` | Not recorded here | The earlier update over SSH (removed) was validated on two cameras |
 | Telnet and FTP off | `patch_service_test.sh`, `no_remote_shell_test.sh` | Yes, two cameras (ports closed; that build also had a runtime watchdog, since removed) | Not re-run on hardware without the watchdog |
-| Restore to stock (`./akam restore`) | `flash_guard_test.sh` | **Never rehearsed** | No guarantee |
-| Encoder-stall self-exit, Wi-Fi supervisor | `swdog_test.sh`, `akam_net_test.sh` | In the image; never triggered | |
+| Restore to stock (`./openlsc restore`) | `flash_guard_test.sh` | **Never rehearsed** | No guarantee |
+| Encoder-stall self-exit, Wi-Fi supervisor | `swdog_test.sh`, `openlsc_net_test.sh` | In the image; never triggered | |
 | Wrapper respawn backoff | `wrapper_backoff_test.sh` | Not yet | |
 | Kernel log filter | `klog_test.sh` | Yes | |
 | Configs (Go assistant) | `assistant_test.sh` | Not yet | Never run on a real camera |
 | Go assistant, daily commands | `assistant_test.sh` (fake cameras) | Partly: Linux amd64 and an earlier Windows build | See the CHANGELOG |
 | Go assistant, update, restore, telnet backup and flash, SD writer, firmware chooser | `assistant_test.sh` | **Not yet** | Never run on a real camera or card |
-| Native image builder (`akam image --builder native`) | reader and writer round trips | Partly: same file tree as the bash builder from a real backup; the image was mounted read-only on a real camera and 117 files read back identical. **Never flashed** | Experimental, opt-in |
+| Native image builder (`openlsc image --builder native`) | reader and writer round trips | Partly: same file tree as the bash builder from a real backup; the image was mounted read-only on a real camera and 117 files read back identical. **Never flashed** | Experimental, opt-in |
 | No internet at all (isolated network) | | Not yet | |
 
 ## How to run the host tests
@@ -62,7 +62,7 @@ server pulling RTSP.
 ```bash
 bash tools/build/bootstrap.sh     # once: pinned toolchain (Zig, BusyBox, Go modules)
 tools/ci/local_check.sh           # shellcheck, every tests/*_test.sh, Go tests, tracked-file hygiene
-bash tests/readme_links_test.sh   # documentation links and `./akam` commands only
+bash tests/readme_links_test.sh   # documentation links and `./openlsc` commands only
 ```
 
 A single test runs on its own, for example `bash tests/swdog_test.sh`. Without the bootstrap, tests that need the

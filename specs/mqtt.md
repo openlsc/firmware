@@ -22,7 +22,7 @@ installers). It has never run on a real camera or against a real broker. The che
 
 ## 2. Configuration
 
-Two files in `/etc/config/akam/` (both mode 0600). Written by `akam_mqtt.sh`, never by the control port.
+Two files in `/etc/config/openlsc/` (both mode 0600). Written by `openlsc_mqtt.sh`, never by the control port.
 
 `mqtt`: key=value lines, LF (a trailing CR is tolerated), at most 512 bytes, any order, no repeated key, an unknown key
 makes the file invalid:
@@ -34,10 +34,15 @@ makes the file invalid:
 | `port` | 1 to 65535 | 1883 |
 | `user` | 0 to 32 of `A-Z a-z 0-9 . _ @ + -` | none |
 | `client_id` | 1 to 32 of `A-Z a-z 0-9 _ -` | the host name |
-| `base_topic` | `A-Z a-z 0-9 _ - /`, 1 to 64, no leading, trailing or double `/` | `akam/<hostname>` |
+| `base_topic` | `A-Z a-z 0-9 _ - /`, 1 to 64, no leading, trailing or double `/` | `openlsc/<hostname>` |
 | `discovery` | `on` or `off` | `on` |
 | `discovery_prefix` | same character rules, 1 to 32 | `homeassistant` |
 | `interval` | 10 to 300 (seconds between sensor publishes) | 30 |
+| `node_prefix` | 1 to 16 of `A-Z a-z 0-9 _ -`: the Home Assistant node id is `<node_prefix>_<mac>` | `openlsc` |
+
+A camera migrated from an Akam install keeps its Home Assistant entities and topics: at the first OpenLSC boot the
+migration pins `node_prefix=akam` and, on the indoor camera, the old default `base_topic=akam/<hostname>` when the file
+had none (the solar camera's file always names its base topic).
 
 `mqtt_pass`: one line, at most 128 printable characters, read only when a connection is made, never logged, never
 published. An absent file means no password. A file that other users can read is refused (the module stays off, with a
@@ -47,7 +52,7 @@ An absent or invalid `mqtt` file, or `enabled=0`, means OFF. `MQTT reload` (cont
 files and starts, stops or restarts the thread; `MQTT test` makes one short-lived connection with client id
 `<id>-test`, waits for CONNACK and disconnects, and works while the service is off.
 
-`akam_mqtt.sh` (run as root on the camera): `set HOST PORT USER` (the password on stdin), `option NAME VALUE`, `disable`, `forget`
+`openlsc_mqtt.sh` (run as root on the camera): `set HOST PORT USER` (the password on stdin), `option NAME VALUE`, `disable`, `forget`
 (delete both files), `status`, `test`. Each change ends with `ak_rtsp ctl MQTT reload`.
 
 ## 3. Connection behaviour
@@ -65,7 +70,7 @@ files and starts, stops or restarts the thread; `MQTT test` makes one short-live
 
 ## 4. Topics
 
-`BASE` is the base topic. `NODE` is `akam_<mac without colons>`. `PREFIX` is the discovery prefix.
+`BASE` is the base topic. `NODE` is `<node_prefix>_<mac without colons>` (`openlsc_...` by default). `PREFIX` is the discovery prefix.
 
 | Topic | Content |
 |---|---|
@@ -135,5 +140,5 @@ A command that asks for the value the camera already has is acknowledged without
 ## 7. Tests
 
 `tests/mqtt_codec_test.sh`, `mqtt_ha_test.sh`, `mqtt_svc_test.sh` (a fake broker; AddressSanitizer and UBSan),
-`akam_mqtt_test.sh`, `wizard_mqtt_test.sh`, `control_test.sh`, `hwcheck_test.sh` (`MQTT is on: ak_rtsp holds one outbound
+`openlsc_mqtt_test.sh`, `wizard_mqtt_test.sh`, `control_test.sh`, `hwcheck_test.sh` (`MQTT is on: ak_rtsp holds one outbound
 TCP connection`).

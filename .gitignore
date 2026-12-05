@@ -87,8 +87,9 @@ Thumbs.db
 # *.squashfs rules above (keep this negation last).
 !/tests/fixtures/**
 
-# akam_verify build outputs; release secret keys never belong in the tree
-/firmware/verify/akam-verify
-/firmware/verify/akam-sign
-/firmware/verify/akam-verify-host
+# openlsc_verify build outputs; release secret keys never belong in the tree
+/firmware/verify/openlsc-verify
+/firmware/verify/openlsc-sign
+/firmware/verify/openlsc-verify-host
 *release-ed25519.key*
+__pycache__/

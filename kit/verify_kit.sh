@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Verify an Akam release kit (user side; bash 3.2 compatible, nothing from the
+# Verify an OpenLSC release kit (user side; bash 3.2 compatible, nothing from the
 # kit is ever executed).
 #
-#   kit/verify_kit.sh [options] <akam-kit-X.tar.xz | extracted-kit-dir>
+#   kit/verify_kit.sh [options] <openlsc-kit-X.tar.xz | extracted-kit-dir>
 #
 # Tarball mode (the real check):
 #   1. the tarball's sha256 must match its line in SHA256SUMS (next to it, or --sums);
 #   2. SHA256SUMS.sig, if present, must verify with ssh-keygen -Y against the
-#      keys of --allowed-signers FILE (identity and namespace "akam-release"; a
+#      keys of --allowed-signers FILE (identity and namespace "openlsc-release"; a
 #      signature without --allowed-signers cannot be checked and fails);
 #      an INVALID signature always fails; no signature fails too unless
 #      --allow-unsigned is given (a loud warning is printed either way);
@@ -21,7 +21,7 @@
 # file (content, mode, symlink target), no file may be missing or extra,
 # kit_format must be supported, time64_gate must be "pass", kit_grade must be
 # "release" (a "test" kit, built from a dirty tree or with stubs, needs
-# --allow-test-kit), the MANIFEST must name a valid model (the archive directory is akam-kit-<model>-<version>) and
+# --allow-test-kit), the MANIFEST must name a valid model (the archive directory is openlsc-kit-<model>-<version>) and
 # supported_hardware.txt must be present and be the registry entry of that model. The signature
 # cannot be checked on a directory: verify the tarball it came from.
 #
@@ -40,8 +40,8 @@
 set -euo pipefail
 
 SUPPORTED_KIT_FORMATS="1"
-SIG_IDENTITY=akam-release
-SIG_NAMESPACE=akam-release
+SIG_IDENTITY=openlsc-release
+SIG_NAMESPACE=openlsc-release
 
 die() { echo "verify_kit: FAIL: $*" >&2; exit 1; }
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d;s/^# \{0,1\}//' >&2; exit 2; }
@@ -157,7 +157,7 @@ list_and_extract() {
     if grep -qv '^[A-Za-z0-9._+/-]*$' "$names"; then die "archive entry with a character outside A-Z a-z 0-9 . _ + - /"; fi
     if grep -qE '(^/|(^|/)\.\.(/|$))' "$names"; then die "archive contains absolute or '..' paths"; fi
     top="$(head -1 "$names" | cut -d/ -f1)"
-    case "$top" in akam-kit-?*) ;; *) die "archive top-level directory '$top' is not akam-kit-*" ;; esac
+    case "$top" in openlsc-kit-?*) ;; *) die "archive top-level directory '$top' is not openlsc-kit-*" ;; esac
     # Fixed-string comparison (the version may contain '.' and '+').
     awk -v top="$top" '{ n = $0; sub(/\/$/, "", n); if (n != top && substr(n, 1, length(top) + 1) != top "/") bad = 1 } END { exit bad }' "$names" \
         || die "archive has entries outside $top/"
@@ -201,16 +201,16 @@ verify_dir() {
     { [ "$(printf '%s\n' "$kf" | wc -l | tr -d ' ')" = 1 ] && [ -n "$kf" ]; } || die "MANIFEST.txt has no (single) kit_format"
     case " $SUPPORTED_KIT_FORMATS " in
         *" $kf "*) echo "ok: kit_format $kf is supported" ;;
-        *) die "kit_format $kf is not supported by this verifier (supports: $SUPPORTED_KIT_FORMATS); use a matching Akam version" ;;
+        *) die "kit_format $kf is not supported by this verifier (supports: $SUPPORTED_KIT_FORMATS); use a matching OpenLSC version" ;;
     esac
-    ver="$(sed -n 's/^akam_version=//p' "$m")"
-    { [ -n "$ver" ] && [ "$(printf '%s\n' "$ver" | wc -l | tr -d ' ')" = 1 ]; } || die "MANIFEST.txt has no (single) akam_version"
-    case "$ver" in *[!A-Za-z0-9._+-]*) die "MANIFEST.txt akam_version is not a plain version string" ;; esac
+    ver="$(sed -n 's/^openlsc_version=//p' "$m")"
+    { [ -n "$ver" ] && [ "$(printf '%s\n' "$ver" | wc -l | tr -d ' ')" = 1 ]; } || die "MANIFEST.txt has no (single) openlsc_version"
+    case "$ver" in *[!A-Za-z0-9._+-]*) die "MANIFEST.txt openlsc_version is not a plain version string" ;; esac
     model="$(sed -n 's/^model=//p' "$m")"
     { [ -n "$model" ] && [ "$(printf '%s\n' "$model" | wc -l | tr -d ' ')" = 1 ]; } || die "MANIFEST.txt has no (single) model"
     { printf '%s\n' "$model" | grep -qE '^[a-z0-9]+(-[a-z0-9]+)*$' && [ "${#model}" -ge 3 ] && [ "${#model}" -le 40 ]; } || die "MANIFEST.txt model '$model' is not a valid model id (lowercase a-z 0-9 and single '-', 3 to 40 characters)"
-    if [ -n "$TOP_EXPECTED" ] && [ "$TOP_EXPECTED" != "akam-kit-$model-$ver" ]; then
-        die "archive directory $TOP_EXPECTED does not match MANIFEST model $model and akam_version $ver"
+    if [ -n "$TOP_EXPECTED" ] && [ "$TOP_EXPECTED" != "openlsc-kit-$model-$ver" ]; then
+        die "archive directory $TOP_EXPECTED does not match MANIFEST model $model and openlsc_version $ver"
     fi
     if [ -n "$EXPECT_MODEL" ] && [ "$EXPECT_MODEL" != "$model" ]; then
         die "this kit is for the camera model '$model', not '$EXPECT_MODEL': use the kit of your model"
@@ -267,14 +267,14 @@ verify_dir() {
     [ "$find_links" = "$(grep -c '^link ' "$m" || true)" ] || die "symlinks in the kit are not all listed in MANIFEST.txt"
 
     # 3. the payload we promise.
-    for path in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify patches/patch_service_sh.sh supported_hardware.txt licenses/LICENSE.akam licenses/THIRD_PARTY_NOTICES.md licenses/LICENSE.mbedtls; do
+    for path in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/openlsc-verify patches/patch_service_sh.sh supported_hardware.txt licenses/LICENSE.openlsc licenses/THIRD_PARTY_NOTICES.md licenses/LICENSE.mbedtls; do
         grep -qx "$path" "$TMP/man.sorted" || die "required file $path is not in the kit"
     done
     want="$(sed -n 's/^supported_hardware_sha256=//p' "$m")"
     [ "$want" = "$(sha256_of "$d/supported_hardware.txt")" ] || die "supported_hardware_sha256 in MANIFEST.txt does not match supported_hardware.txt"
     [ "$(sed -n 's/^model=//p' "$d/supported_hardware.txt")" = "$model" ] || die "supported_hardware.txt is not the registry entry of model $model"
     grep -qE '^validated\|' "$d/supported_hardware.txt" || die "supported_hardware.txt lists no validated target"
-    echo "ok: $n MANIFEST entries match (model $model, akam_version $ver, source $(sed -n 's/^source_commit=//p' "$m" | cut -c1-12))"
+    echo "ok: $n MANIFEST entries match (model $model, openlsc_version $ver, source $(sed -n 's/^source_commit=//p' "$m" | cut -c1-12))"
 }
 
 KIT_DIR=""

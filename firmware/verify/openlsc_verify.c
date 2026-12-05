@@ -1,12 +1,12 @@
-/* akam-verify: checks the signed trailer of a firmware image before it is written to flash (runs on the camera).
+/* openlsc-verify: checks the signed trailer of a firmware image before it is written to flash (runs on the camera).
  *
- *   akam-verify --board B --pub FILE [--pub FILE] [--min-counter N] IMAGE|-
+ *   openlsc-verify --board B --pub FILE [--pub FILE] [--min-counter N] IMAGE|-
  *       ok:      "ok board=B version=V counter=N key=ID sha512=H", exit 0
  *       refused: "refused: REASON", exit 1 (nothing about the image may be trusted then)
- *   akam-verify --board B --info IMAGE|-
+ *   openlsc-verify --board B --info IMAGE|-
  *       the trailer fields, NOT verified (for reading the installed image back from flash), exit 0 or 1
  *   exit 2: usage or I/O error
- *   akam-verify --fetch URL OUT MAX
+ *   openlsc-verify --fetch URL OUT MAX
  *       the OTA download (plain HTTP, see fetch.c) on cameras whose BusyBox has no wget; exit 0, 1 or 2
  *
  * IMAGE may be a file, a raw flash device (/dev/mtdN) or "-" (stdin); it is read once, as a stream, and must be
@@ -28,9 +28,9 @@
 static int refuse(const char *why) { printf("refused: %s\n", why); return 1; }
 static int usage(void)
 {
-    fprintf(stderr, "usage: akam-verify --board B --pub FILE [--pub FILE] [--min-counter N] IMAGE|-\n"
-                    "       akam-verify --board B --info IMAGE|-\n"
-                    "       akam-verify --fetch URL OUT MAX\n");
+    fprintf(stderr, "usage: openlsc-verify --board B --pub FILE [--pub FILE] [--min-counter N] IMAGE|-\n"
+                    "       openlsc-verify --board B --info IMAGE|-\n"
+                    "       openlsc-verify --fetch URL OUT MAX\n");
     return 2;
 }
 
@@ -84,10 +84,10 @@ int main(int argc, char **argv)
 
     uint8_t keys[MAX_PUBS][32];
     for (int k = 0; k < npub; k++)
-        if (load_pub(pubs[k], keys[k])) { fprintf(stderr, "akam-verify: cannot read public key %s\n", pubs[k]); return 2; }
+        if (load_pub(pubs[k], keys[k])) { fprintf(stderr, "openlsc-verify: cannot read public key %s\n", pubs[k]); return 2; }
 
     int fd = strcmp(image, "-") ? open(image, O_RDONLY) : 0;
-    if (fd < 0) { fprintf(stderr, "akam-verify: %s: %s\n", image, strerror(errno)); return 2; }
+    if (fd < 0) { fprintf(stderr, "openlsc-verify: %s: %s\n", image, strerror(errno)); return 2; }
 
     /* Stream: hash the covered part, keep the trailer, then require EOF. */
     static uint8_t buf[65536], trailer[AKSG_TRAILER];
@@ -96,13 +96,13 @@ int main(int argc, char **argv)
     size_t covered = size - AKSG_TRAILER, done = 0, got;
     while (done < covered) {
         size_t want = covered - done < sizeof(buf) ? covered - done : sizeof(buf);
-        if (read_full(fd, buf, want, &got)) { fprintf(stderr, "akam-verify: read error: %s\n", strerror(errno)); return 2; }
+        if (read_full(fd, buf, want, &got)) { fprintf(stderr, "openlsc-verify: read error: %s\n", strerror(errno)); return 2; }
         crypto_sha512_update(&ctx, buf, got);
         done += got;
         if (got < want) break;
     }
     if (done == covered) {
-        if (read_full(fd, trailer, AKSG_TRAILER, &got)) { fprintf(stderr, "akam-verify: read error\n"); return 2; }
+        if (read_full(fd, trailer, AKSG_TRAILER, &got)) { fprintf(stderr, "openlsc-verify: read error\n"); return 2; }
         done += got;
     }
     uint8_t extra;

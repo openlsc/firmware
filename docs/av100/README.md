@@ -33,7 +33,7 @@ measured on one camera; other units or firmware versions may differ.
 | `firmware/aux/npu-av100` | NPU helper that runs the stock detector code in place |
 | `firmware/relay` | Relay client for remote access |
 
-Settings live in `/etc/config/akam/` on the CONFIG partition. The main program is currently installed as
+Settings live in `/etc/config/openlsc/` on the CONFIG partition. The main program is currently installed as
 `/usr/bin/ak_rtsp`.
 
 ## Quick facts

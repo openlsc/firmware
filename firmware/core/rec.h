@@ -7,8 +7,9 @@
  * uploaded clip stays on the card. When the card is short of space the oldest uploaded clips are deleted first,
  * then the oldest ones not yet uploaded. Format, names and rules: rec_logic.h.
  *
- *   /tmp/sdcard/akam/rec/YYYYMMDD/HHMMSS-NNN.akc     not uploaded yet
- *   /tmp/sdcard/akam/rec/YYYYMMDD/HHMMSS-NNN-u.akc   uploaded
+ *   /tmp/sdcard/openlsc/rec/YYYYMMDD/HHMMSS-NNN.akc     not uploaded yet
+ *   /tmp/sdcard/openlsc/rec/YYYYMMDD/HHMMSS-NNN-u.akc   uploaded
+ * (akam/ in place of openlsc/ on a card made for Akam installs that has no openlsc/, as main.sh does)
  *
  * A clip starts with the lead-in buffer (preroll.h), so it begins before the trigger, and ends rec.post_s after the
  * motion, or is split after rec.max_s. The video/audio threads only copy into a RAM queue; one writer thread does the
@@ -21,7 +22,7 @@
  *   GET  /rec/file?name=NAME     the clip file
  *   POST /rec/mark?name=NAME     marks it uploaded (renamed to -u)
  *
- * Settings, /etc/config/akam/rec (key=value): enabled (1), reserve_mb (0 = 5 % of the card, at least 256 MB),
+ * Settings, /etc/config/openlsc/rec (key=value): enabled (1), reserve_mb (0 = 5 % of the card, at least 256 MB),
  * post_s (5, 1..60), max_s (60, 10..600; a minute is ~25 MB at the night bitrate). Control keys: rec.enabled, rec.reserve_mb, rec.post_s, rec.max_s
  * (writable, saved), rec.state (off|no_card|idle|recording|full|error), rec.pending, rec.pending_mb, rec.clips,
  * rec.free_mb, rec.total_mb, rec.dropped, rec.rotated.

@@ -22,7 +22,7 @@ int main(int argc, char **argv)
 {
     if (argc < 2) return 2;
     char dir[512], path[600], tmp[620];
-    snprintf(dir, sizeof(dir), "%s/akam", argv[1]);
+    snprintf(dir, sizeof(dir), "%s/openlsc", argv[1]);
     snprintf(path, sizeof(path), "%s/picture", dir);
     snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     isp_tune_t t;

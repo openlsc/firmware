@@ -98,7 +98,7 @@ void hostname_get(char *out)
         }
     }
     char mac[18];
-    if (if_mac(mac) == 0) snprintf(out, 33, "akam-%c%c%c%c", mac[12], mac[13], mac[15], mac[16]);
-    else snprintf(out, 33, "akam");
+    if (if_mac(mac) == 0) snprintf(out, 33, "openlsc-%c%c%c%c", mac[12], mac[13], mac[15], mac[16]);
+    else snprintf(out, 33, "openlsc");
     lower(out);
 }

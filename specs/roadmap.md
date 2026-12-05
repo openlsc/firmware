@@ -14,17 +14,17 @@ Status: this file is a list of gaps, not a promise or a schedule.
 | P0 | No published release | `get-kit` and the firmware chooser were only tested against a test server that plays the release host |
 | P1 | Release kit never flashed | A second camera has not been flashed from a release kit (only from development kits) |
 | P1 | Unsigned PC binaries | Windows SmartScreen and macOS Gatekeeper warn; signing hooks are reserved but empty |
-| P2 | Legacy aliases | The `camyn/` SD folder, `CAMYN_MAINTENANCE` and `CAMYN_FLASH_I_KNOW` still work and are marked for removal at the first release, with `tests/upgrade_from_camyn_test.sh` |
+| P2 | Legacy aliases | For Akam installs: the `akam/` SD folder, `/etc/config/akam` (copied to `/etc/config/openlsc` once), `AKAM_MAINTENANCE` and `AKAM_FLASH_I_KNOW` still work, and a migrated camera keeps its MQTT topics and RTSP realm; the aliases are marked for removal at a later release (`tests/openlsc_migrate_test.sh`). The older camyn names are gone |
 
 ## 2. Safety and recovery
 
 | Pri | Gap | Detail |
 |---|---|---|
-| P0 | No bootloader or U-Boot recovery path | Only APP is rewritten. A damaged bootloader, kernel or flash needs an external SPI programmer or UART work; nothing in Akam rebuilds or restores UBOOT, KERNEL, ROOTFS or DTB |
+| P0 | No bootloader or U-Boot recovery path | Only APP is rewritten. A damaged bootloader, kernel or flash needs an external SPI programmer or UART work; nothing in OpenLSC rebuilds or restores UBOOT, KERNEL, ROOTFS or DTB |
 | P0 | Restore to stock never rehearsed | `restore.sh`, `restore` and `update --stock` have never run on a camera |
 | P1 | A flash from the running camera (network update or maintenance telnet) can only be recovered by UART if interrupted half way | By design; a UART adapter should be at hand for the first flash |
 | P1 | Go assistant flash paths never run on hardware | Update, restore, telnet backup and flash, first install, the SD writer (all OSes) |
-| P1 | Native image builder never flashed | `akam image --builder native` is opt-in; the hardware gate (a flash on a spare camera with UART) is open, and the QEMU boot check was not done |
+| P1 | Native image builder never flashed | `openlsc image --builder native` is opt-in; the hardware gate (a flash on a spare camera with UART) is open, and the QEMU boot check was not done |
 | P2 | SD firmware update is unsigned | With the maintenance flag on a card, any `*.bin` flashes the camera. Accepted as physical access; no in-camera signature check is planned |
 | P2 | Secrets in backups | The CONFIG dump holds the Wi-Fi password, the stream hash and the clear-text copy of the stream password. Backups are private by permissions only |
 
@@ -34,7 +34,7 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 
 | Pri | Item |
 |---|---|
-| P0 | Telnet and FTP stay closed after a Wi-Fi reconnect (router restart); exposure window at boot not measured (`akam_hwcheck.sh --boot-window` exists) |
+| P0 | Telnet and FTP stay closed after a Wi-Fi reconnect (router restart); exposure window at boot not measured (`openlsc_hwcheck.sh --boot-window` exists) |
 | P0 | Kill and hang tests of `ak_rtsp` (software watchdog exit 70, wrapper respawn backoff), respawn storm |
 | P0 | Router off for 2, 10 and 40 minutes, DHCP renewal, wrong Wi-Fi password then corrected (Wi-Fi supervisor under real faults) |
 | P1 | 72 h soak: RSS, descriptors, threads, `/tmp` size, CPU, with a viewer reconnecting every minute; log caps measured |
@@ -79,4 +79,4 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 | P1 | Windows and macOS (Go assistant): the full-screen interface, SD writer, UAC and `osascript` flows, flash. Linux arm64 untested |
 | P1 | Only camera model `3215672.3` is validated. The `3215672.2` boards are untested; any other camera is unsupported |
 | P2 | The bash wizard has no macOS support and no configs, per-camera key change or firmware chooser |
-| P2 | Dev-only code in the production daemon: `--grab-then-exit`, the SIGUSR1 frame grab to `/mnt`, the alternate AE (`aec_custom.c`) and Makefile dev variants; the kit ships only `ak_rtsp`, `akam-verify`, `camera-relay` and `flash_tool` |
+| P2 | Dev-only code in the production daemon: `--grab-then-exit`, the SIGUSR1 frame grab to `/mnt`, the alternate AE (`aec_custom.c`) and Makefile dev variants; the kit ships only `ak_rtsp`, `openlsc-verify`, `camera-relay` and `flash_tool` |

@@ -1,13 +1,13 @@
-/* akam-sign: release signing for firmware images (runs on the build machine, never on a camera).
+/* openlsc-sign: release signing for firmware images (runs on the build machine, never on a camera).
  *
- *   akam-sign keygen SECRET_FILE PUB_FILE   new key pair; SECRET_FILE is created 0600 and must not exist
- *   akam-sign pub SECRET_FILE|-             print the public key (hex)
- *   akam-sign sign --board B --version V --counter N --key SECRET_FILE|- IN OUT
+ *   openlsc-sign keygen SECRET_FILE PUB_FILE   new key pair; SECRET_FILE is created 0600 and must not exist
+ *   openlsc-sign pub SECRET_FILE|-             print the public key (hex)
+ *   openlsc-sign sign --board B --version V --counter N --key SECRET_FILE|- IN OUT
  *       IN must be exactly the board's partition size and end in 4096 bytes of erased padding (0xFF);
  *       OUT gets the signed trailer there. The result is checked with the derived public key before it is kept.
  *
  * The secret key file holds the 32-byte ed25519 seed as 64 hex digits. "-" reads it from stdin, so it can come
- * from the macOS Keychain (security find-generic-password -w ... | akam-sign sign --key - ...). A secret file
+ * from the macOS Keychain (security find-generic-password -w ... | openlsc-sign sign --key - ...). A secret file
  * readable by group or others is refused. The secret never appears on the command line or in the output. */
 #include <errno.h>
 #include <fcntl.h>
@@ -21,7 +21,7 @@
 #include "monocypher/monocypher.h"
 #include "trailer.h"
 
-static int die(const char *m) { fprintf(stderr, "akam-sign: %s\n", m); return 1; }
+static int die(const char *m) { fprintf(stderr, "openlsc-sign: %s\n", m); return 1; }
 
 static int read_secret(const char *path, uint8_t seed[32])
 {
@@ -100,7 +100,7 @@ static int sign(int argc, char **argv)
     if (!img) return die("out of memory");
     size_t n = fread(img, 1, size + 1, f);
     fclose(f);
-    if (n != size) { fprintf(stderr, "akam-sign: IN is %zu bytes, a %s image is %zu\n", n, board, size); return 1; }
+    if (n != size) { fprintf(stderr, "openlsc-sign: IN is %zu bytes, a %s image is %zu\n", n, board, size); return 1; }
     for (size_t i = size - AKSG_TRAILER; i < size; i++)
         if (img[i] != 0xff) return die("the last 4096 bytes of IN are not erased padding (0xFF): content too large, or already signed");
 
@@ -156,6 +156,6 @@ int main(int argc, char **argv)
         return 0;
     }
     if (argc >= 2 && !strcmp(argv[1], "sign")) return sign(argc - 2, argv + 2);
-    fprintf(stderr, "usage: akam-sign keygen SECRET PUB | pub SECRET|- | sign --board B --version V --counter N --key SECRET|- IN OUT\n");
+    fprintf(stderr, "usage: openlsc-sign keygen SECRET PUB | pub SECRET|- | sign --board B --version V --counter N --key SECRET|- IN OUT\n");
     return 2;
 }

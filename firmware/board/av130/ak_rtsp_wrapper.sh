@@ -13,19 +13,19 @@ PATH=$PATH:/bin:/sbin:/usr/bin:/usr/sbin
 # --- Respawn backoff and crash counter (G04) ---
 # The stock watchdog relaunches this script the moment it exits (delay = 0 in _ht_process.ini), so a
 # persistent failure of ak_rtsp would loop at full speed. The state lives in /tmp (RAM, gone at reboot):
-#   /tmp/akam_respawn   one line: count=<consecutive short runs> total=<exits since boot> last_rc=<code>
+#   /tmp/openlsc_respawn   one line: count=<consecutive short runs> total=<exits since boot> last_rc=<code>
 #                       last_run=<seconds> up=<uptime at the last exit>
-#   /tmp/akam_wrapper.log  one line per ak_rtsp exit (capped), and the same lines go to syslog if `logger` exists.
+#   /tmp/openlsc_wrapper.log  one line per ak_rtsp exit (capped), and the same lines go to syslog if `logger` exists.
 # A run of at least 10 minutes counts as stable and clears `count`. Delay before the next start, by
 # `count`: 1 -> 0 s (a one-off crash recovers at once), 2 -> 2 s, 3 -> 5 s, 4 -> 10 s, 5 and more -> 30 s.
 # The very first start (count 0) never waits and never forks anything. ak_rtsp exit code 70 = its own
 # software stall watchdog (swdog.h) fired. The /proc and /tmp prefixes are overridable for the host test.
-AKAM_ROOT=${AKAM_ROOT:-}
-AKAM_TMP=${AKAM_TMP_DIR:-$AKAM_ROOT/tmp}
-RESPAWN_FILE=$AKAM_TMP/akam_respawn
-WRAPPER_LOG=$AKAM_TMP/akam_wrapper.log
-STABLE_S=${AKAM_STABLE_S:-600}
-LOGGER=${AKAM_LOGGER:-logger}
+OPENLSC_ROOT=${OPENLSC_ROOT:-}
+OPENLSC_TMP=${OPENLSC_TMP_DIR:-$OPENLSC_ROOT/tmp}
+RESPAWN_FILE=$OPENLSC_TMP/openlsc_respawn
+WRAPPER_LOG=$OPENLSC_TMP/openlsc_wrapper.log
+STABLE_S=${OPENLSC_STABLE_S:-600}
+LOGGER=${OPENLSC_LOGGER:-logger}
 
 wlog() {
     echo "ak_rtsp_wrapper: $*"
@@ -33,14 +33,14 @@ wlog() {
     if [ "$(wc -l <"$WRAPPER_LOG" 2>/dev/null)" -gt 100 ] 2>/dev/null; then
         tail -n 50 "$WRAPPER_LOG" >"$WRAPPER_LOG.tmp" 2>/dev/null && mv -f "$WRAPPER_LOG.tmp" "$WRAPPER_LOG"
     fi
-    command -v "$LOGGER" >/dev/null 2>&1 && "$LOGGER" -t akam_wrapper "$*" 2>/dev/null
+    command -v "$LOGGER" >/dev/null 2>&1 && "$LOGGER" -t openlsc_wrapper "$*" 2>/dev/null
     return 0
 }
 
 # Sets UP to the integer seconds of the uptime (monotonic, unaffected by NTP steps).
 read_uptime() {
     UP=0
-    read -r UP _ <"${AKAM_PROC_DIR:-$AKAM_ROOT/proc}/uptime" 2>/dev/null
+    read -r UP _ <"${OPENLSC_PROC_DIR:-$OPENLSC_ROOT/proc}/uptime" 2>/dev/null
     UP=${UP%%.*}
     case "$UP" in '' | *[!0-9]*) UP=0 ;; esac
 }
@@ -73,33 +73,33 @@ fi
 # --- Network hostname ---
 # Applied first, synchronously (it only reads two tiny files and calls hostname),
 # so the kernel name is right before anything networked starts. Never fatal.
-if [ -x /usr/sbin/akam_hostname.sh ]; then
-    /usr/sbin/akam_hostname.sh apply </dev/null >/dev/null 2>&1
+if [ -x /usr/sbin/openlsc_hostname.sh ]; then
+    /usr/sbin/openlsc_hostname.sh apply </dev/null >/dev/null 2>&1
 fi
-# DHCP hostname: effective name, "akam" if the helper is missing or fails.
-AKAM_DHCP_HOSTNAME=$(/usr/sbin/akam_hostname.sh show 2>/dev/null)
-[ -n "$AKAM_DHCP_HOSTNAME" ] || AKAM_DHCP_HOSTNAME=akam
+# DHCP hostname: effective name, "openlsc" if the helper is missing or fails.
+OPENLSC_DHCP_HOSTNAME=$(/usr/sbin/openlsc_hostname.sh show 2>/dev/null)
+[ -n "$OPENLSC_DHCP_HOSTNAME" ] || OPENLSC_DHCP_HOSTNAME=openlsc
 
-# --- Akam background helpers (Wi-Fi supervisor, relay, time sync) ---
+# --- OpenLSC background helpers (Wi-Fi supervisor, relay, time sync) ---
 # Fire and forget: detached, output discarded, exit status ignored, so a
 # missing or failing helper can never delay or affect ak_rtsp below. Each
 # helper has its own anti-duplicate guard (this wrapper may be respawned).
 # Wi-Fi supervisor (G03): re-checks wpa_supplicant, udhcpc and the IPv4 address every 30 s. Its first
 # check comes after the first interval, so it never races the bring-up below.
-if [ -x /usr/sbin/akam_net.sh ]; then
-    ( /usr/sbin/akam_net.sh start </dev/null >/dev/null 2>&1 & )
+if [ -x /usr/sbin/openlsc_net.sh ]; then
+    ( /usr/sbin/openlsc_net.sh start </dev/null >/dev/null 2>&1 & )
 fi
 
 # Camera relay (optional remote access, firmware/relay). Starts the client only when the camera has an identity
-# and a relay address in /etc/config/akam/relay; until then it only looks again every minute. Detached like the others.
-if [ -x /usr/sbin/akam_relay.sh ]; then
-    ( /usr/sbin/akam_relay.sh start </dev/null >/dev/null 2>&1 & )
+# and a relay address in /etc/config/openlsc/relay; until then it only looks again every minute. Detached like the others.
+if [ -x /usr/sbin/openlsc_relay.sh ]; then
+    ( /usr/sbin/openlsc_relay.sh start </dev/null >/dev/null 2>&1 & )
 fi
 
-# Time sync (G08), OFF by default: the helper starts only when the user saved a server with ./akam ntp set
-# (/etc/config/akam/ntp exists). Detached like the others; it syncs once the network is up, then every 6 hours.
-if [ -f "$AKAM_ROOT/etc/config/akam/ntp" ] && [ -x /usr/sbin/akam_ntp.sh ]; then
-    ( /usr/sbin/akam_ntp.sh run </dev/null >/dev/null 2>&1 & )
+# Time sync (G08), OFF by default: the helper starts only when the user saved a server with ./openlsc ntp set
+# (/etc/config/openlsc/ntp exists). Detached like the others; it syncs once the network is up, then every 6 hours.
+if [ -f "$OPENLSC_ROOT/etc/config/openlsc/ntp" ] && [ -x /usr/sbin/openlsc_ntp.sh ]; then
+    ( /usr/sbin/openlsc_ntp.sh run </dev/null >/dev/null 2>&1 & )
 fi
 
 # --- Manual WiFi bring-up ---
@@ -116,13 +116,13 @@ WPA_CONF=/etc/config/wpa_supplicant.conf
 if [ -f "$WPA_CONF" ] && ! ps | grep -v grep | grep -q wpa_supplicant; then
     echo "ak_rtsp_wrapper: starting wpa_supplicant + udhcpc"
     wpa_supplicant -Dnl80211 -i wlan0 -c "$WPA_CONF" -B
-    udhcpc -i wlan0 -x "hostname:$AKAM_DHCP_HOSTNAME" &
+    udhcpc -i wlan0 -x "hostname:$OPENLSC_DHCP_HOSTNAME" &
     touch /tmp/connect_type_wifi
 fi
 
 read_uptime
 START_UP=$UP
-${AKAM_RTSP_BIN:-/usr/bin/ak_rtsp}
+${OPENLSC_RTSP_BIN:-/usr/bin/ak_rtsp}
 RET=$?
 read_uptime
 RUN_S=$((UP - START_UP))

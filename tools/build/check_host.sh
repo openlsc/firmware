@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check that the host tools needed by Akam are installed, and print the exact command that
+# Check that the host tools needed by OpenLSC are installed, and print the exact command that
 # installs the missing ones for this distribution. NEVER runs sudo or installs anything.
 #
 #   tools/build/check_host.sh [--profile kit|build|all] [--json] [--quiet]
@@ -16,7 +16,7 @@
 #    "install_required":"<cmd or empty>","install_optional":"<cmd or empty>",
 #    "tools":[{"name","level","profile","found","package"}]}
 # Exit: 0 all required tools present, 1 some missing, 2 usage error.
-# Test hooks: AKAM_OS_RELEASE (see tools/lib/host.sh), AKAM_HOST_ARCH, AKAM_SBIN_DIRS
+# Test hooks: OPENLSC_OS_RELEASE (see tools/lib/host.sh), OPENLSC_HOST_ARCH, OPENLSC_SBIN_DIRS
 # (directories searched in addition to PATH, default "/usr/sbin /sbin").
 set -euo pipefail
 
@@ -86,7 +86,7 @@ have_tool() {
         *)
             local d
             host_have "$1" && return 0
-            for d in ${AKAM_SBIN_DIRS-/usr/sbin /sbin}; do
+            for d in ${OPENLSC_SBIN_DIRS-/usr/sbin /sbin}; do
                 [ -x "$d/$1" ] && return 0
             done
             return 1

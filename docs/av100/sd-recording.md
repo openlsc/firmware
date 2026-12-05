@@ -6,7 +6,7 @@ server. A client fetches the clips it has no recording of whenever the camera is
 
 ## Clips
 
-- Location: `/tmp/sdcard/akam/rec/YYYYMMDD/HHMMSS-NNN.akc`. A clip is renamed `…-u.akc` once a client marks it
+- Location: `/tmp/sdcard/openlsc/rec/YYYYMMDD/HHMMSS-NNN.akc`. A clip is renamed `…-u.akc` once a client marks it
   uploaded, and kept.
 - A clip starts with the lead-in ring (the frames buffered before the trigger) and ends 5 s after the motion. Long
   events are split at 120 s.
@@ -30,7 +30,7 @@ client through the relay (the relay client in `firmware/relay` exposes it as its
 | `/rec/list` | list the clips |
 | `/rec/file` | download one clip |
 | `/rec/mark` | mark a clip uploaded (renames it to `-u.akc`) |
-| `/rec/log`, `/rec/logs` | the field logs that `main.sh` keeps in `akam/log/` on the card |
+| `/rec/log`, `/rec/logs` | the field logs that `main.sh` keeps in `openlsc/log/` on the card |
 
 A typical client skips clips that its own live recordings already cover (for example ≥ 90 %), converts and imports
 the rest as events marked "recorded on camera", and then marks them.

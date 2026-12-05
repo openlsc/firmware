@@ -1,6 +1,6 @@
 # Flashing and Restoring (manual procedures)
 
-> **Advanced / manual procedure (without the wizard).** `./akam flash`, `./akam update` and `./akam restore`
+> **Advanced / manual procedure (without the wizard).** `./openlsc flash`, `./openlsc update` and `./openlsc restore`
 > run these routes for you, with the same checks and a red yes/no (default No) before any write
 > ([README](../../README.md#install-quick-start)). Use this page to understand them, audit them, or when you cannot run
 > the wizard.
@@ -12,33 +12,33 @@
 > read what it can and cannot recover (section 5) before choosing it.
 >
 > Status: `flash_tool` and `install_with_flash_tool.sh` were run on real cameras through the stock
-> telnet and the Akam maintenance telnet, with no chunk retries and a matching read-back md5 each time.
+> telnet and the OpenLSC maintenance telnet, with no chunk retries and a matching read-back md5 each time.
 > **Restoring has not been rehearsed on a camera.**
 
 ---
 
-## 1. Why Akam's own procedure and not the flasher
+## 1. Why OpenLSC's own procedure and not the flasher
 
 The [Action-Smart-Connect-Flasher](https://github.com/4ddict/Action-Smart-Connect-Flasher) (v0.3.2) is
-a good tool, but Akam does **not** use it:
+a good tool, but OpenLSC does **not** use it:
 
 - Its repository and commit constants (`FIRMWARE_REPO`, `FIRMWARE_COMMIT`) are hard-coded to the upstream
-  project. It builds upstream's `ak_rtsp`, not this tree, and knows nothing about Akam's boot
+  project. It builds upstream's `ak_rtsp`, not this tree, and knows nothing about OpenLSC's boot
   scripts or the Telnet/FTP patch.
 - It patches `ak_rtsp` sources on the fly. Its fourth patch (the `night.c` day/night override) is
   expected to **fail on this source tree**, where the flasher's fixes are already integrated
   (see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)).
 - It talks to the camera through an unauthenticated Telnet shell on port 24, opened by an SD-card hook,
-  which is exactly what Akam closes. A card left over from the flasher keeps that hook.
+  which is exactly what OpenLSC closes. A card left over from the flasher keeps that hook.
 
-Akam's procedure is: backup, `build_firmware.sh`, then `install_with_flash_tool.sh` below. The
+OpenLSC's procedure is: backup, `build_firmware.sh`, then `install_with_flash_tool.sh` below. The
 flasher stays a reference. The image builder still honours the flasher's interface (`APP_EXTRACTED`, `FW_DIR`, output name,
 exact size).
 
 ## 2. What is written, and what never is
 
 - Only `/dev/mtd7` (APP, 5 242 880 bytes at `0x300000`) is written by the install script.
-- **UBOOT, ENV, ENVBK, DTB, KERNEL and ROOTFS are never written by Akam.** CONFIG is only written
+- **UBOOT, ENV, ENVBK, DTB, KERNEL and ROOTFS are never written by OpenLSC.** CONFIG is only written
   by the camera itself at runtime (its settings, Wi-Fi).
 - Do not use `dd` to write `/dev/mtdblock7` on a running system: upstream documents silent corruption
   from SPI-NOR DMA contention ([details](../how-it-works.md#flash-writing-why-flash_tool-exists)).
@@ -49,36 +49,36 @@ exact size).
 On the PC, check the image, then copy files to a FAT32 card:
 
 ```bash
-cd ~/akam-work/out
+cd ~/openlsc-work/out
 sha256sum -c ak_rtsp_firmware_*.squashfs.sha256
 md5sum ak_rtsp_firmware_*.squashfs          # note it; the camera prints md5sum too
 
 SD=/run/media/$USER/CARD                    # adapt
 mkdir -p "$SD/custom_firmware" "$SD/original_firmware"
 cp ak_rtsp_firmware_*.squashfs "$SD/custom_firmware/"
-cp ~/akam-backup/mtdblock*.bin "$SD/original_firmware/"          # for restore
-REPO=~/akam-fw                                                   # your checkout of the repository
+cp ~/openlsc-backup/mtdblock*.bin "$SD/original_firmware/"          # for restore
+REPO=~/openlsc-firmware                                          # your checkout of the repository
 cp "$REPO/firmware/core/flash_tool" "$SD/"
 cp "$REPO/tools/flash_scripts/install_with_flash_tool.sh" \
    "$REPO/tools/flash_scripts/restore.sh" \
    "$REPO/tools/flash_scripts/flash_guard.sh" "$SD/"           # flash_guard.sh is mandatory
-touch "$SD/AKAM_MAINTENANCE"               # UART route only; the other routes use the first-boot card (see below)
+touch "$SD/OPENLSC_MAINTENANCE"               # UART route only; the other routes use the first-boot card (see below)
 sync
 ```
 
-Shortcut (this is what `./akam prepare-flash-sd` does): on a card already prepared with
+Shortcut (this is what `./openlsc prepare-flash-sd` does): on a card already prepared with
 `tools/sd/sd_card.sh` (backup or first-boot card), the flash files are added in one go, with the image name, the 5 MiB size of `mtdblock7.bin`, one image only
 and no `*.bin` at the root all checked, then verified:
 
 ```bash
 tools/sd/sd_card.sh prepare --mode flash-files --device /dev/sdX \
-    --image ~/akam-work/out/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs --flash-tool firmware/core/flash_tool --backup-dir ~/akam-backup
+    --image ~/openlsc-work/out/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs --flash-tool firmware/core/flash_tool --backup-dir ~/openlsc-backup
 tools/sd/sd_card.sh verify --mode flash-files --device /dev/sdX
 ```
 
 The manual commands above remain valid. This layout is for the UART route. For the telnet routes use the card described in
 [First flash without UART](#first-flash-without-uart-from-the-stock-firmware): do not create
-`AKAM_MAINTENANCE` by hand, and do not boot Akam for the first time with the toolkit files on the card.
+`OPENLSC_MAINTENANCE` by hand, and do not boot OpenLSC for the first time with the toolkit files on the card.
 
 The script uses fixed paths on the camera: `/mnt/flash_tool` and
 `/mnt/custom_firmware/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs` (the lexicographically last match is
@@ -90,18 +90,18 @@ Three routes, from the least to the most hardware:
 
 | Route | Needs | Used by | Status |
 |---|---|---|---|
-| [Maintenance telnet](#first-flash-without-uart-from-the-stock-firmware) on a stock camera (first install), then [from the Akam maintenance telnet](#reflashing-over-the-maintenance-telnet-validated-on-hardware) | the flash card, no UART | `./akam flash` | validated on hardware |
-| [Network update](#reflashing-from-the-running-camera-without-uart) (`akam-ota`, signed image) | a camera already running Akam, on the network, no card | a management server through the camera relay | residual risk |
+| [Maintenance telnet](#first-flash-without-uart-from-the-stock-firmware) on a stock camera (first install), then [from the OpenLSC maintenance telnet](#reflashing-over-the-maintenance-telnet-validated-on-hardware) | the flash card, no UART | `./openlsc flash` | validated on hardware |
+| [Network update](#reflashing-from-the-running-camera-without-uart) (`openlsc-ota`, signed image) | a camera already running OpenLSC, on the network, no card | a management server through the camera relay | residual risk |
 | UART `init=/bin/sh` shell (below) | a UART adapter | by hand only | the safety net |
 
 ### UART route
 
 Get a root shell over the **UART console** with the `init=/bin/sh` boot
 ([hacking guide](../hacking.md#uart-access)). Upstream reports
-`flash_tool` working live over Telnet with Wi-Fi and ISP active, but Akam recommends the bare shell
+`flash_tool` working live over Telnet with Wi-Fi and ISP active, but OpenLSC recommends the bare shell
 for two reasons: it is the state upstream's restore script was always run in, and on a running camera
 the APP partition is mounted on `/usr`, so a live flash erases the filesystem that running programs
-(including the stock watchdog) are paged from *(a live flash of an Akam camera survived twice, but it remains a risk)*; see
+(including the stock watchdog) are paged from *(a live flash of an OpenLSC camera survived twice, but it remains a risk)*; see
 "Reflashing later" below.
 
 ```sh
@@ -124,7 +124,7 @@ Flashing and verification completed successfully!
 ```
 
 (`flash_tool` prints the exact counts; any "failed" figure other than 0 deserves attention, and any
-error line means **do not power cycle**.) As an extra check that Akam adds (not part of the upstream
+error line means **do not power cycle**.) As an extra check that OpenLSC adds (not part of the upstream
 script), read the partition back and compare with the PC value:
 
 ```sh
@@ -143,7 +143,7 @@ After the boot, continue with the [test plan](../hardware-test-checklists.md) an
 ### First flash without UART (from the stock firmware)
 
 This is the variant for a camera that has only been opened through the microSD toolkit shell of the
-[SD backup guide](backup-sd.md); it is what `./akam flash` does on a stock camera, and it was
+[SD backup guide](backup-sd.md); it is what `./openlsc flash` does on a stock camera, and it was
 validated on hardware. The flashing itself is the upstream path (`install_with_flash_tool.sh` run live
 over the toolkit's Telnet on **stock** firmware), so the stock `/usr` (APP) is mounted and in use while it
 is erased: if the write dies half-way, only UART or an SPI programmer recovers the APP.
@@ -164,7 +164,7 @@ that the camera boots stock and opens `telnet CAMERA_IP 24`). Add, on the PC, in
 (see the warning in the SD backup guide).
 
 **2. Shell and mount.** Boot the stock camera with this card, wait for the toolkit, then
-`telnet CAMERA_IP 24`. The stock boot has already unmounted `/mnt` (lazy `umount`), but every Akam
+`telnet CAMERA_IP 24`. The stock boot has already unmounted `/mnt` (lazy `umount`), but every OpenLSC
 script reads `/mnt/...`, so mount the card there yourself:
 
 ```sh
@@ -173,7 +173,7 @@ ls -l /mnt/custom_firmware /mnt/flash_tool /mnt/flash_guard.sh
 ```
 
 `flash_guard.sh` passes in this shell: it is not an SSH session, and the scripts and `flash_tool` live under
-`/mnt`, not `/usr`. Do not use `AKAM_FLASH_I_KNOW=1` here.
+`/mnt`, not `/usr`. Do not use `OPENLSC_FLASH_I_KNOW=1` here.
 
 **3. Gates before writing** (each one costs nothing and an unmet one strands the camera, because there
 is no UART to fix it afterwards):
@@ -193,15 +193,15 @@ exists (223 bytes, one `network` block with an `ssid` and a `psk`, `key_mgmt` li
 `/tmp/_ht_ap_mode.conf` exists, which `service.sh` copies from `_ht_ap_mode.conf` on the SD card. The
 toolkit cards carry that file (it is how their hook runs), so a boot **with** such a card takes the
 AP branch and Wi-Fi is then brought up by the toolkit; a boot **without** a card, or with a card
-lacking that file, is station mode from `wpa_supplicant.conf`. Akam's patched `service.sh` only
-copies it when `AKAM_MAINTENANCE` is present. `hostapd.conf` in CONFIG is empty. The only thing that
+lacking that file, is station mode from `wpa_supplicant.conf`. OpenLSC's patched `service.sh` only
+copies it when `OPENLSC_MAINTENANCE` is present. `hostapd.conf` in CONFIG is empty. The only thing that
 rewrites or deletes the file is `recover_cfg.sh` (factory reset, run when the settings file is under
-512 bytes; it is 3010 bytes here) and Tuya pairing inside `anyka_ipc`, which Akam removes. Akam's flash does
+512 bytes; it is 3010 bytes here) and Tuya pairing inside `anyka_ipc`, which OpenLSC removes. OpenLSC's flash does
 not touch CONFIG. The router must still accept the saved credentials (same SSID, 2.4 GHz).
-- `/etc/config/wpa_supplicant.conf` must exist and be non-empty. Akam removes the Tuya agent that
+- `/etc/config/wpa_supplicant.conf` must exist and be non-empty. OpenLSC removes the Tuya agent that
   used to write it, and `ak_rtsp_wrapper.sh` only starts Wi-Fi when this file exists. The SD backup
   route does **not** write it (the toolkit keeps the Wi-Fi settings in RAM). If it is missing, the
-  camera will boot Akam without a network. Create it first, from the same shell, with the block
+  camera will boot OpenLSC without a network. Create it first, from the same shell, with the block
   below (the wizard's `--ensure-wifi` writes the same format, validated on hardware; this is a
   deliberate write to CONFIG).
 - `/etc/config/passwd` should exist (the stock `/etc/passwd` is a symlink to it); `preflight_check.sh`
@@ -235,7 +235,7 @@ dd if=/dev/mtd7 bs=64k 2>/dev/null | md5sum      # must equal the md5sum printed
 Read the `FAULT SUMMARY` and the success line in full. On any error, **do not power cycle**: rerun
 the script; if it still fails, go to "Without UART: what can be recovered" in section 5.
 
-**5. Prepare the first Akam boot (recommended: the "first-boot" card).** Power off by hand (unplug
+**5. Prepare the first OpenLSC boot (recommended: the "first-boot" card).** Power off by hand (unplug
 USB-C) and swap the card for a **second, dedicated card** prepared on the PC (the wizard does this in `prepare-flash-sd`) with
 `tools/sd/prepare_first_boot_sd.sh`:
 
@@ -255,15 +255,15 @@ The script verifies the pinned `lsc-tuya-toolkit` commit (`396db8a`) and the `sd
 and needs a typed `YES` before wiping, waits for the reader to come back after `wipefs` (some
 readers report "No medium found"), asks for the SSID and password **visibly**, and writes the toolkit
 payload configured as for the backup (telnet 24, `OFFLINE=1`, `wifi.conf`, entrypoint lock,
-`hack.sh` hook, `dump.done`) **plus** an empty `AKAM_MAINTENANCE`, and no key of any kind. It never
+`hack.sh` hook, `dump.done`) **plus** an empty `OPENLSC_MAINTENANCE`, and no key of any kind. It never
 writes a `*.bin` to the card root. `--dry-run --stage-dir DIR` builds the tree without touching a
 device. The card holds your Wi-Fi password in clear text: keep it private.
 
 Why this works: with the card in, the patched `service.sh` lets the toolkit hook run (flag present) and
-records `/tmp/akam_maintenance` while the SD is still mounted; nothing in the image kills the toolkit's telnet on
+records `/tmp/openlsc_maintenance` while the SD is still mounted; nothing in the image kills the toolkit's telnet on
 port 24 after the stock script unmounts the card. Power on, wait a few minutes, then:
 
-1. `telnet CAMERA_IP 24` and run `akam_hwcheck.sh` (copy `tools/hw_tests/akam_hwcheck.sh` to the card;
+1. `telnet CAMERA_IP 24` and run `openlsc_hwcheck.sh` (copy `tools/hw_tests/openlsc_hwcheck.sh` to the card;
    it warns about maintenance mode), and play the stream with
    `ffplay -rtsp_transport tcp rtsp://CAMERA_IP:554/`.
 2. Once both work, **unplug USB-C, remove the card, and boot again**: maintenance mode lasts
@@ -277,9 +277,9 @@ to investigate (Wi-Fi, `ps`, `dmesg`) before touching anything else.
 
 ### Reflashing later: from the card, not from `/usr`
 
-Do **not** re-flash a running Akam camera with a flash script or `flash_tool` read from `/usr`. On a
-running Akam camera the APP partition is mounted on `/usr`, and everything Akam starts lives there:
-`ak_rtsp`, `ak_rtsp_wrapper.sh`, the `akam_*.sh` helpers, and the stock
+Do **not** re-flash a running OpenLSC camera with a flash script or `flash_tool` read from `/usr`. On a
+running OpenLSC camera the APP partition is mounted on `/usr`, and everything OpenLSC starts lives there:
+`ak_rtsp`, `ak_rtsp_wrapper.sh`, the `openlsc_*.sh` helpers, and the stock
 `/usr/bin/watchdog` that supervises the system. `flash_tool` erases `/dev/mtd7` in place while those
 programs are paged in from it. Expected consequences *(reasoned from the layout and from
 the fact that killing the watchdog stops the hardware timer from being fed; not tested)*:
@@ -296,34 +296,34 @@ A partly written APP is recoverable only through UART (section 5), so prefer UAR
    `flash_tool` are read from the card, never from `/usr`.
 
 UART is the only route with a safety net. Two no-UART routes are described below: the reflash over
-the **maintenance telnet** (card with `AKAM_MAINTENANCE` in the camera, scripts and `flash_tool` on the
+the **maintenance telnet** (card with `OPENLSC_MAINTENANCE` in the camera, scripts and `flash_tool` on the
 card) and the signed **network update** (no card; residual risk). The camera has no remote shell.
 
 **`flash_guard.sh`.** Every script that writes APP sources `flash_guard.sh` from its own directory, so
 copy it to the SD card next to the scripts (a missing file makes the script refuse to run):
 
-- `akam_flash_guard` (all the install/restore scripts): refuses inside an SSH session
+- `openlsc_flash_guard` (all the install/restore scripts): refuses inside an SSH session
   (`SSH_CONNECTION`/`SSH_CLIENT` set) and when the script or `flash_tool`
   lives under `/usr` while `/usr` is the `mtdblock7` squashfs. It does not block a flash from the stock
   firmware over Telnet, the maintenance telnet, or the `init=/bin/sh` shell, with scripts and
-  `flash_tool` on the SD card. `AKAM_FLASH_I_KNOW=1` overrides it (prints a warning; the former name `CAMYN_FLASH_I_KNOW=1` is a
+  `flash_tool` on the SD card. `OPENLSC_FLASH_I_KNOW=1` overrides it (prints a warning; the Akam name `AKAM_FLASH_I_KNOW=1`, for Akam installs, is a
   deprecated alias, accepted with an extra warning for one release); use it only on
-  **stock firmware**, never on an Akam image.
+  **stock firmware**, never on an OpenLSC image.
 
 ### Reflashing over the maintenance telnet (validated on hardware)
 
-This is the procedure that was run on real Akam cameras (first from the stock firmware's telnet, then from
-the Akam maintenance telnet). Each time `flash_tool` needed **0 retries**,
+This is the procedure that was run on real OpenLSC cameras (first from the stock firmware's telnet, then from
+the OpenLSC maintenance telnet). Each time `flash_tool` needed **0 retries**,
 the read-back md5 of `/dev/mtd7` matched the image, and the running system (including the stock
 `/usr/bin/watchdog`, which lives in the APP) survived the write. That is an observation on one unit,
 not a guarantee: see the residual risks in
 [Reflashing from the running camera, without UART](#reflashing-from-the-running-camera-without-uart), which apply here too.
 
 1. Card: the first-boot card from `tools/sd/prepare_first_boot_sd.sh` (toolkit payload, empty
-   `AKAM_MAINTENANCE`), see the tips below. Boot with it and
+   `OPENLSC_MAINTENANCE`), see the tips below. Boot with it and
    `telnet CAMERA_IP 24`.
 2. The maintenance boot mounts the card on **`/tmp/sd`**, not on `/mnt` (the stock script unmounts
-   `/mnt`). Every Akam script reads `/mnt/...`, so bind the card there:
+   `/mnt`). Every OpenLSC script reads `/mnt/...`, so bind the card there:
    ```sh
    mount --bind /tmp/sd /mnt
    ls -l /mnt/custom_firmware /mnt/flash_tool /mnt/flash_guard.sh /mnt/install_with_flash_tool.sh
@@ -365,7 +365,7 @@ dependency on `/usr`, but it cannot make the write itself safe:
   What the stock `/usr/bin/watchdog` does (read from the extracted APP, disassembled, not run under a
   debugger): its main loop wakes about once per second (`CMsgClient::waitMsg`, 1 s limit) and each time
   calls `clearHardwareWatchdog`, an `ioctl(WDIOC_KEEPALIVE)` on `/dev/watchdog`, then
-  `respawnProcessList` and `checkWatchdog`. Nothing else on an Akam image feeds the hardware timer
+  `respawnProcessList` and `checkWatchdog`. Nothing else on an OpenLSC image feeds the hardware timer
   (`ak_rtsp` and the wrapper never open the device). The kernel driver (`ak_top_wdt`) is a nowayout
   one ("Device closed unexpectedly - timer will not stop"), so if the daemon dies the timer keeps
   counting and the board resets when it expires. The timeout was not read from the kernel; it is longer
@@ -376,7 +376,7 @@ dependency on `/usr`, but it cannot make the write itself safe:
   - If the daemon takes a fault (a page evicted, then re-read from erased flash: SIGBUS) the hardware
     resets the board within the timeout, in the middle of the write, and only UART recovers it.
   - Cold paths also read `/usr`: a respawned child (`/usr/bin/ak_rtsp_wrapper.sh`) and
-    `akam_net.sh`, which runs every 30 s. They can fail or run garbage; that hurts that child, not
+    `openlsc_net.sh`, which runs every 30 s. They can fail or run garbage; that hurts that child, not
     the write.
   - A few successes prove little: with no failure in two trials the 95 % upper bound on the failure rate
     is still about 78 %. Prefer the card route, and treat this one as a risk you accept deliberately.
@@ -386,22 +386,22 @@ dependency on `/usr`, but it cannot make the write itself safe:
     be fed around; it has to die first, and `start_rtsp.sh` documents an `EBUSY` race when the feeder
     opens the device too early. The timer keeps running between the kill and the first feed, with an
     unknown timeout. It also removes the supervisor (nothing would respawn the wrapper). It has never
-    run on an Akam image, whereas the unmodified path survived twice, so adding it blind to a path with
+    run on an OpenLSC image, whereas the unmodified path survived twice, so adding it blind to a path with
     no safety net was judged worse than documenting the risk. Try it first with UART connected.
 - **Residual risk 3, RAM.** The image (5 MiB) and the RAM copies of the tools go to tmpfs, with about
   29 MB of RAM free: do not stage anything else in `/tmp` meanwhile.
 
-**The network update (`akam-ota`).** `/usr/bin/akam-ota` is started by `ak_rtsp` for a loopback
+**The network update (`openlsc-ota`).** `/usr/bin/openlsc-ota` is started by `ak_rtsp` for a loopback
 `SET ota.start URL SIZE SHA512` (a management server sends it through the camera relay and serves the
-image at URL). It first copies itself, BusyBox, `akam-verify`, `flash_tool` and the release keys to
-`/tmp/akam_ota` and runs again from there in its own session (`setsid`), so nothing it needs is read
+image at URL). It first copies itself, BusyBox, `openlsc-verify`, `flash_tool` and the release keys to
+`/tmp/openlsc_ota` and runs again from there in its own session (`setsid`), so nothing it needs is read
 from the partition it writes. Then it downloads the image into RAM, checks its size (5 242 880 bytes)
-and its signature trailer with `akam-verify` against the release keys (board, a release counter not
+and its signature trailer with `openlsc-verify` against the release keys (board, a release counter not
 below the installed image's, SHA512), writes nothing when the partition already holds that image, and
 otherwise runs `flash_tool --diff`: only the 4 KiB blocks that differ are written (block 0 erased first
 and written last), every block is read back, then the whole partition is compared with the image. It
 reboots only after that read-back matched. Progress is in `/tmp/ota.state` (published by `ak_rtsp` as
-`ota.state`) and `/tmp/akam_ota.log`. A failed write is reported (`error: write failed`) and the
+`ota.state`) and `/tmp/openlsc_ota.log`. A failed write is reported (`error: write failed`) and the
 camera keeps running from RAM: send the update again, **without powering it off**.
 
 ### Maintenance-card tips
@@ -409,7 +409,7 @@ camera keeps running from RAM: send the update again, **without powering it off*
 - The maintenance boot mounts the card on `/tmp/sd`; `mount --bind /tmp/sd /mnt` makes the unmodified
   scripts work. The stock boot unmounts `/mnt` lazily, so do not expect it there.
 - The card is the trust anchor: whoever can insert it gets an unauthenticated root telnet on port 24.
-  Keep it for flashing days only, and erase or remove `AKAM_MAINTENANCE` afterwards.
+  Keep it for flashing days only, and erase or remove `OPENLSC_MAINTENANCE` afterwards.
 - Never leave a `*.bin` at the card root (the stock boot would try to flash it). Keep the stock backup in
   `original_firmware/`, and exactly one image in `custom_firmware/`.
 - The camera's BusyBox 1.30.1 has `setsid`, `nc`, `timeout`, `sha256sum`, `md5sum`, `stat`, `cmp`,
@@ -440,10 +440,10 @@ alternative that uses the verified-write tool; the repository's restore scripts 
 treat it as untested. Verify afterwards with `dd if=/dev/mtd7 bs=64k | md5sum` against the hash of
 your backup, then power cycle by hand.
 
-Restoring the APP leaves CONFIG alone, so the Akam and Wi-Fi settings stay. That is
+Restoring the APP leaves CONFIG alone, so the OpenLSC and Wi-Fi settings stay. That is
 harmless for stock.
 
-Go assistant: `akam update --stock` (or "Stock firmware (from your backup)" in the "Which firmware?" list of
+Go assistant: `openlsc update --stock` (or "Stock firmware (from your backup)" in the "Which firmware?" list of
 "Update this camera") runs the same restore command with the same gates (a backup of the stock firmware re-hashed now, the
 red box, default No). It uses the maintenance telnet and the card. It has never been tried on a real camera.
 
@@ -451,11 +451,11 @@ red box, default No). It uses the maintenance telnet and the card. It has never 
 
 `tools/flash_scripts/restore_full_firmware.sh` rewrites **all 8 partitions**, including UBOOT, from the
 backup. It is a last resort: a power loss or error while the bootloader is being rewritten is the most
-likely way to hard-brick the camera. Akam never needs it unless something other than APP was damaged.
+likely way to hard-brick the camera. OpenLSC never needs it unless something other than APP was damaged.
 
 ### Recovery when the APP is bad (no network, no shell)
 
-Akam rebuilds only APP, so the bootloader, kernel and ROOTFS are untouched and U-Boot should stay
+OpenLSC rebuilds only APP, so the bootloader, kernel and ROOTFS are untouched and U-Boot should stay
 reachable:
 
 1. Attach UART (115200 8N1, 3.3 V) and interrupt U-Boot at power-on (the window is about one second; the upstream ESP32 bridge helps: [hacking guide](../hacking.md#uart-access)).
@@ -468,7 +468,7 @@ the UART is the other half.
 
 ### Without UART: what can be recovered
 
-The SD-card hooks (`_ht_ap_mode.conf` + `hostapd`, `AKAM_MAINTENANCE`, the `*.bin` upgrade path) are
+The SD-card hooks (`_ht_ap_mode.conf` + `hostapd`, `OPENLSC_MAINTENANCE`, the `*.bin` upgrade path) are
 implemented by `sbin/service.sh` **inside the APP partition**, so they exist only while a readable APP
 is in place. Consequences, stated plainly:
 
@@ -476,13 +476,13 @@ is in place. Consequences, stated plainly:
 |---|---|
 | The write reported an error, the camera is still running | Rerun `install_with_flash_tool.sh`, or run `restore.sh` (stock APP) from the same shell. Do not power cycle before one of them succeeds. |
 | The APP image is corrupt or does not mount (no boot to `service.sh`) | **None.** Nothing on the SD card runs. UART (`init=/bin/sh`, section 5 below) or an external SPI programmer is required. |
-| The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** `AKAM_MAINTENANCE` re-enables the card's hook in `service.sh`, so a toolkit-style telnet hook runs again (nothing in the image kills it). This path is covered by host tests, **not yet proven on hardware**, and it needs a working network to be of any use. |
-| You need a shell on a running Akam camera (there is no remote shell by design) | Insert a card carrying `AKAM_MAINTENANCE` (the first-boot card) and power cycle: the toolkit telnet on port 24 gives a root shell. Needs the camera on the network. |
-| `*.bin` OTA-style upgrade from the card | Allowed only with `AKAM_MAINTENANCE`; Akam does not provide an OTA-format file, so this is not a recovery path. |
+| The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** `OPENLSC_MAINTENANCE` re-enables the card's hook in `service.sh`, so a toolkit-style telnet hook runs again (nothing in the image kills it). This path is covered by host tests, **not yet proven on hardware**, and it needs a working network to be of any use. |
+| You need a shell on a running OpenLSC camera (there is no remote shell by design) | Insert a card carrying `OPENLSC_MAINTENANCE` (the first-boot card) and power cycle: the toolkit telnet on port 24 gives a root shell. Needs the camera on the network. |
+| `*.bin` OTA-style upgrade from the card | Allowed only with `OPENLSC_MAINTENANCE`; OpenLSC does not provide an OTA-format file, so this is not a recovery path. |
 
 So the no-UART first flash is a bet that the image mounts and the network comes up. The image checks
 (`build_firmware.sh` round-trip, padding, exact size) and the pre-flash gates above reduce but do not
-remove that risk; the xz SquashFS format is the stock one (the running kernel already mounts xz ROOTFS and APP), but Akam's own image has not been booted.
+remove that risk; the xz SquashFS format is the stock one (the running kernel already mounts xz ROOTFS and APP), but OpenLSC's own image has not been booted.
 
 ### Caveat: restore is not guaranteed
 
@@ -494,7 +494,7 @@ These procedures reuse upstream scripts that have worked for upstream, but:
 - in that case the only remaining option is an external SPI programmer clipped or soldered to the
   flash chip (for example a CH341A) written with your backup.
 
-Akam has not rehearsed a restore on any camera. Whether you rehearse one before relying on it is
+OpenLSC has not rehearsed a restore on any camera. Whether you rehearse one before relying on it is
 your decision; a rehearsal is itself a flash write.
 
 ## 6. Checklist
@@ -505,4 +505,4 @@ your decision; a rehearsal is itself a flash write.
 - [ ] Image hash checked on PC; same `md5sum` on the camera.
 - [ ] Only `/dev/mtd7` written; verification summary read in full.
 - [ ] Read-back `md5sum` equals the image.
-- [ ] Power cycled by hand; first-boot card inserted for the first Akam boot.
+- [ ] Power cycled by hand; first-boot card inserted for the first OpenLSC boot.

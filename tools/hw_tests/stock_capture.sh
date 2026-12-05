@@ -49,9 +49,9 @@
 #     alive or not, load, free RAM, /tmp/camera_start_times) so the last moment is known. run.meta
 #     says "status=running" until the run ends; the next check/run reports it.
 #
-# Paths are prefixed by $AKAM_ROOT (empty on the camera) so the host test can use a fake root.
+# Paths are prefixed by $OPENLSC_ROOT (empty on the camera) so the host test can use a fake root.
 
-ROOT=${AKAM_ROOT:-}
+ROOT=${OPENLSC_ROOT:-}
 STOCK_SHA=${STOCK_CAPTURE_SHA:-14a2e43f9169575ff181d4027b78da652fb343714b4045b8b1f129b8a0d85294}
 TICK=${STOCK_CAPTURE_TICK:-5}          # seconds between progress lines (tests use 1)
 STATE=$ROOT/tmp/stock_capture
@@ -360,10 +360,10 @@ verify_stock() {
     need_cmds awk pidof grep || return 1
     if [ ! -x "$ROOT$IPC" ]; then fail "$IPC missing: not the stock firmware"; return 1; fi
     ok "$IPC present"
-    if [ -n "$(first_pid ak_rtsp)" ] || [ -e "$ROOT/usr/bin/ak_rtsp" ] || [ -e "$ROOT/usr/sbin/akam_net.sh" ]; then
-        fail "ak_rtsp / Akam files found: this is not a stock camera"; return 1
+    if [ -n "$(first_pid ak_rtsp)" ] || [ -e "$ROOT/usr/bin/ak_rtsp" ] || [ -e "$ROOT/usr/sbin/openlsc_net.sh" ]; then
+        fail "ak_rtsp / OpenLSC files found: this is not a stock camera"; return 1
     fi
-    ok "no ak_rtsp, no Akam helper"
+    ok "no ak_rtsp, no OpenLSC helper"
     if [ -z "$(first_pid watchdog)" ]; then fail "watchdog is not running: killing anyka_ipc would not respawn it"; return 1; fi
     ok "watchdog running (left alone, it feeds the hardware watchdog)"
     if [ -z "$(first_pid anyka_ipc)" ]; then fail "anyka_ipc is not running"; return 1; fi

@@ -218,7 +218,7 @@ The AIC clock survives deep sleep and host reboots. It is lost only when the pow
 again from 00:00.
 
 OpenLSC does the same without a cloud: the main program reads the AIC time at start, queries the NTP servers in
-`/etc/config/akam/ntp` (`server=NAME` lines, at most three) once the network is up, and writes the result back to
+`/etc/config/openlsc/ntp` (`server=NAME` lines, at most three) once the network is up, and writes the result back to
 the AIC when it differs by more than 2 s. `GET power.clock` on the control port reports the source: `none`,
 `aic` or `ntp`.
 

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Host test of firmware/board/av130/akam_rtsp_auth.sh, the camera command that
+# Host test of firmware/board/av130/openlsc_rtsp_auth.sh, the camera command that
 # manages the RTSP credentials. It runs in a fake root, under BusyBox ash (the pinned one when
-# AKAM_BUSYBOX is set), with PATH reduced to the applets the camera's BusyBox 1.30.1 has
+# OPENLSC_BUSYBOX is set), with PATH reduced to the applets the camera's BusyBox 1.30.1 has
 # (md5sum, sync, mv, chmod, mkdir, rm, stty, cat, ls): no tr, no mktemp, no head. Nothing here
 # touches hardware.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-SCRIPT=$REPO/firmware/board/av130/akam_rtsp_auth.sh
+SCRIPT=$REPO/firmware/board/av130/openlsc_rtsp_auth.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif command -v busybox >/dev/null 2>&1; then SH_UNDER_TEST="busybox sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -30,15 +30,15 @@ check() { local d=$1; shift; if "$@"; then ok "$d"; else ko "$d"; fi; }
 
 ROOT=$WORK/root
 CONF=$ROOT/etc/config
-FILE=$CONF/akam/rtsp_auth
-PLAIN=$CONF/akam/credentials
+FILE=$CONF/openlsc/rtsp_auth
+PLAIN=$CONF/openlsc/credentials
 mkdir -p "$CONF"
 
 # PATH with only the camera's applets (from the pinned BusyBox when available).
 BIN=$WORK/bin
 mkdir -p "$BIN"
-if [ -n "${AKAM_BUSYBOX:-}" ] && [ -x "$AKAM_BUSYBOX" ]; then
-    for a in md5sum sync mv chmod mkdir rm stty cat ls; do ln -s "$AKAM_BUSYBOX" "$BIN/$a"; done
+if [ -n "${OPENLSC_BUSYBOX:-}" ] && [ -x "$OPENLSC_BUSYBOX" ]; then
+    for a in md5sum sync mv chmod mkdir rm stty cat ls; do ln -s "$OPENLSC_BUSYBOX" "$BIN/$a"; done
 else
     for a in md5sum sync mv chmod mkdir rm stty cat ls; do ln -s "$(command -v "$a")" "$BIN/$a"; done
     echo "note: pinned BusyBox absent, the host's applets are used (run tools/build/bootstrap.sh)"
@@ -50,7 +50,7 @@ RC=0
 run() {
     local in=$1
     shift
-    env -i PATH="$BIN" AKAM_ROOT="$ROOT" "${SHCMD[@]}" "$SCRIPT" "$@" <"$in" >"$OUT" 2>&1
+    env -i PATH="$BIN" OPENLSC_ROOT="$ROOT" "${SHCMD[@]}" "$SCRIPT" "$@" <"$in" >"$OUT" 2>&1
     RC=$?
 }
 feed() { printf '%s' "$1" >"$WORK/in"; }   # exact stdin content
@@ -68,16 +68,16 @@ check "status without a file: disabled, exit 0" test "$RC" = 0 -a "$(cat "$OUT")
 run "$EMPTY" show
 check "show without a file: disabled" test "$RC" = 0 -a "$(cat "$OUT")" = disabled
 
-# --- 2. set-hash (what ./akam rtsp-auth sends) ------------------------------
-H=$(ha1_of 'viewer:akam:Correct-Horse-9')
-feed "viewer:akam:$H
+# --- 2. set-hash (what ./openlsc rtsp-auth sends) ------------------------------
+H=$(ha1_of 'viewer:openlsc:Correct-Horse-9')
+feed "viewer:openlsc:$H
 "
 run "$WORK/in" set-hash
 check "set-hash accepted" test "$RC" = 0
-check "file written with the line as sent" test "$(cat "$FILE")" = "viewer:akam:$H"
+check "file written with the line as sent" test "$(cat "$FILE")" = "viewer:openlsc:$H"
 check "file mode is 0600" test "$(mode_of "$FILE")" = 600
-check "directory mode is 0700" test "$(mode_of "$CONF/akam")" = 700
-check "no temporary file left behind" test "$(ls -A "$CONF/akam")" = rtsp_auth
+check "directory mode is 0700" test "$(mode_of "$CONF/openlsc")" = 700
+check "no temporary file left behind" test "$(ls -A "$CONF/openlsc")" = rtsp_auth
 run "$EMPTY" status
 check "status: enabled, no plain copy: no plain copy" test "$(cat "$OUT")" = "enabled (user viewer, no plain copy)"
 run "$EMPTY" show
@@ -91,7 +91,7 @@ $SENT
 "
 run "$WORK/in" set cam_1
 check "set USER accepted" test "$RC" = 0
-check "set: file holds HA1 of user:akam:password" test "$(cat "$FILE")" = "cam_1:akam:$(ha1_of "cam_1:akam:$SENT")"
+check "set: file holds HA1 of user:openlsc:password" test "$(cat "$FILE")" = "cam_1:openlsc:$(ha1_of "cam_1:openlsc:$SENT")"
 check "set: the password is not in the file" bash -c "! grep -q S3NTINEL '$FILE'"
 check "set: the password is not in the output" hasnt S3NTINEL
 check "set: the user is in the URL hint" has 'rtsp://cam_1:PASSWORD@'
@@ -112,13 +112,13 @@ $AWK
 "
 run "$WORK/in" set odd
 check "set: special characters accepted" test "$RC" = 0
-check "set: special characters hashed exactly" test "$(cat "$FILE")" = "odd:akam:$(ha1_of "odd:akam:$AWK")"
+check "set: special characters hashed exactly" test "$(cat "$FILE")" = "odd:openlsc:$(ha1_of "odd:openlsc:$AWK")"
 
 # CRLF input (a Windows terminal) is stripped.
 feed "$(printf 'S3NTINEL-crlf\r\nS3NTINEL-crlf\r\n')
 "
 run "$WORK/in" set crlf
-check "set: CRLF stripped" test "$(cat "$FILE")" = "crlf:akam:$(ha1_of 'crlf:akam:S3NTINEL-crlf')"
+check "set: CRLF stripped" test "$(cat "$FILE")" = "crlf:openlsc:$(ha1_of 'crlf:openlsc:S3NTINEL-crlf')"
 
 # --- 4. refusals leave the file alone --------------------------------------
 cp "$FILE" "$WORK/before"
@@ -153,9 +153,9 @@ run "$EMPTY" set
 check "set without a user: usage, exit 2" test "$RC" = 2
 check "set: no output of any password on refusal" hasnt S3NTINEL
 
-good=$(ha1_of 'u:akam:p')
-for bad in "u:other:$good" "u:akam:$(printf '%s' "$good" | cut -c1-31)" "u:akam:$(printf '%s' "$good" | sed 's/[a-f]/A/')" \
-    "u:akam:${good}0" 'garbage' ':akam:'"$good" "u:akam:$good:x" "a b:akam:$good" ''; do
+good=$(ha1_of 'u:openlsc:p')
+for bad in "u:other:$good" "u:openlsc:$(printf '%s' "$good" | cut -c1-31)" "u:openlsc:$(printf '%s' "$good" | sed 's/[a-f]/A/')" \
+    "u:openlsc:${good}0" 'garbage' ':openlsc:'"$good" "u:openlsc:$good:x" "a b:openlsc:$good" ''; do
     feed "$bad
 "
     run "$WORK/in" set-hash
@@ -164,7 +164,7 @@ done
 check "set-hash: refused lines left the file unchanged" unchanged
 run "$EMPTY" set-hash
 check "set-hash: empty input refused" test "$RC" -ne 0
-feed "u:akam:$good"   # no final newline
+feed "u:openlsc:$good"   # no final newline
 run "$WORK/in" set-hash
 check "set-hash: line without final newline accepted" test "$RC" = 0
 
@@ -176,12 +176,12 @@ $PW
 "
 run "$WORK/in" set-creds
 check "set-creds accepted" test "$RC" = 0
-check "set-creds: htdigest line from user:akam:password" test "$(cat "$FILE")" = "viewer:akam:$(ha1_of "viewer:akam:$PW")"
+check "set-creds: htdigest line from user:openlsc:password" test "$(cat "$FILE")" = "viewer:openlsc:$(ha1_of "viewer:openlsc:$PW")"
 check "set-creds: plain file is user=/pass= lines" test "$(cat "$PLAIN")" = "user=viewer
 pass=$PW"
 check "set-creds: plain file mode 0600" test "$(mode_of "$PLAIN")" = 600
 check "set-creds: htdigest file mode 0600" test "$(mode_of "$FILE")" = 600
-check "set-creds: exactly the two files" test "$(find "$CONF/akam" -type f | wc -l)" = 2
+check "set-creds: exactly the two files" test "$(find "$CONF/openlsc" -type f | wc -l)" = 2
 check "set-creds: output states that the password is stored" has 'need it in clear text'
 check "set-creds: the password is not in the output" hasnt S3NTINEL
 run "$EMPTY" status
@@ -222,8 +222,8 @@ check "set-creds: 128 characters accepted" test "$RC" = 0 -a "$(cat "$PLAIN")" =
 pass=$LONG128"
 
 # set-hash cannot vouch for the plain copy: it removes it
-H=$(ha1_of 'viewer:akam:Correct-Horse-9')
-feed "viewer:akam:$H
+H=$(ha1_of 'viewer:openlsc:Correct-Horse-9')
+feed "viewer:openlsc:$H
 "
 run "$WORK/in" set-hash
 check "set-hash removes the stale plain-text copy" test "$RC" = 0 -a ! -e "$PLAIN"
@@ -276,12 +276,34 @@ run "$EMPTY" status
 check "status: INVALID, exit 3" test "$RC" = 3 -a "$(head -c 7 "$OUT")" = INVALID
 run "$EMPTY" show
 check "show: INVALID, exit 3" test "$RC" = 3
-printf 'u:akam:%s\nv:akam:%s\n' "$good" "$good" >"$FILE"
+printf 'u:openlsc:%s\nv:openlsc:%s\n' "$good" "$good" >"$FILE"
 run "$EMPTY" status
 check "status: a second line makes the file INVALID (as for ak_rtsp)" test "$RC" = 3
-printf 'u:akam:%s\n' "$good" >"$FILE"
+printf 'u:openlsc:%s\n' "$good" >"$FILE"
 run "$EMPTY" status
 check "status: valid again" test "$RC" = 0 -a "$(cat "$OUT")" = "enabled (user u, no plain copy)"
+
+# --- 5c. Akam installs: a migrated camera keeps its file with the realm akam ---
+PW='S3NTINEL-akam-pw9'
+printf 'viewer:akam:%s\n' "$(ha1_of "viewer:akam:$PW")" >"$FILE"
+printf 'user=viewer\npass=%s\n' "$PW" >"$PLAIN"
+chmod 600 "$FILE" "$PLAIN"
+run "$EMPTY" status
+check "akam realm: status valid, plain copy checked with realm akam" test "$RC" = 0 -a "$(cat "$OUT")" = "enabled (user viewer, plain copy, realm akam)"
+run "$EMPTY" show
+check "akam realm: show" test "$RC" = 0 -a "$(cat "$OUT")" = "user: viewer"
+feed "viewer:akam:$good
+"
+run "$WORK/in" set-hash
+check "akam realm: set-hash keeps the realm akam" test "$RC" = 0 -a "$(cat "$FILE")" = "viewer:akam:$good"
+feed "viewer
+$PW
+"
+run "$WORK/in" set-creds
+check "akam realm: set-creds writes the realm openlsc" test "$RC" = 0 -a "$(cat "$FILE")" = "viewer:openlsc:$(ha1_of "viewer:openlsc:$PW")"
+run "$EMPTY" status
+check "akam realm: status after set-creds" test "$(cat "$OUT")" = "enabled (user viewer, plain copy)"
+rm -f "$PLAIN"
 
 # --- 6. disable ---------------------------------------------------------------
 run "$EMPTY" disable
@@ -310,14 +332,14 @@ feed "S3NTINEL-spy
 S3NTINEL-spy
 "
 : >"$WORK/spy.log"
-env -i PATH="$SPY" AKAM_ROOT="$ROOT" "${SHCMD[@]}" "$SCRIPT" set spyuser <"$WORK/in" >"$OUT" 2>&1
+env -i PATH="$SPY" OPENLSC_ROOT="$ROOT" "${SHCMD[@]}" "$SCRIPT" set spyuser <"$WORK/in" >"$OUT" 2>&1
 check "spy md5sum was used" grep -q '^argv:' "$WORK/spy.log"
 check "the password was not in any argv" bash -c "! grep -q S3NTINEL '$WORK/spy.log'"
 feed "spyuser
 S3NTINEL-spy2
 "
 : >"$WORK/spy.log"
-env -i PATH="$SPY" AKAM_ROOT="$ROOT" "${SHCMD[@]}" "$SCRIPT" set-creds <"$WORK/in" >"$OUT" 2>&1
+env -i PATH="$SPY" OPENLSC_ROOT="$ROOT" "${SHCMD[@]}" "$SCRIPT" set-creds <"$WORK/in" >"$OUT" 2>&1
 check "set-creds: spy md5sum used and the password was not in any argv" bash -c "grep -q '^argv:' '$WORK/spy.log' && ! grep -q S3NTINEL '$WORK/spy.log'"
 rm -f "$PLAIN"
 rm -f "$FILE"
@@ -330,12 +352,12 @@ mkdir -p "$FAILBIN"
 cat >"$FAILBIN/mv" <<EOF2
 #!/bin/sh
 for last in "\$@"; do :; done
-case \$last in *"/\$AKAM_TEST_FAIL_MV") exit 1 ;; esac
+case \$last in *"/\$OPENLSC_TEST_FAIL_MV") exit 1 ;; esac
 exec "$BIN/mv" "\$@"
 EOF2
 chmod +x "$FAILBIN/mv"
 for a in md5sum sync chmod mkdir rm stty cat ls; do ln -sf "$BIN/$a" "$FAILBIN/$a"; done
-has_tmp() { compgen -G "$CONF/akam/*.new.*" >/dev/null; }
+has_tmp() { compgen -G "$CONF/openlsc/*.new.*" >/dev/null; }
 fresh_pair() {  # the old pair: user old, password OldPassw0rd
     feed "old
 OldPassw0rd
@@ -347,21 +369,21 @@ OLD_AUTH=$(cat "$FILE")
 feed "new
 NewPassw0rd
 "
-env -i PATH="$FAILBIN" AKAM_ROOT="$ROOT" AKAM_TEST_FAIL_MV=credentials "${SHCMD[@]}" "$SCRIPT" set-creds <"$WORK/in" >"$OUT" 2>&1
+env -i PATH="$FAILBIN" OPENLSC_ROOT="$ROOT" OPENLSC_TEST_FAIL_MV=credentials "${SHCMD[@]}" "$SCRIPT" set-creds <"$WORK/in" >"$OUT" 2>&1
 RC=$?
 check "second move fails: exit 1" test "$RC" = 1
 check "second move fails: explicit message" has 'cannot replace'
-check "second move fails: the htdigest file is the new one (RTSP consistent)" test "$(cat "$FILE")" = "new:akam:$(ha1_of 'new:akam:NewPassw0rd')"
+check "second move fails: the htdigest file is the new one (RTSP consistent)" test "$(cat "$FILE")" = "new:openlsc:$(ha1_of 'new:openlsc:NewPassw0rd')"
 check "second move fails: the stale plain-text copy is removed (fails closed)" test ! -e "$PLAIN"
-check "second move fails: no temporary file left" bash -c "! compgen -G '$CONF/akam/*.new.*'"
+check "second move fails: no temporary file left" bash -c "! compgen -G '$CONF/openlsc/*.new.*'"
 fresh_pair
 OLD_AUTH=$(cat "$FILE")
 OLD_PLAIN=$(cat "$PLAIN")
-env -i PATH="$FAILBIN" AKAM_ROOT="$ROOT" AKAM_TEST_FAIL_MV=rtsp_auth "${SHCMD[@]}" "$SCRIPT" set-creds <"$WORK/in" >"$OUT" 2>&1
+env -i PATH="$FAILBIN" OPENLSC_ROOT="$ROOT" OPENLSC_TEST_FAIL_MV=rtsp_auth "${SHCMD[@]}" "$SCRIPT" set-creds <"$WORK/in" >"$OUT" 2>&1
 RC=$?
 check "first move fails: exit 1" test "$RC" = 1
 check "first move fails: both files untouched" test "$(cat "$FILE")" = "$OLD_AUTH" -a "$(cat "$PLAIN")" = "$OLD_PLAIN"
-check "first move fails: no temporary file left" bash -c "! compgen -G '$CONF/akam/*.new.*'"
+check "first move fails: no temporary file left" bash -c "! compgen -G '$CONF/openlsc/*.new.*'"
 
 SLOWBIN=$WORK/slowbin
 mkdir -p "$SLOWBIN"
@@ -375,7 +397,7 @@ for a in md5sum mv chmod mkdir rm stty cat ls; do ln -sf "$BIN/$a" "$SLOWBIN/$a"
 ln -sf "$(command -v sleep)" "$SLOWBIN/sleep"
 for sig in TERM INT HUP; do
     rm -f "$WORK/staged.marker"
-    env -i PATH="$SLOWBIN" AKAM_ROOT="$ROOT" "${SHCMD[@]}" "$SCRIPT" set-creds <"$WORK/in" >"$OUT" 2>&1 &
+    env -i PATH="$SLOWBIN" OPENLSC_ROOT="$ROOT" "${SHCMD[@]}" "$SCRIPT" set-creds <"$WORK/in" >"$OUT" 2>&1 &
     SPID=$!
     for _ in $(seq 1 100); do [ -e "$WORK/staged.marker" ] && break; sleep 0.05; done
     has_tmp_now=0
@@ -391,9 +413,9 @@ rm -f "$PLAIN" "$FILE"
 
 # --- 8. read-only CONFIG: a clear error, no partial file ----------------------
 if [ "$(id -u)" != 0 ]; then
-    rm -rf "$CONF/akam"
+    rm -rf "$CONF/openlsc"
     chmod 555 "$CONF"
-    feed "u:akam:$good
+    feed "u:openlsc:$good
 "
     run "$WORK/in" set-hash
     check "read-only CONFIG: exit 1" test "$RC" = 1

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host test of tools/hw_tests/stock_capture.sh against a fake camera root ($AKAM_ROOT) with
+# Host test of tools/hw_tests/stock_capture.sh against a fake camera root ($OPENLSC_ROOT) with
 # stub mount/umount/pidof and a fake watchdog that respawns "anyka_ipc". The script runs under
 # the pinned BusyBox ash with a PATH made only of applets the camera's BusyBox 1.30.1 has
 # (no tr, mktemp, nohup). Checks: stock verification, wrapper/LD_PRELOAD set-up, only
@@ -11,10 +11,10 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 SCRIPT=$REPO/tools/hw_tests/stock_capture.sh
 
-if [ -n "${AKAM_BUSYBOX:-}" ]; then SHCMD=("$AKAM_BUSYBOX" sh)
+if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SHCMD=("$OPENLSC_BUSYBOX" sh)
 elif command -v busybox >/dev/null 2>&1; then SHCMD=(busybox sh)
 else echo "skip: no BusyBox (run tools/build/bootstrap.sh)"; exit 0; fi
-BB=${AKAM_BUSYBOX:-$(command -v busybox)}
+BB=${OPENLSC_BUSYBOX:-$(command -v busybox)}
 
 WORK=$(mktemp -d)
 FAKEPIDS=()
@@ -80,44 +80,44 @@ cat >"$BIN/mount" <<'EOF'
 # stub: mount --bind SRC DST on the fake root (copies content, keeps a stack to undo it)
 PATH=/usr/bin:/bin
 [ "$1" = "--bind" ] || exit 1
-src=$2; dst=$3; lp=${dst#"$AKAM_ROOT"}
-echo "mount $lp" >>"$AKAM_ROOT/tmp/mount.log"
+src=$2; dst=$3; lp=${dst#"$OPENLSC_ROOT"}
+echo "mount $lp" >>"$OPENLSC_ROOT/tmp/mount.log"
 key=$(echo "$lp" | sed 's,/,_,g')
 if [ -d "$src" ]; then
     cp -a "$src"/. "$dst"/ || exit 1
 else
-    n=$(ls "$AKAM_ROOT/tmp/stubstack" | grep -c "^$key\.")
-    cp -p "$dst" "$AKAM_ROOT/tmp/stubstack/$key.$n"
-    cp "$src" "$dst"; touch -r "$AKAM_ROOT/tmp/stubstack/$key.$n" "$dst"
+    n=$(ls "$OPENLSC_ROOT/tmp/stubstack" | grep -c "^$key\.")
+    cp -p "$dst" "$OPENLSC_ROOT/tmp/stubstack/$key.$n"
+    cp "$src" "$dst"; touch -r "$OPENLSC_ROOT/tmp/stubstack/$key.$n" "$dst"
 fi
-echo "/dev/mmcblk0p1 $lp vfat rw 0 0" >>"$AKAM_ROOT/proc/mounts"
+echo "/dev/mmcblk0p1 $lp vfat rw 0 0" >>"$OPENLSC_ROOT/proc/mounts"
 EOF
 cat >"$BIN/umount" <<'EOF'
 #!/bin/sh
 PATH=/usr/bin:/bin
 [ "$1" = "-l" ] && shift
-dst=$1; lp=${dst#"$AKAM_ROOT"}
-[ -e "$AKAM_ROOT/tmp/umount.fail" ] && [ "$lp" = /usr/bin/anyka_ipc ] && exit 1
-echo "umount $lp" >>"$AKAM_ROOT/tmp/mount.log"
+dst=$1; lp=${dst#"$OPENLSC_ROOT"}
+[ -e "$OPENLSC_ROOT/tmp/umount.fail" ] && [ "$lp" = /usr/bin/anyka_ipc ] && exit 1
+echo "umount $lp" >>"$OPENLSC_ROOT/tmp/mount.log"
 key=$(echo "$lp" | sed 's,/,_,g')
-grep -v "^[^ ]* $lp " "$AKAM_ROOT/proc/mounts" >"$AKAM_ROOT/proc/mounts.new" || true
-last=$(grep -n "^[^ ]* $lp " "$AKAM_ROOT/proc/mounts" | tail -n 1 | cut -d: -f1)
+grep -v "^[^ ]* $lp " "$OPENLSC_ROOT/proc/mounts" >"$OPENLSC_ROOT/proc/mounts.new" || true
+last=$(grep -n "^[^ ]* $lp " "$OPENLSC_ROOT/proc/mounts" | tail -n 1 | cut -d: -f1)
 [ -n "$last" ] || exit 1
-awk -v n="$last" 'NR != n' "$AKAM_ROOT/proc/mounts" >"$AKAM_ROOT/proc/mounts.new"
-mv "$AKAM_ROOT/proc/mounts.new" "$AKAM_ROOT/proc/mounts"
+awk -v n="$last" 'NR != n' "$OPENLSC_ROOT/proc/mounts" >"$OPENLSC_ROOT/proc/mounts.new"
+mv "$OPENLSC_ROOT/proc/mounts.new" "$OPENLSC_ROOT/proc/mounts"
 if [ -d "$dst" ]; then rm -rf "$dst"/*; mkdir -p "$dst"; exit 0; fi
-top=$(ls "$AKAM_ROOT/tmp/stubstack" | grep "^$key\." | sort | tail -n 1)
+top=$(ls "$OPENLSC_ROOT/tmp/stubstack" | grep "^$key\." | sort | tail -n 1)
 if [ -n "$top" ]; then
-    cp "$AKAM_ROOT/tmp/stubstack/$top" "$dst"; touch -r "$AKAM_ROOT/tmp/stubstack/$top" "$dst"
-    rm -f "$AKAM_ROOT/tmp/stubstack/$top"
+    cp "$OPENLSC_ROOT/tmp/stubstack/$top" "$dst"; touch -r "$OPENLSC_ROOT/tmp/stubstack/$top" "$dst"
+    rm -f "$OPENLSC_ROOT/tmp/stubstack/$top"
 fi
 exit 0
 EOF
 cat >"$BIN/pidof" <<'EOF'
 #!/bin/sh
 case $1 in
-    anyka_ipc) cat "$AKAM_ROOT/tmp/ipc.pid" 2>/dev/null ;;
-    watchdog)  cat "$AKAM_ROOT/tmp/wd.pid" ;;
+    anyka_ipc) cat "$OPENLSC_ROOT/tmp/ipc.pid" 2>/dev/null ;;
+    watchdog)  cat "$OPENLSC_ROOT/tmp/wd.pid" ;;
     *) exit 1 ;;
 esac
 EOF
@@ -143,7 +143,7 @@ cat >"$WORK/respawn.sh" <<'EOF'
 # the "watchdog": respawn anyka_ipc when it dies; with the wrapper in place the new process
 # "has the hook" (its maps show stock_hook.so and it writes a first log line).
 PATH=/usr/bin:/bin
-R=$AKAM_ROOT
+R=$OPENLSC_ROOT
 while :; do
     pid=$(cat "$R/tmp/ipc.pid" 2>/dev/null)
     if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
@@ -164,14 +164,14 @@ while :; do
 done
 EOF
 chmod +x "$WORK/respawn.sh"
-env PATH=$HOSTBIN AKAM_ROOT="$R" "$WORK/respawn.sh" &
+env PATH=$HOSTBIN OPENLSC_ROOT="$R" "$WORK/respawn.sh" &
 FAKEPIDS+=($!)
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$R/tmp/ipc.pid" ] && break; sleep 0.3; done
 IPC0=$(cat "$R/tmp/ipc.pid")
 
 XENV=()    # extra environment for runscript (name=value ...)
 runscript() { # args -> script args; output in $WORK/out.txt
-    env -i PATH="$BIN" AKAM_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 "${XENV[@]+${XENV[@]}}" \
+    env -i PATH="$BIN" OPENLSC_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 "${XENV[@]+${XENV[@]}}" \
         STOCK_CAPTURE_WAIT=15 STOCK_CAPTURE_MIN_FREE_KB=1 STOCK_CAPTURE_MIN_SECS=1 "${SHCMD[@]}" "$SCRIPT" "$@" >"$WORK/out.txt" 2>&1
 }
 
@@ -195,7 +195,7 @@ SHA=$STOCK_SHA_SAVE
 
 touch "$R/usr/bin/ak_rtsp"
 runscript check; rc=$?
-if [ "$rc" -ne 0 ]; then ok "an Akam camera is refused"; else ko "ak_rtsp present but check passed"; fi
+if [ "$rc" -ne 0 ]; then ok "an OpenLSC camera is refused"; else ko "ak_rtsp present but check passed"; fi
 rm -f "$R/usr/bin/ak_rtsp"
 
 # --- full run ------------------------------------------------------------------------------------
@@ -273,7 +273,7 @@ if [ "$rc" -eq 2 ]; then ok "a malformed --phase is refused"; else ko "--phase a
 if [ ! -d "$R/tmp/sd/stock_capture/run03" ]; then ok "refused runs create no folder"; else ko "a refused run made run03"; fi
 
 # --- a day/night run: default 300 s, prompts at 60 s and 180 s listed up front; then SIGTERM -----------------
-env -i PATH="$BIN" AKAM_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
+env -i PATH="$BIN" OPENLSC_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
     STOCK_CAPTURE_MIN_FREE_KB=1 STOCK_CAPTURE_MIN_SECS=1 "${SHCMD[@]}" "$SCRIPT" run --daynight >"$WORK/dn.txt" 2>&1 &
 SP=$!
 for _ in $(seq 1 40); do grep -q 'Capturing for' "$WORK/dn.txt" 2>/dev/null && break; sleep 0.5; done
@@ -287,7 +287,7 @@ RUN3=$R/tmp/sd/stock_capture/run03
 has "a signal is recorded in run.meta" '^status=signal$' "$RUN3/run.meta"
 
 # --- the camera reboots DURING a run: simulated by SIGKILL of the script (no restore, no status) ------------
-env -i PATH="$BIN" AKAM_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
+env -i PATH="$BIN" OPENLSC_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
     STOCK_CAPTURE_MIN_FREE_KB=1 STOCK_CAPTURE_MIN_SECS=1 "${SHCMD[@]}" "$SCRIPT" run 60 >"$WORK/kill.txt" 2>&1 &
 SP=$!
 for _ in $(seq 1 40); do grep -q 't=3s' "$WORK/kill.txt" 2>/dev/null && break; sleep 0.5; done
@@ -313,7 +313,7 @@ if command -v python3 >/dev/null 2>&1; then
     python3 -I - "$BB" "$SCRIPT" "$BIN" "$R" "$SHA" >"$WORK/pty.txt" 2>&1 <<'PYEOF'
 import os, pty, sys, time, select
 bb, script, binp, root, sha = sys.argv[1:6]
-env = {"PATH": binp, "AKAM_ROOT": root, "STOCK_CAPTURE_SHA": sha, "STOCK_CAPTURE_TICK": "1",
+env = {"PATH": binp, "OPENLSC_ROOT": root, "STOCK_CAPTURE_SHA": sha, "STOCK_CAPTURE_TICK": "1",
        "STOCK_CAPTURE_WAIT": "15", "STOCK_CAPTURE_MIN_FREE_KB": "1", "STOCK_CAPTURE_MIN_SECS": "1"}
 pid, fd = pty.fork()
 if pid == 0:
@@ -346,7 +346,7 @@ PYEOF
 fi
 
 # --- restore on a signal ----------------------------------------------------------------------------
-env -i PATH="$BIN" AKAM_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
+env -i PATH="$BIN" OPENLSC_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
     STOCK_CAPTURE_MIN_FREE_KB=1 STOCK_CAPTURE_MIN_SECS=1 "${SHCMD[@]}" "$SCRIPT" run 60 >"$WORK/sig.txt" 2>&1 &
 SP=$!
 for _ in $(seq 1 40); do grep -q 'Capturing for' "$WORK/sig.txt" 2>/dev/null && break; sleep 0.5; done
@@ -358,7 +358,7 @@ if kill -0 "$WDPID" 2>/dev/null; then ok "watchdog still alive after the signal"
 
 # a wrapper that cannot be unmounted: nothing else is removed, a second restore finishes the job
 touch "$R/tmp/umount.fail"
-env -i PATH="$BIN" AKAM_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
+env -i PATH="$BIN" OPENLSC_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
     STOCK_CAPTURE_MIN_FREE_KB=1 STOCK_CAPTURE_MIN_SECS=1 "${SHCMD[@]}" "$SCRIPT" run 60 >"$WORK/sig2.txt" 2>&1 &
 SP=$!
 for _ in $(seq 1 40); do grep -q 'Capturing for' "$WORK/sig2.txt" 2>/dev/null && break; sleep 0.5; done
@@ -487,7 +487,7 @@ kill -INT "$CPID" 2>/dev/null
 sleep 1
 if kill -0 "$CPID" 2>/dev/null; then ok "a stray SIGINT does not kill the detached run"; else ko "the detached run died of SIGINT"; fi
 # watch: follows the run to its end, shows the prompt as a banner
-timeout 90 env -i PATH="$BIN" AKAM_ROOT="$R" "${SHCMD[@]}" "$SCRIPT" watch >"$WORK/watch.txt" 2>&1; rc=$?
+timeout 90 env -i PATH="$BIN" OPENLSC_ROOT="$R" "${SHCMD[@]}" "$SCRIPT" watch >"$WORK/watch.txt" 2>&1; rc=$?
 if [ "$rc" -eq 0 ]; then ok "watch ends with the run (exit 0)"; else ko "watch exit $rc"; fi
 has "watch prints short progress lines" '^  t=[0-9]+/14 s  anyka_ipc alive' "$WORK/watch.txt"
 has "watch shows the prompt as a banner" '>>>>>>>>>> t=[0-9]+s: COVER NOW <<<<<<<<<<' "$WORK/watch.txt"
@@ -514,7 +514,7 @@ if command -v python3 >/dev/null 2>&1; then
     python3 -I - "$BB" "$SCRIPT" "$BIN" "$R" >"$WORK/ctrlc.txt" 2>&1 <<'PYEOF'
 import os, signal, subprocess, sys, time
 bb, script, binp, root = sys.argv[1:5]
-env = {"PATH": binp, "AKAM_ROOT": root}
+env = {"PATH": binp, "OPENLSC_ROOT": root}
 p = subprocess.Popen([bb, "sh", script, "watch"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                      preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
 time.sleep(3.5)
@@ -560,7 +560,7 @@ runscript status
 has "a recycled pid of another program is still STALE" 'state     : STALE' "$WORK/out.txt"
 # restore must survive the hang-up of the session that typed it: it restarts anyka_ipc, and the stock
 # app then kills telnetd (a half-done restore would leave the stale state, and the next one hangs up again)
-env -i PATH="$BIN" AKAM_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
+env -i PATH="$BIN" OPENLSC_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
     STOCK_CAPTURE_MIN_FREE_KB=1 STOCK_CAPTURE_MIN_SECS=1 "${SHCMD[@]}" "$SCRIPT" restore >"$WORK/out.txt" 2>&1 &
 SP=$!
 sleep 0.4
@@ -578,7 +578,7 @@ has "status says the camera REBOOTED when its uptime is below the last heartbeat
 echo "12.34 5.67" >"$R/proc/uptime"
 
 # a lost telnet session in a FOREGROUND run: HUP still restores (that is the failure --detach avoids)
-env -i PATH="$BIN" AKAM_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
+env -i PATH="$BIN" OPENLSC_ROOT="$R" STOCK_CAPTURE_SHA="$SHA" STOCK_CAPTURE_TICK=1 STOCK_CAPTURE_WAIT=15 \
     STOCK_CAPTURE_MIN_FREE_KB=1 STOCK_CAPTURE_MIN_SECS=1 "${SHCMD[@]}" "$SCRIPT" run 60 >"$WORK/hup.txt" 2>&1 &
 SP=$!
 wait_for "$WORK/hup.txt" 'Capturing for'

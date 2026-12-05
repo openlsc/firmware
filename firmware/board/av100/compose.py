@@ -7,9 +7,9 @@ entry by entry, so kept files keep their exact bytes and metadata:
     links (iot, fota, ota, upmtd, param, factory, ao, app_watchdog), app_media and its data (svp_param.bin,
     ak_font_16.bin), minota, and the SD OTA, test_shell, sleep and factory scripts;
   - replaces bin/main.sh and sbin/reboot (stock ran "iot reset" through app_boot) from overlay/;
-  - with --npu, keeps app_media and svp_param.bin as data in usr/lib/akam_npu/ and adds usr/bin/akam_npu (person detection);
-  - adds usr/bin/ak_rtsp, usr/bin/hbfeed, usr/bin/osl (fallback deep sleep), usr/share/akam/erased-128k, etc/akam/rescue.md5 and etc/akam/image;
-  - adds usr/bin/akam-verify and etc/akam/release.pub (the OTA signature check, run by overlay/usr/bin/akam-ota);
+  - with --npu, keeps app_media and svp_param.bin as data in usr/lib/openlsc_npu/ and adds usr/bin/openlsc_npu (person detection);
+  - adds usr/bin/ak_rtsp, usr/bin/hbfeed, usr/bin/osl (fallback deep sleep), usr/share/openlsc/erased-128k, etc/openlsc/rescue.md5 and etc/openlsc/image;
+  - adds usr/bin/openlsc-verify and etc/openlsc/release.pub (the OTA signature check, run by overlay/usr/bin/openlsc-ota);
   - adds sbin/fsck.fat and sbin/fsck.exfat (--fsck) for the SD card repair.
 The kernel modules, app_fast, the ISP tuning file and the fast-start parameters stay as stock.
 
@@ -18,7 +18,7 @@ Inputs: the stock partitions come ONLY from --partitions, a directory with the o
 the verified stock firmware below; nothing proprietary ships with OpenLSC. The OpenLSC programs default to their
 build outputs in this repository (each can be given explicitly instead):
   firmware/core/ak_rtsp-av100          make -C firmware/core av100
-  firmware/verify/akam-verify          make -C firmware/verify
+  firmware/verify/openlsc-verify          make -C firmware/verify
   dist/camera-relay/camera-relay       firmware/relay/build_camera_relay.sh
   dist/aux/hbfeed, dist/aux/osl        firmware/aux/build.sh
   dist/aux/fsck/fsck.{fat,exfat}       firmware/aux/fsck/build-fsck.sh (--fsck "" leaves them out)
@@ -29,7 +29,7 @@ Outputs (default: build/av100/app2-candidate/, git-ignored; it holds proprietary
   CONFIG.bin      131,072 bytes of 0xFF for 0x3A4000 (mounts as an empty JFFS2; the stock Tuya data is in the backup)
   flash-full.bin  the stock 8 MiB dump with only APP2 and CONFIG replaced, plus layout.txt for flashrom
   ramfs/          the new initrd, unpacked as newc members (for review)
-  card-flash/     card contents for the one-shot installer (test_shell/go, flash/, akam/)
+  card-flash/     card contents for the one-shot installer (test_shell/go, flash/, openlsc/)
   card-rehearsal/ card contents for the rehearsal on a stock boot (no flash writes)
   MANIFEST.txt    input and output hashes, the file changes and the size checks
 
@@ -67,9 +67,9 @@ REMOVE = {
     "bin/check_minota.sh", "bin/check_sleep.sh", "bin/factory_powor_off.sh", "sbin/svp_param.bin",
     "sbin/ak_font_16.bin",
 }
-# Kept for person detection (--npu) as data under usr/lib/akam_npu, not as programs: the AV100 helper maps app_media
+# Kept for person detection (--npu) as data under usr/lib/openlsc_npu, not as programs: the AV100 helper maps app_media
 # at its link addresses and calls its NPU code (docs/av100/npu.md).
-NPU_KEEP = {"bin/app_media": "usr/lib/akam_npu/app_media", "sbin/svp_param.bin": "usr/lib/akam_npu/svp_param.bin"}
+NPU_KEEP = {"bin/app_media": "usr/lib/openlsc_npu/app_media", "sbin/svp_param.bin": "usr/lib/openlsc_npu/svp_param.bin"}
 RAMFS = "ramfs4.cpio.lz4"
 EPOCH = int(os.environ.get("SOURCE_DATE_EPOCH", "1764633600"))  # 2025-12-02, fixed for reproducible output
 
@@ -150,7 +150,7 @@ def secret_values(paths):
 
 
 def release_pub(path):
-    """A release public key file: 64 lowercase hex digits and a newline (akam-sign keygen writes it so)."""
+    """A release public key file: 64 lowercase hex digits and a newline (openlsc-sign keygen writes it so)."""
     b = path.read_bytes()
     if len(b) != 65 or b[64:] != b"\n" or any(c not in b"0123456789abcdef" for c in b[:64]):
         raise SystemExit(f"{path}: not a release public key (64 hex digits)")
@@ -168,20 +168,20 @@ def main():
     ap.add_argument("--osl", type=Path, default=REPO / "dist/aux/osl", help="firmware/aux/build.sh: usr/bin/osl")
     ap.add_argument("--relay", type=Path, default=REPO / "dist/camera-relay/camera-relay",
                     help="camera relay client (firmware/relay/build_camera_relay.sh): usr/bin/camera-relay")
-    ap.add_argument("--verify", type=Path, default=REPO / "firmware/verify/akam-verify",
-                    help="akam-verify (static ARM, make -C firmware/verify): usr/bin/akam-verify, run by akam-ota "
+    ap.add_argument("--verify", type=Path, default=REPO / "firmware/verify/openlsc-verify",
+                    help="openlsc-verify (static ARM, make -C firmware/verify): usr/bin/openlsc-verify, run by openlsc-ota "
                          "before an OTA write")
     ap.add_argument("--release-pub", type=Path, default=REPO / "keys/release-ed25519.pub",
-                    help="release public key (64 hex digits): etc/akam/release.pub")
+                    help="release public key (64 hex digits): etc/openlsc/release.pub")
     ap.add_argument("--release-next-pub", type=Path,
-                    help="the next release key during a key change: etc/akam/release.next.pub")
+                    help="the next release key during a key change: etc/openlsc/release.next.pub")
     ap.add_argument("--relay-certs", type=Path,
                     help="directory with renewed relay certificates for the camera's existing key: its ca.pem and "
-                         "camera.pem (public certificates only, no key) go into the image as etc/akam/relay/{ca.pem,cert.pem} "
+                         "camera.pem (public certificates only, no key) go into the image as etc/openlsc/relay/{ca.pem,cert.pem} "
                          "and replace the camera's once (main.sh step 6c)")
     ap.add_argument("--npu", type=Path,
-                    help="person detection: the akam_npu build of firmware/aux/npu-av100/build.sh. Keeps stock app_media and svp_param.bin as data "
-                         "in usr/lib/akam_npu/ (the helper maps them; nothing runs app_media) and adds usr/bin/akam_npu")
+                    help="person detection: the openlsc_npu build of firmware/aux/npu-av100/build.sh. Keeps stock app_media and svp_param.bin as data "
+                         "in usr/lib/openlsc_npu/ (the helper maps them; nothing runs app_media) and adds usr/bin/openlsc_npu")
     ap.add_argument("--fsck", type=lambda s: Path(s) if s else None, default=REPO / "dist/aux/fsck",
                     help="directory with static fsck.fat and fsck.exfat (dosfstools 4.2, exfatprogs 1.2.6, built with the "
                          "time32 shim by firmware/aux/fsck/build-fsck.sh): sbin/fsck.fat, sbin/fsck.exfat, for ak_rtsp's SD "
@@ -205,11 +205,11 @@ def main():
     hb = check_binary(a.hbfeed, "hbfeed", 200_000)
     osl = check_binary(a.osl, "osl", 200_000)
     relay = check_binary(a.relay, "camera-relay", 500_000)
-    verify = check_binary(a.verify, "akam-verify", 100_000)
-    keys = [("etc/akam/release.pub", release_pub(a.release_pub), 0o100644)]
+    verify = check_binary(a.verify, "openlsc-verify", 100_000)
+    keys = [("etc/openlsc/release.pub", release_pub(a.release_pub), 0o100644)]
     if a.release_next_pub:
-        keys.append(("etc/akam/release.next.pub", release_pub(a.release_next_pub), 0o100644))
-    npu = check_binary(a.npu, "akam_npu", 50_000) if a.npu else None
+        keys.append(("etc/openlsc/release.next.pub", release_pub(a.release_next_pub), 0o100644))
+    npu = check_binary(a.npu, "openlsc_npu", 50_000) if a.npu else None
     fsck_files = [("sbin/" + n, check_binary(a.fsck / n, n, 400_000), 0o100755) for n in ("fsck.fat", "fsck.exfat")] \
         if a.fsck else []
     overlay = {str(p.relative_to(HERE / "overlay")): p.read_bytes()
@@ -233,7 +233,7 @@ def main():
     if missing:
         raise SystemExit(f"stock initrd lacks {sorted(missing)}")
 
-    gone = REMOVE  # names that leave their place (removed, or moved to usr/lib/akam_npu)
+    gone = REMOVE  # names that leave their place (removed, or moved to usr/lib/openlsc_npu)
     kept = [e for e in ents if e["name"] not in gone]
     dangling = [e["name"] for e in kept if (e["mode"] >> 12) == 0o12 and
                 os.path.normpath(os.path.join(os.path.dirname(e["name"]), e["data"].decode())) in gone]
@@ -258,24 +258,24 @@ def main():
             blob = (a.relay_certs / src).read_bytes()
             if b"PRIVATE KEY" in blob or blob.count(b"BEGIN CERTIFICATE") != 1:
                 raise SystemExit(f"--relay-certs {src}: expected exactly one certificate and no key")
-            certs.append(("etc/akam/relay/" + dst, blob, 0o100644))
+            certs.append(("etc/openlsc/relay/" + dst, blob, 0o100644))
     npu_files = []
     if npu:
         npu_files = [(dst, byname[src]["data"], 0o100644) for src, dst in NPU_KEEP.items()]
-        npu_files.append(("usr/bin/akam_npu", npu, 0o100755))
-    for d in ("usr/share", "usr/share/akam", "etc/akam") + (("etc/akam/relay",) if certs else ()) + \
-             (("usr/lib", "usr/lib/akam_npu") if npu else ()):
+        npu_files.append(("usr/bin/openlsc_npu", npu, 0o100755))
+    for d in ("usr/share", "usr/share/openlsc", "etc/openlsc") + (("etc/openlsc/relay",) if certs else ()) + \
+             (("usr/lib", "usr/lib/openlsc_npu") if npu else ()):
         if d not in have:
             kept.append(entry(d, b"", 0o40755, ino)); ino += 1; added.append(d + "/")
     for name, blob, mode in (("usr/bin/ak_rtsp", ak, 0o100755), ("usr/bin/hbfeed", hb, 0o100755), ("usr/bin/osl", osl, 0o100755),
-                             ("usr/bin/camera-relay", relay, 0o100755), ("usr/bin/akam-verify", verify, 0o100755), *keys,
-                             ("usr/share/akam/erased-128k", b"\xff" * 0x20000, 0o100644),
-                             ("etc/akam/rescue.md5", allow, 0o100644), *certs, *npu_files, *fsck_files):
+                             ("usr/bin/camera-relay", relay, 0o100755), ("usr/bin/openlsc-verify", verify, 0o100755), *keys,
+                             ("usr/share/openlsc/erased-128k", b"\xff" * 0x20000, 0o100644),
+                             ("etc/openlsc/rescue.md5", allow, 0o100644), *certs, *npu_files, *fsck_files):
         kept.append(entry(name, blob, mode, ino)); ino += 1; added.append(name)
-    image_info = (f"LSC 3225730 akam AV100 image\nak_rtsp sha256 {sha(ak)}\nhbfeed sha256 {sha(hb)}\nosl sha256 {sha(osl)}\ncamera-relay sha256 {sha(relay)}\n"
+    image_info = (f"LSC 3225730 openlsc AV100 image\nak_rtsp sha256 {sha(ak)}\nhbfeed sha256 {sha(hb)}\nosl sha256 {sha(osl)}\ncamera-relay sha256 {sha(relay)}\n"
                   + "".join(f"{n} sha256 {sha(b)}\n" for n, b, _ in keys + certs + npu_files + fsck_files) +
                   f"main.sh sha256 {sha(main_sh)}\nbase APP2 sha256 {STOCK['APP2']}\n").encode()
-    kept.append(entry("etc/akam/image", image_info, 0o100644, ino)); added.append("etc/akam/image")
+    kept.append(entry("etc/openlsc/image", image_info, 0o100644, ino)); added.append("etc/openlsc/image")
     new_cpio = newc_write(kept)
     if [e["name"] for e in newc_read(new_cpio)] != [e["name"] for e in kept]:
         raise SystemExit("newc round trip failed")
@@ -352,10 +352,10 @@ def main():
         (cr / "rehearsal/MD5SUMS").write_text("".join(f"{md5(b)} {n}\n" for n, b in rfiles.items()))
         (cr / "test_shell/go").write_text((HERE / "card/go.rehearsal.in").read_text().replace("@FILES@", " ".join(rfiles)))
         for d in (cf, cr):
-            (d / "akam").mkdir()
+            (d / "openlsc").mkdir()
             for p in rescue:
-                (d / "akam" / ("rescue-" + p.name)).write_bytes(p.read_bytes())
-            (d / "akam/app2-stock.bin").write_bytes(stock_img)
+                (d / "openlsc" / ("rescue-" + p.name)).write_bytes(p.read_bytes())
+            (d / "openlsc/app2-stock.bin").write_bytes(stock_img)
         (work / "flash-full.bin").write_bytes(bytes(full))
         (work / "layout.txt").write_text("".join(f"{off:08x}:{off + size - 1:08x} {n}\n" for n, off, size in PARTS))
         removed = sorted(REMOVE)

@@ -71,7 +71,7 @@ static void test_varlen(void)
 static void test_utf8(void)
 {
     CHECK(mqtt_utf8_ok("", 0));
-    CHECK(mqtt_utf8_ok("akam/cam-01/status", 18));
+    CHECK(mqtt_utf8_ok("openlsc/cam-01/status", 21));
     CHECK(mqtt_utf8_ok("\xc3\xa9", 2));                       /* U+00E9 */
     CHECK(mqtt_utf8_ok("\xe2\x82\xac", 3));                   /* U+20AC */
     CHECK(mqtt_utf8_ok("\xf0\x9f\x98\x80", 4));               /* U+1F600 */

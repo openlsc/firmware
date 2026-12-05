@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2012,SC2016  # ls for modes and inodes, single-quoted commands for other shells
-# Host-side tests for tools/hw_tests/akam_hwcheck.sh. The script runs under
-# $SH_UNDER_TEST (default: "$AKAM_BUSYBOX sh", else "busybox sh", else "sh")
-# against a fake root ($AKAM_ROOT with proc/, etc/, mnt/, tmp/) and a
+# Host-side tests for tools/hw_tests/openlsc_hwcheck.sh. The script runs under
+# $SH_UNDER_TEST (default: "$OPENLSC_BUSYBOX sh", else "busybox sh", else "sh")
+# against a fake root ($OPENLSC_ROOT with proc/, etc/, mnt/, tmp/) and a
 # restricted PATH made of symlinks to host tools plus stubs. Nothing here
 # touches hardware.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-SCRIPT=$REPO/tools/hw_tests/akam_hwcheck.sh
+SCRIPT=$REPO/tools/hw_tests/openlsc_hwcheck.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif command -v busybox >/dev/null 2>&1; then SH_UNDER_TEST="busybox sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -54,7 +54,7 @@ mkroot() {
     mkproc "$r" 101 ak_rtsp 4321
     mkproc "$r" 104 wpa_supplicant 800
     mkproc "$r" 105 udhcpc 300
-    mkproc "$r" 106 "akam_klog" 200
+    mkproc "$r" 106 "openlsc_klog" 200
     echo 300 > "$r/proc/sys/kernel/random/entropy_avail"
     mkstat "$r" 101 ak_rtsp 100 50
     echo "cpu  1000 0 500 8000 0 0 0 0 0 0" > "$r/proc/stat"
@@ -65,7 +65,7 @@ mkroot() {
     printf 'Processor\t: ARM926EJ-S rev 5 (v5l)\nHardware\t: AK3918\n' > "$r/proc/cpuinfo"
     printf 'MemTotal: 60000 kB\nMemFree: 12000 kB\nCached: 9000 kB\n' > "$r/proc/meminfo"
     printf 'dev: size erasesize name\nmtd7: 00500000 00010000 "APP"\n' > "$r/proc/mtd"
-    echo "akam_net: start (pid 107, every 30s)" > "$r/tmp/akam_net.log"
+    echo "openlsc_net: start (pid 107, every 30s)" > "$r/tmp/openlsc_net.log"
 }
 # mkproc ROOT PID CMDLINE-with-spaces VMRSS
 mkproc() {
@@ -92,7 +92,7 @@ run() {
     name=$1; root=$2; sdir=$3; shift 3
     mkdir -p "$sdir"
     [ -e "$sdir/sleep" ] || stub "$sdir" sleep 'exit 0'
-    env -i PATH="$sdir:$BASEBIN" AKAM_ROOT="$root" HWCHECK_INTERVAL=0 HWCHECK_CPU_WINDOW=0 HWCHECK_NIGHT_INTERVAL=0 "${EXTRA_ENV[@]}" TMPDIR="$WORK" \
+    env -i PATH="$sdir:$BASEBIN" OPENLSC_ROOT="$root" HWCHECK_INTERVAL=0 HWCHECK_CPU_WINDOW=0 HWCHECK_NIGHT_INTERVAL=0 "${EXTRA_ENV[@]}" TMPDIR="$WORK" \
         "${SHCMD[@]}" "$SCRIPT" "$@" > "$WORK/$name.out" 2>&1
     RC=$?
 }
@@ -116,22 +116,22 @@ has "processes: telnetd absent" '^PASS +telnetd absent' "$WORK/t1.out"
 has "rss: ak_rtsp" 'ak_rtsp pid 101 VmRSS 4321 kB' "$WORK/t1.out"
 has "8091 LIST answered" '^PASS +8091 answered LIST' "$WORK/t1.out"
 # hostname section: script absent, then present with a stored name
-has "hostname: helper absent reported" 'akam_hostname.sh not installed' "$WORK/t1.out"
+has "hostname: helper absent reported" 'openlsc_hostname.sh not installed' "$WORK/t1.out"
 mkdir -p "$R1/usr/sbin" "$R1/sys/class/net/wlan0" "$R1/proc/sys/kernel"
-install -m 755 "$REPO/firmware/board/av130/akam_hostname.sh" "$R1/usr/sbin/akam_hostname.sh"
+install -m 755 "$REPO/firmware/board/av130/openlsc_hostname.sh" "$R1/usr/sbin/openlsc_hostname.sh"
 echo "aa:bb:cc:dd:12:34" > "$R1/sys/class/net/wlan0/address"
-echo "akam-1234" > "$R1/proc/sys/kernel/hostname"
+echo "openlsc-1234" > "$R1/proc/sys/kernel/hostname"
 run t1h "$R1" "$S1"
-has "hostname: default effective, nothing configured" 'hostname: effective akam-1234, configured none .*kernel akam-1234' "$WORK/t1h.out"
-mkdir -p "$R1/etc/config/akam"
-echo "cam-salon" > "$R1/etc/config/akam/hostname"
+has "hostname: default effective, nothing configured" 'hostname: effective openlsc-1234, configured none .*kernel openlsc-1234' "$WORK/t1h.out"
+mkdir -p "$R1/etc/config/openlsc"
+echo "cam-salon" > "$R1/etc/config/openlsc/hostname"
 run t1h2 "$R1" "$S1"
-has "hostname: configured name reported" 'effective cam-salon, configured cam-salon, kernel akam-1234' "$WORK/t1h2.out"
-has "hostname: kernel/effective mismatch warns" '^WARN +hostname: kernel name .akam-1234. differs' "$WORK/t1h2.out"
-rm -f "$R1/etc/config/akam/hostname" "$R1/usr/sbin/akam_hostname.sh"
+has "hostname: configured name reported" 'effective cam-salon, configured cam-salon, kernel openlsc-1234' "$WORK/t1h2.out"
+has "hostname: kernel/effective mismatch warns" '^WARN +hostname: kernel name .openlsc-1234. differs' "$WORK/t1h2.out"
+rm -f "$R1/etc/config/openlsc/hostname" "$R1/usr/sbin/openlsc_hostname.sh"
 has "maintenance flag absent" '^PASS +maintenance mode off' "$WORK/t1.out"
 has "entropy pass" '^PASS +entropy_avail=300' "$WORK/t1.out"
-has "akam log tail shown" 'akam_net: start' "$WORK/t1.out"
+has "openlsc log tail shown" 'openlsc_net: start' "$WORK/t1.out"
 has "cpuinfo fact" 'ARM926EJ-S' "$WORK/t1.out"
 has "mtd fact" 'mtd7: 00500000' "$WORK/t1.out"
 if [ "$RC" -eq 0 ]; then ok "healthy: exit 0"; else ko "healthy: exit $RC"; grep -E '^FAIL' "$WORK/t1.out"; fi
@@ -140,18 +140,18 @@ if [ "$RC" -eq 0 ]; then ok "healthy: exit 0"; else ko "healthy: exit $RC"; grep
 has "rtsp auth: disabled by default" '^INFO +RTSP auth: disabled' "$WORK/t1.out"
 has "talk: not offered without the password" '^INFO +talk: not offered' "$WORK/t1.out"
 R1B=$WORK/r1b; mkroot "$R1B"
-mkdir -p "$R1B/etc/config/akam"
-printf 'viewer:akam:0123456789abcdef0123456789abcdef\n' > "$R1B/etc/config/akam/rtsp_auth"
-chmod 600 "$R1B/etc/config/akam/rtsp_auth"
+mkdir -p "$R1B/etc/config/openlsc"
+printf 'viewer:openlsc:0123456789abcdef0123456789abcdef\n' > "$R1B/etc/config/openlsc/rtsp_auth"
+chmod 600 "$R1B/etc/config/openlsc/rtsp_auth"
 run t1b "$R1B" "$S1"
 has "rtsp auth: enabled, user shown" '^INFO +RTSP auth: enabled \(user viewer' "$WORK/t1b.out"
 has "talk: offered with the password" '^INFO +talk: offered' "$WORK/t1b.out"
 hasnt "rtsp auth: hash never printed" '0123456789abcdef0123456789abcdef' "$WORK/t1b.out"
 hasnt "rtsp auth: enabled is not a failure" '^FAIL.*RTSP' "$WORK/t1b.out"
-chmod 644 "$R1B/etc/config/akam/rtsp_auth"
+chmod 644 "$R1B/etc/config/openlsc/rtsp_auth"
 run t1c "$R1B" "$S1"
 has "rtsp auth: world-readable file warned" '^WARN +RTSP auth:.*readable by group/others' "$WORK/t1c.out"
-printf 'garbage\n' > "$R1B/etc/config/akam/rtsp_auth"
+printf 'garbage\n' > "$R1B/etc/config/openlsc/rtsp_auth"
 run t1d "$R1B" "$S1"
 has "rtsp auth: invalid file warned" '^WARN +RTSP auth: INVALID' "$WORK/t1d.out"
 if [ "$RC" -eq 0 ]; then ok "rtsp auth: an invalid file does not fail the check"; else ko "rtsp auth: invalid file made hwcheck fail (rc $RC)"; fi
@@ -205,19 +205,19 @@ if [ "$RC" -ne 0 ]; then ok "failures: exit 1"; else ko "failures: exit 0"; fi
 R6=$WORK/r6; mkroot "$R6"
 mkproc "$R6" 110 "telnetd -p 24 -l /bin/sh" 200
 tcp_line 00000000 24 >> "$R6/proc/net/tcp"
-: > "$R6/mnt/AKAM_MAINTENANCE"
+: > "$R6/mnt/OPENLSC_MAINTENANCE"
 run t6 "$R6" "$WORK/s6"
 has "maintenance: flag WARN" '^WARN +maintenance mode \(.*present\)' "$WORK/t6.out"
 has "maintenance: telnetd only WARN" '^WARN +telnetd running' "$WORK/t6.out"
 has "maintenance: port 24 only WARN" '^WARN +port 24 listening' "$WORK/t6.out"
 hasnt "maintenance: telnet is no FAIL" '^FAIL +(telnetd|port 24)' "$WORK/t6.out"
 
-# 6b. deprecated CAMYN_MAINTENANCE flag name (one release): maintenance + rename WARN
+# 6b. deprecated AKAM_MAINTENANCE flag name (Akam installs): maintenance + rename WARN
 R6B=$WORK/r6b; mkroot "$R6B"
-: > "$R6B/mnt/CAMYN_MAINTENANCE"
+: > "$R6B/mnt/AKAM_MAINTENANCE"
 run t6b "$R6B" "$WORK/s6b"
 has "legacy flag: maintenance WARN" '^WARN +maintenance mode \(.*present\)' "$WORK/t6b.out"
-has "legacy flag: deprecation WARN" '^WARN +DEPRECATED flag name CAMYN_MAINTENANCE: rename it to AKAM_MAINTENANCE' "$WORK/t6b.out"
+has "legacy flag: deprecation WARN" '^WARN +DEPRECATED flag name AKAM_MAINTENANCE: rename it to OPENLSC_MAINTENANCE' "$WORK/t6b.out"
 
 # 6c. vanishing PIDs: the files are "readable" ([ -r ] true) but opening them
 # fails (a unix socket gives ENXIO), as when a process exits between the test
@@ -347,7 +347,7 @@ run t25 "$R25" "$WORK/s20"
 has "port 80 open: FAIL" '^FAIL +port 80 listening' "$WORK/t25.out"
 R26=$WORK/r26; mkroot "$R26"; mkudp "$R26" 3702
 tcp_line 00000000 80 >> "$R26/proc/net/tcp"
-: > "$R26/mnt/AKAM_MAINTENANCE"
+: > "$R26/mnt/OPENLSC_MAINTENANCE"
 run t26 "$R26" "$WORK/s20"
 has "maintenance, 80 open: WARN" '^WARN +port 80 listening' "$WORK/t26.out"
 has "maintenance, 3702 bound: WARN" '^WARN +UDP 3702 bound' "$WORK/t26.out"
@@ -370,7 +370,7 @@ has "udp: SSDP port is a FAIL, owner unknown" '^FAIL +UDP 1900 bound \(\?\)' "$W
 if [ "$(grep -Ec '^FAIL +UDP 5353' "$WORK/t31.out")" = 1 ]; then ok "udp: a port bound twice is reported once"; else ko "udp: duplicate report"; fi
 if [ "$RC" -ne 0 ]; then ok "udp: an unexpected listener makes the exit status 1"; else ko "udp: exit status"; fi
 R32=$WORK/r32; mkroot "$R32"; mkudp "$R32" ""; udp_at "$R32" 1900
-: > "$R32/mnt/AKAM_MAINTENANCE"
+: > "$R32/mnt/OPENLSC_MAINTENANCE"
 run t32 "$R32" "$WORK/s20"
 has "udp: maintenance flag: WARN instead of FAIL" '^WARN +UDP 1900 bound' "$WORK/t32.out"
 hasnt "udp: maintenance flag: no FAIL" '^FAIL +UDP' "$WORK/t32.out"
@@ -384,7 +384,7 @@ run t34 "$R34" "$WORK/s20"
 has "udp6: an IPv6 listener is audited too" '^FAIL +UDP 5683 bound' "$WORK/t34.out"
 
 # kernel log reader: the filter passes, the stock klogd alone is WARN, nothing at all is WARN
-has "klog: the filter running is PASS" '^PASS +kernel log filter akam_klog running' "$WORK/t1.out"
+has "klog: the filter running is PASS" '^PASS +kernel log filter openlsc_klog running' "$WORK/t1.out"
 R35K=$WORK/r35k; mkroot "$R35K"; rm -rf "$R35K/proc/106"; mkproc "$R35K" 120 "klogd -n" 100
 run t35k "$R35K" "$WORK/s20"
 has "klog: stock klogd instead of the filter is WARN" '^WARN +stock klogd runs instead of the kernel log filter' "$WORK/t35k.out"
@@ -397,7 +397,7 @@ has "allow-list: healthy camera passes" '^PASS +all [0-9]+ processes are on the 
 R35=$WORK/r35; mkroot "$R35"
 mkproc "$R35" 140 "msgserver" 900; mkproc "$R35" 141 "/usr/bin/cmdserver" 900; mkproc "$R35" 142 "mdnsd -f" 100
 mkproc "$R35" 143 "syslogd -s 200 -b 3" 100; mkproc "$R35" 144 "klogd" 100; mkproc "$R35" 145 "/usr/bin/watchdog" 100
-mkproc "$R35" 146 "sh /usr/bin/ak_rtsp_wrapper.sh" 100; mkproc "$R35" 147 "sh /usr/sbin/akam_net.sh start" 100
+mkproc "$R35" 146 "sh /usr/bin/ak_rtsp_wrapper.sh" 100; mkproc "$R35" 147 "sh /usr/sbin/openlsc_net.sh start" 100
 mkproc "$R35" 148 "sh /etc/init.d/drop_caches.sh" 100; mkproc "$R35" 149 "sleep 60" 100; mkproc "$R35" 150 "-sh" 100
 mkproc "$R35" 151 "init" 100; mkproc "$R35" 152 "ntpd -n -q -p pool.ntp.org" 100
 mkdir -p "$R35/proc/160"; : > "$R35/proc/160/cmdline"     # a kernel thread: no cmdline, skipped
@@ -405,7 +405,7 @@ run t35 "$R35" "$WORK/s20"
 has "allow-list: msgserver is WARN vendor daemon, review" '^WARN +vendor daemon, review: msgserver \(pid 140\)' "$WORK/t35.out"
 has "allow-list: cmdserver (full path) is WARN vendor daemon, review" '^WARN +vendor daemon, review: cmdserver \(pid 141\)' "$WORK/t35.out"
 has "allow-list: an unknown daemon is WARN unexpected" '^WARN +unexpected process: mdnsd \(pid 142\)' "$WORK/t35.out"
-hasnt "allow-list: syslogd, klogd, watchdog, wrapper, akam_*, drop_caches, sleep, sh, init, ntpd are fine" 'unexpected process: (syslogd|klogd|watchdog|ak_rtsp_wrapper|akam_net|drop_caches|sleep|sh|init|ntpd)' "$WORK/t35.out"
+hasnt "allow-list: syslogd, klogd, watchdog, wrapper, openlsc_*, drop_caches, sleep, sh, init, ntpd are fine" 'unexpected process: (syslogd|klogd|watchdog|ak_rtsp_wrapper|openlsc_net|drop_caches|sleep|sh|init|ntpd)' "$WORK/t35.out"
 hasnt "allow-list: msgserver/cmdserver are not FAIL" '^FAIL +.*(msgserver|cmdserver)' "$WORK/t35.out"
 has "allow-list: summary counts what needs review" 'processes, 3 to review' "$WORK/t35.out"
 
@@ -455,25 +455,25 @@ tcp_conn "$R39" 40001 01 901
 run t39 "$R39" "$WORK/s20"
 has "mqtt off but an outbound connection: FAIL" '^FAIL +MQTT is off but ak_rtsp holds 1 outbound' "$WORK/t39.out"
 R40=$WORK/r40; mkroot "$R40"
-mkdir -p "$R40/etc/config/akam"; printf 'enabled=1\nhost=192.0.2.10\nport=1883\nuser=u\n' > "$R40/etc/config/akam/mqtt"
+mkdir -p "$R40/etc/config/openlsc"; printf 'enabled=1\nhost=192.0.2.10\nport=1883\nuser=u\n' > "$R40/etc/config/openlsc/mqtt"
 sock_of "$R40" 101 902 3
 tcp_conn "$R40" 40002 01 902
 run t40 "$R40" "$WORK/s20"
 has "mqtt on with one outbound connection: PASS" '^PASS +MQTT is on: ak_rtsp holds one outbound TCP connection' "$WORK/t40.out"
 hasnt "mqtt on: the password file and the host are not printed" '192\.0\.2\.10' "$WORK/t40.out"
 R41=$WORK/r41; mkroot "$R41"
-mkdir -p "$R41/etc/config/akam"; printf 'enabled=1\nhost=h\n' > "$R41/etc/config/akam/mqtt"
+mkdir -p "$R41/etc/config/openlsc"; printf 'enabled=1\nhost=h\n' > "$R41/etc/config/openlsc/mqtt"
 mkdir -p "$R41/proc/101/fd"
 run t41 "$R41" "$WORK/s20"
 has "mqtt on, no connection (backoff): WARN" '^WARN +MQTT is on but ak_rtsp holds no outbound' "$WORK/t41.out"
 R42=$WORK/r42; mkroot "$R42"
-mkdir -p "$R42/etc/config/akam"; printf 'enabled=1\nhost=h\n' > "$R42/etc/config/akam/mqtt"
+mkdir -p "$R42/etc/config/openlsc"; printf 'enabled=1\nhost=h\n' > "$R42/etc/config/openlsc/mqtt"
 sock_of "$R42" 101 903 3; sock_of "$R42" 101 904 4
 tcp_conn "$R42" 40003 01 903; tcp_conn "$R42" 40004 02 904
 run t42 "$R42" "$WORK/s20"
 has "mqtt on with two outbound connections: FAIL" '^FAIL +MQTT is on but ak_rtsp holds 2 outbound' "$WORK/t42.out"
 R43=$WORK/r43; mkroot "$R43"
-mkdir -p "$R43/etc/config/akam"; printf 'enabled=0\nhost=h\n' > "$R43/etc/config/akam/mqtt"
+mkdir -p "$R43/etc/config/openlsc"; printf 'enabled=0\nhost=h\n' > "$R43/etc/config/openlsc/mqtt"
 sock_of "$R43" 101 905 3
 tcp_conn "$R43" 40005 01 905
 run t43 "$R43" "$WORK/s20"

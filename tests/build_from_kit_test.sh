@@ -40,7 +40,7 @@ printf '#!/bin/sh\necho stub ak_rtsp\n' >"$S/ak_rtsp"
 printf '#!/bin/sh\necho stub flash_tool\n' >"$S/flash_tool"
 mkdir -p "$S/relay"
 printf '#!/bin/sh\necho stub camera-relay\n' >"$S/relay/camera-relay"
-printf '#!/bin/sh\necho stub akam-verify\n' >"$S/akam-verify"; chmod 755 "$S/akam-verify"
+printf '#!/bin/sh\necho stub openlsc-verify\n' >"$S/openlsc-verify"; chmod 755 "$S/openlsc-verify"
 printf 'Mbed TLS stub licence\n' >"$S/relay/LICENSE.mbedtls"
 printf 'smolrtsp stub licence\n' >"$S/smol/LICENSE"
 for d in slice99 metalang99 datatype99 interface99; do
@@ -54,13 +54,13 @@ chmod 755 "$S"/ak_rtsp "$S"/flash_tool "$S/relay/camera-relay" "$S"/gate_ok
 
 export SOURCE_DATE_EPOCH=1700000000
 export SMOLRTSP_DIR=$S/smol MUSL_COPYRIGHT=$S/COPYRIGHT ZIG_LICENSE=$S/ZIGLICENSE
-AKAM_KIT_NO_BUILD=1 AKAM_KIT_ALLOW_DIRTY=1 AKAM_KIT_VERSION=test1 AKAM_KIT_CHECK_TIME32=$S/gate_ok \
-    AK_RTSP_BIN=$S/ak_rtsp FLASH_TOOL_BIN=$S/flash_tool CAMERA_RELAY_BIN=$S/relay/camera-relay AKAM_VERIFY_BIN=$S/akam-verify \
+OPENLSC_KIT_NO_BUILD=1 OPENLSC_KIT_ALLOW_DIRTY=1 OPENLSC_KIT_VERSION=test1 OPENLSC_KIT_CHECK_TIME32=$S/gate_ok \
+    AK_RTSP_BIN=$S/ak_rtsp FLASH_TOOL_BIN=$S/flash_tool CAMERA_RELAY_BIN=$S/relay/camera-relay OPENLSC_VERIFY_BIN=$S/openlsc-verify \
     bash "$MAKE" --out "$WORK/kitout" >"$WORK/make.log" 2>&1 || { cat "$WORK/make.log"; exit 1; }
-TB=$WORK/kitout/akam-kit-lsc-indoor-1080p-ak3918-test1.tar.xz
+TB=$WORK/kitout/openlsc-kit-lsc-indoor-1080p-ak3918-test1.tar.xz
 mkdir -p "$WORK/kx"
 tar -xJf "$TB" -C "$WORK/kx"
-K=$WORK/kx/akam-kit-lsc-indoor-1080p-ak3918-test1
+K=$WORK/kx/openlsc-kit-lsc-indoor-1080p-ak3918-test1
 
 # rehash_kit <dir>: recompute MANIFEST file lines, supported_hardware_sha256 and SHA256SUMS
 # after a test edited a kit file (so that only the intended defect remains).
@@ -107,8 +107,8 @@ echo "== 1. kit mode equals source mode"
 SRCOUT=$WORK/src
 run_src() {
     mkdir -p "$SRCOUT"
-    (cd "$WORK" && env APP_EXTRACTED="$FIXTURE" FW_DIR="$SRCOUT" AK_RTSP_BIN="$S/ak_rtsp" CAMERA_RELAY_BIN="$S/relay/camera-relay" FLASH_TOOL_BIN="$S/flash_tool" AKAM_VERIFY_BIN="$S/akam-verify" \
-        AKAM_ALLOW_UNCHECKED_TIME64=1 bash "$BUILD") >"$SRCOUT.log" 2>&1
+    (cd "$WORK" && env APP_EXTRACTED="$FIXTURE" FW_DIR="$SRCOUT" AK_RTSP_BIN="$S/ak_rtsp" CAMERA_RELAY_BIN="$S/relay/camera-relay" FLASH_TOOL_BIN="$S/flash_tool" OPENLSC_VERIFY_BIN="$S/openlsc-verify" \
+        OPENLSC_ALLOW_UNCHECKED_TIME64=1 bash "$BUILD") >"$SRCOUT.log" 2>&1
 }
 check "source mode builds" run_src
 check "kit mode (directory) builds" run "$WORK/kitdir" --kit "$K" --allow-test-kit --allow-unsigned --i-understand-untested
@@ -118,18 +118,18 @@ KIT_IMG=$(image_of "$WORK/kitdir")
 TAR_IMG=$(image_of "$WORK/kittar")
 check "kit image is exactly $PART bytes" test "$(stat -c %s "$KIT_IMG")" = "$PART"
 sig() { # tree signature without the MANIFEST (it differs by design: the kit's own travels with the image)
-    (cd "$1" && find . -printf '%y %m %p -> %l\n' | LC_ALL=C sort && find . -type f ! -path ./local/akam/MANIFEST.txt -exec sha256sum {} + | LC_ALL=C sort -k2)
+    (cd "$1" && find . -printf '%y %m %p -> %l\n' | LC_ALL=C sort && find . -type f ! -path ./local/openlsc/MANIFEST.txt -exec sha256sum {} + | LC_ALL=C sort -k2)
 }
 unsquashfs -no-xattrs -d "$WORK/x_src" "$SRC_IMG" >/dev/null 2>&1 || true
 unsquashfs -no-xattrs -d "$WORK/x_kit" "$KIT_IMG" >/dev/null 2>&1 || true
 unsquashfs -no-xattrs -d "$WORK/x_tar" "$TAR_IMG" >/dev/null 2>&1 || true
-sig "$WORK/x_src" | grep -v 'local/akam/MANIFEST.txt' >"$WORK/sig.src"
-sig "$WORK/x_kit" | grep -v 'local/akam/MANIFEST.txt' >"$WORK/sig.kit"
-sig "$WORK/x_tar" | grep -v 'local/akam/MANIFEST.txt' >"$WORK/sig.tar"
+sig "$WORK/x_src" | grep -v 'local/openlsc/MANIFEST.txt' >"$WORK/sig.src"
+sig "$WORK/x_kit" | grep -v 'local/openlsc/MANIFEST.txt' >"$WORK/sig.kit"
+sig "$WORK/x_tar" | grep -v 'local/openlsc/MANIFEST.txt' >"$WORK/sig.tar"
 check "signature is not empty" test "$(wc -l <"$WORK/sig.src")" -gt 30
 check "kit image == source image (paths, modes, links, contents)" diff "$WORK/sig.src" "$WORK/sig.kit"
 check "kit tarball image == kit directory image" diff "$WORK/sig.kit" "$WORK/sig.tar"
-check "image MANIFEST.txt is the kit's MANIFEST.txt" cmp -s "$K/MANIFEST.txt" "$WORK/x_kit/local/akam/MANIFEST.txt"
+check "image MANIFEST.txt is the kit's MANIFEST.txt" cmp -s "$K/MANIFEST.txt" "$WORK/x_kit/local/openlsc/MANIFEST.txt"
 check "same compression as source mode" bash -c "[ \"\$(unsquashfs -s '$SRC_IMG' | grep -E '^(Compression|Block size)')\" = \"\$(unsquashfs -s '$KIT_IMG' | grep -E '^(Compression|Block size)')\" ]"
 check "report says kit mode, grade and authentication" bash -c "
     grep -q '^build mode: *kit' '$WORK/kitdir/build_report.txt' && grep -q 'kit_grade=test' '$WORK/kitdir/build_report.txt' &&
@@ -270,7 +270,7 @@ rm "$WORK/bk_nok/mtdblock4.bin"
 printf 'x' >"$WORK/bk_nok/mtdblock8.bin"
 refused "backup dir with mtdblock8 instead of mtdblock4: MTD layout refused" 'mtdblock4.bin is missing or empty' "$WORK/d5" --kit "$VK" --allow-test-kit --allow-unsigned --backup-dir "$WORK/bk_nok" --i-understand-untested
 check "stock fixture xz with several BCJ filters" mkstock bcj2 -comp xz -Xbcj x86,arm
-refused "  ... filters Akam cannot reproduce: refused" 'filter: x86, arm' "$WORK/d6" --kit "$K" --allow-test-kit --allow-unsigned --stock-app "$WORK/bk_bcj2/mtdblock7.bin" --i-understand-untested
+refused "  ... filters OpenLSC cannot reproduce: refused" 'filter: x86, arm' "$WORK/d6" --kit "$K" --allow-test-kit --allow-unsigned --stock-app "$WORK/bk_bcj2/mtdblock7.bin" --i-understand-untested
 # unsquashfs -s output we cannot parse must stop the build (never "no fingerprint, default xz")
 mkdir -p "$WORK/fakebin"
 REAL_UNSQ=$(command -v unsquashfs)

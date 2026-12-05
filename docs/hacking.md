@@ -1,6 +1,6 @@
 # Hacking guide: build, test and hack your camera
 
-For developers and tinkerers. To just install Akam, see the [README](../README.md).
+For developers and tinkerers. To just install OpenLSC, see the [README](../README.md).
 
 ## Repository layout
 
@@ -11,7 +11,7 @@ For developers and tinkerers. To just install Akam, see the [README](../README.m
 ├── firmware/
 │   ├── core/                     # the camera program (ak_rtsp), flash_tool, Makefile
 │   ├── common/                   # code shared by the camera binaries (time32 shim)
-│   ├── verify/                   # akam-verify / akam-sign (signed images), Monocypher
+│   ├── verify/                   # openlsc-verify / openlsc-sign (signed images), Monocypher
 │   ├── relay/                    # camera relay client (Mbed TLS)
 │   ├── smolrtsp/                 # SmolRTSP checkout fetched by bootstrap.sh (not tracked)
 │   └── board/
@@ -23,7 +23,7 @@ For developers and tinkerers. To just install Akam, see the [README](../README.m
     ├── build/                    # bootstrap.sh (pinned toolchain), check_host.sh, env.sh, deps.lock
     ├── ci/                       # local_check.sh, distro_check.sh, dev.Containerfile
     ├── flash_scripts/            # flash, restore, start_rtsp.sh
-    ├── hw_tests/                 # akam_hwcheck.sh, stock capture tools
+    ├── hw_tests/                 # openlsc_hwcheck.sh, stock capture tools
     ├── image/                    # assemble the image from the kit
     ├── release/                  # image signing
     └── sd/                       # microSD preparation (Linux)
@@ -34,7 +34,7 @@ For developers and tinkerers. To just install Akam, see the [README](../README.m
 | `ak_rtsp` | RTSP/RTP H.264 and audio server, control port 8091, MQTT | `firmware/core/` |
 | Camera scripts | Hostname, password, debug, NTP, MQTT, Wi-Fi supervisor | `firmware/board/av130/` |
 | Image builder | Patches **your own** APP dump, repacks, pads to 5 242 880 bytes | `firmware/board/av130/build_firmware.sh`, `tools/image/` |
-| Release kit | Prebuilt Akam binaries and scripts, signed | `kit/` ([kit](manual/kit.md)) |
+| Release kit | Prebuilt OpenLSC binaries and scripts, signed | `kit/` ([kit](manual/kit.md)) |
 
 ## Build from source
 
@@ -150,7 +150,7 @@ mount -t sysfs sysfs /sys
 mount -t jffs2 /dev/mtdblock6 /etc/config
 ```
 
-UART is optional for Akam but it is the safety net: it works with no network, and Akam never writes the boot loader,
+UART is optional for OpenLSC but it is the safety net: it works with no network, and OpenLSC never writes the boot loader,
 kernel or root file system, so this route should still work after a bad APP flash.
 
 ## Stock capture and reverse engineering

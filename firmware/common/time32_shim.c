@@ -54,15 +54,15 @@
 #include <sys/timerfd.h>
 #include <time.h>
 
-#define AKAM_NR_CLOCK_GETTIME32 263
-#define AKAM_NR_TIMERFD_CREATE 350
-#define AKAM_NR_TIMERFD_SETTIME32 353
-#define AKAM_NR_TIMERFD_GETTIME32 354
+#define OPENLSC_NR_CLOCK_GETTIME32 263
+#define OPENLSC_NR_TIMERFD_CREATE 350
+#define OPENLSC_NR_TIMERFD_SETTIME32 353
+#define OPENLSC_NR_TIMERFD_GETTIME32 354
 
 /* Marker used by the probe to tell whether the shim is linked in. */
-const int akam_time32_shim_active = 1;
+const int openlsc_time32_shim_active = 1;
 
-static inline long akam_svc4(long nr, long a, long b, long c, long d)
+static inline long openlsc_svc4(long nr, long a, long b, long c, long d)
 {
     register long r7 __asm__("r7") = nr;
     register long r0 __asm__("r0") = a;
@@ -76,14 +76,14 @@ static inline long akam_svc4(long nr, long a, long b, long c, long d)
     return r0;
 }
 
-static int akam_ret(long r)
+static int openlsc_ret(long r)
 {
     if ((unsigned long)r > (unsigned long)-4096L)
         return errno = (int)-r, -1;
     return (int)r;
 }
 
-static int akam_fits32(time_t s)
+static int openlsc_fits32(time_t s)
 {
     return s >= INT32_MIN && s <= INT32_MAX;
 }
@@ -95,13 +95,13 @@ int __clock_gettime(clockid_t clk, struct timespec *ts)
 
     if (!ts) /* the kernel would answer EFAULT; do not fault in user space */
         return errno = EFAULT, -1;
-    r = akam_svc4(AKAM_NR_CLOCK_GETTIME32, (long)clk, (long)ts32, 0, 0);
+    r = openlsc_svc4(OPENLSC_NR_CLOCK_GETTIME32, (long)clk, (long)ts32, 0, 0);
     if (r == 0) {
         ts->tv_sec = ts32[0];
         ts->tv_nsec = ts32[1];
         return 0;
     }
-    return akam_ret(r);
+    return openlsc_ret(r);
 }
 
 int clock_gettime(clockid_t clk, struct timespec *ts)
@@ -109,7 +109,7 @@ int clock_gettime(clockid_t clk, struct timespec *ts)
 
 int timerfd_create(int clockid, int flags)
 {
-    return akam_ret(akam_svc4(AKAM_NR_TIMERFD_CREATE, clockid, flags, 0, 0));
+    return openlsc_ret(openlsc_svc4(OPENLSC_NR_TIMERFD_CREATE, clockid, flags, 0, 0));
 }
 
 int timerfd_settime(int fd, int flags, const struct itimerspec *new_value,
@@ -120,21 +120,21 @@ int timerfd_settime(int fd, int flags, const struct itimerspec *new_value,
 
     if (!new_value)
         return errno = EFAULT, -1;
-    if (!akam_fits32(new_value->it_interval.tv_sec) ||
-        !akam_fits32(new_value->it_value.tv_sec))
+    if (!openlsc_fits32(new_value->it_interval.tv_sec) ||
+        !openlsc_fits32(new_value->it_value.tv_sec))
         return errno = ENOTSUP, -1;
     in32[0] = new_value->it_interval.tv_sec;
     in32[1] = new_value->it_interval.tv_nsec;
     in32[2] = new_value->it_value.tv_sec;
     in32[3] = new_value->it_value.tv_nsec;
-    r = akam_svc4(AKAM_NR_TIMERFD_SETTIME32, fd, flags, (long)in32, (long)old32);
+    r = openlsc_svc4(OPENLSC_NR_TIMERFD_SETTIME32, fd, flags, (long)in32, (long)old32);
     if (r == 0 && old_value) {
         old_value->it_interval.tv_sec = old32[0];
         old_value->it_interval.tv_nsec = old32[1];
         old_value->it_value.tv_sec = old32[2];
         old_value->it_value.tv_nsec = old32[3];
     }
-    return akam_ret(r);
+    return openlsc_ret(r);
 }
 
 int timerfd_gettime(int fd, struct itimerspec *cur)
@@ -144,14 +144,14 @@ int timerfd_gettime(int fd, struct itimerspec *cur)
 
     if (!cur)
         return errno = EFAULT, -1;
-    r = akam_svc4(AKAM_NR_TIMERFD_GETTIME32, fd, (long)cur32, 0, 0);
+    r = openlsc_svc4(OPENLSC_NR_TIMERFD_GETTIME32, fd, (long)cur32, 0, 0);
     if (r == 0) {
         cur->it_interval.tv_sec = cur32[0];
         cur->it_interval.tv_nsec = cur32[1];
         cur->it_value.tv_sec = cur32[2];
         cur->it_value.tv_nsec = cur32[3];
     }
-    return akam_ret(r);
+    return openlsc_ret(r);
 }
 
 #endif /* __arm__ && __linux__ */

@@ -1,23 +1,27 @@
 #!/bin/sh
-# akam_rtsp_auth.sh -- manage the optional RTSP Digest authentication of ak_rtsp.
+# openlsc_rtsp_auth.sh -- manage the optional RTSP Digest authentication of ak_rtsp.
 #
-# Installed as /usr/sbin/akam_rtsp_auth.sh (mode 755). Run it in a shell on the camera, as root:
-#   akam_rtsp_auth.sh status           enabled (user NAME, plain copy | no plain copy) | disabled | INVALID
-#   akam_rtsp_auth.sh show             the user name only ("user: NAME") or "disabled"
-#   akam_rtsp_auth.sh set USER         asks for the password twice, without echo (>= 8 chars)
-#   akam_rtsp_auth.sh set-creds        reads TWO lines on stdin, USER then PASSWORD (for a front end
+# Installed as /usr/sbin/openlsc_rtsp_auth.sh (mode 755). Run it in a shell on the camera, as root:
+#   openlsc_rtsp_auth.sh status           enabled (user NAME, plain copy | no plain copy) | disabled | INVALID
+#   openlsc_rtsp_auth.sh show             the user name only ("user: NAME") or "disabled"
+#   openlsc_rtsp_auth.sh set USER         asks for the password twice, without echo (>= 8 chars)
+#   openlsc_rtsp_auth.sh set-creds        reads TWO lines on stdin, USER then PASSWORD (for a front end
 #                                      that pipes them in: never in argv); writes the htdigest file
 #                                      AND the plain-text copy
-#   akam_rtsp_auth.sh set-hash         reads ONE line "USER:akam:HA1" on stdin (legacy; writes the
+#   openlsc_rtsp_auth.sh set-hash         reads ONE line "USER:openlsc:HA1" on stdin (legacy; writes the
 #                                      htdigest file only and removes the plain-text copy, which
-#                                      could no longer match)
-#   akam_rtsp_auth.sh disable          removes both files: no authentication any more
+#                                      could no longer match). "USER:akam:HA1", a hash made for an
+#                                      Akam install, is accepted too and keeps its realm.
+#   openlsc_rtsp_auth.sh disable          removes both files: no authentication any more
 # Exit status: 0 ok, 1 failure, 2 usage, 3 status/show found an INVALID file.
 #
-# The credentials are one line in /etc/config/akam/rtsp_auth (CONFIG partition,
+# The credentials are one line in /etc/config/openlsc/rtsp_auth (CONFIG partition,
 # persistent, mode 0600, directory 0700):
-#     USER:akam:HA1        HA1 = md5hex("USER:akam:PASSWORD"), 32 lowercase hex
-# A second file, /etc/config/akam/credentials (same mode and directory), holds the
+#     USER:openlsc:HA1        HA1 = md5hex("USER:openlsc:PASSWORD"), 32 lowercase hex
+# A camera migrated from an Akam install keeps its file with the realm akam (HA1 = md5hex("USER:akam:PASSWORD")):
+# ak_rtsp challenges with the realm of the file, so its clients go on working. status, show and the plain-text check
+# accept it; set and set-creds write a new line with the realm openlsc.
+# A second file, /etc/config/openlsc/credentials (same mode and directory), holds the
 # clear-text password for protocols that cannot work from the hash (none in the
 # image today; see firmware/core/cred.h):
 #     user=NAME
@@ -31,23 +35,24 @@
 # has no authentication and never touches them.
 #
 # POSIX sh for the camera's BusyBox 1.30.1: no tr, no mktemp, no stat (ls -ld instead). md5sum is a
-# BusyBox applet there. Paths are prefixed by $AKAM_ROOT (empty on the camera)
+# BusyBox applet there. Paths are prefixed by $OPENLSC_ROOT (empty on the camera)
 # so the host test can run the script in a fake root.
 
-AKAM_ROOT=${AKAM_ROOT:-}
-CONFIG_DIR=${AKAM_CONFIG_DIR:-$AKAM_ROOT/etc/config}
-AUTH_DIR=$CONFIG_DIR/akam
-AUTH_FILE=${AKAM_RTSP_AUTH_FILE:-$AUTH_DIR/rtsp_auth}
-PLAIN_FILE=${AKAM_CRED_FILE:-$AUTH_DIR/credentials}
-REALM=akam
+OPENLSC_ROOT=${OPENLSC_ROOT:-}
+CONFIG_DIR=${OPENLSC_CONFIG_DIR:-$OPENLSC_ROOT/etc/config}
+AUTH_DIR=$CONFIG_DIR/openlsc
+AUTH_FILE=${OPENLSC_RTSP_AUTH_FILE:-$AUTH_DIR/rtsp_auth}
+PLAIN_FILE=${OPENLSC_CRED_FILE:-$AUTH_DIR/credentials}
+REALM=openlsc
+OLD_REALM=akam          # realm of the credentials of Akam installs (accepted, never written by set/set-creds)
 MIN_PASS=8
 MAX_PASS=128
 USER_MAX=32
 
-PATH=$PATH:$AKAM_ROOT/bin:$AKAM_ROOT/sbin:$AKAM_ROOT/usr/bin:$AKAM_ROOT/usr/sbin
+PATH=$PATH:$OPENLSC_ROOT/bin:$OPENLSC_ROOT/sbin:$OPENLSC_ROOT/usr/bin:$OPENLSC_ROOT/usr/sbin
 
 die() {
-    echo "akam_rtsp_auth: $*" >&2
+    echo "openlsc_rtsp_auth: $*" >&2
     exit 1
 }
 
@@ -111,7 +116,7 @@ tmp_guard_off() {
     trap - EXIT INT TERM HUP
 }
 
-# Write "USER:akam:HA1" atomically, 0600, directory 0700. The plain-text copy, which this
+# Write "USER:openlsc:HA1" atomically, 0600, directory 0700. The plain-text copy, which this
 # line cannot vouch for, is removed.
 install_line() {
     prepare_dir
@@ -154,6 +159,7 @@ install_both() {
 read_current() {
     CUR_USER=
     CUR_HA1=
+    CUR_REALM=
     [ -e "$AUTH_FILE" ] || return 1
     _l=
     _more=
@@ -171,15 +177,16 @@ read_current() {
     _h=${_rest#*:}
     [ "$_h" != "$_rest" ] || return 3
     valid_user "$_u" || return 3
-    [ "$_r" = "$REALM" ] || return 3
+    [ "$_r" = "$REALM" ] || [ "$_r" = "$OLD_REALM" ] || return 3
     valid_hash "$_h" || return 3
     CUR_USER=$_u
     CUR_HA1=$_h
+    CUR_REALM=$_r
     return 0
 }
 
 # plain_ready: the plain-text copy exists, is exactly "user=NAME" / "pass=PASSWORD", has the mode 0600
-# ak_rtsp insists on, and agrees with the htdigest file (md5 of NAME:akam:PASSWORD is its HA1).
+# ak_rtsp insists on, and agrees with the htdigest file (md5 of NAME:REALM:PASSWORD is its HA1, REALM the file's).
 # Needs read_current to have succeeded.
 plain_ready() {
     [ -f "$PLAIN_FILE" ] || return 1
@@ -197,7 +204,7 @@ plain_ready() {
     [ "${_pl1#user=}" = "$CUR_USER" ] || return 1
     _pp=${_pl2#pass=}
     valid_pass "$_pp" || { _pp=; return 1; }
-    _hh=$(printf '%s' "$CUR_USER:$REALM:$_pp" | md5_stdin) || { _pp=; return 1; }
+    _hh=$(printf '%s' "$CUR_USER:$CUR_REALM:$_pp" | md5_stdin) || { _pp=; return 1; }
     _pp=
     [ "$_hh" = "$CUR_HA1" ]
 }
@@ -206,8 +213,9 @@ do_status() {
     read_current
     case $? in
         0)
-            if plain_ready; then echo "enabled (user $CUR_USER, plain copy)"
-            else echo "enabled (user $CUR_USER, no plain copy)"; fi
+            _rn=; [ "$CUR_REALM" = "$REALM" ] || _rn=", realm $CUR_REALM"
+            if plain_ready; then echo "enabled (user $CUR_USER, plain copy$_rn)"
+            else echo "enabled (user $CUR_USER, no plain copy$_rn)"; fi
             ;;
         1) echo "disabled" ;;
         *) echo "INVALID (ak_rtsp refuses every protected request; run set or disable)"; return 3 ;;
@@ -305,10 +313,10 @@ do_set_hash() {
     _h=${_rest#*:}
     [ "$_h" != "$_rest" ] || die "malformed line (expected USER:$REALM:HA1)"
     valid_user "$_u" || die "invalid user name (1 to $USER_MAX characters among A-Z a-z 0-9 . _ @ + -)"
-    [ "$_r" = "$REALM" ] || die "the realm must be $REALM"
+    [ "$_r" = "$REALM" ] || [ "$_r" = "$OLD_REALM" ] || die "the realm must be $REALM"
     valid_hash "$_h" || die "the hash must be 32 lowercase hex characters"
-    install_line "$_u:$REALM:$_h"
-    echo "RTSP authentication enabled for user $_u (Digest, realm $REALM)."
+    install_line "$_u:$_r:$_h"
+    echo "RTSP authentication enabled for user $_u (Digest, realm $_r)."
     echo "No plain-text copy of the password is kept (set-creds or set write one)."
 }
 

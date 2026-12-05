@@ -9,24 +9,24 @@
 # supply your own unsquashed dump as app_extracted/ (see
 # docs/manual/build.md). Steps:
 #   1. copy APP_EXTRACTED to $FW_DIR/app_patched/ (always from scratch, unless
-#      KEEP_PATCHED=1; the Akam install/patch steps below run in both cases)
+#      KEEP_PATCHED=1; the OpenLSC install/patch steps below run in both cases)
 #   2. de-Tuyafication: remove anyka_ipc, install ak_rtsp + wrapper + ini
-#   3. Akam: install camera-relay, akam_relay.sh,
-#      flash_tool + akam-verify + akam-ota + local/akam/keys/release.pub (signed OTA of the APP),
-#      akam_rtsp_auth.sh, akam_hostname.sh, akam_debug.sh, akam_net.sh, akam_ntp.sh, akam_mqtt.sh, MANIFEST.txt;
+#   3. OpenLSC: install camera-relay, openlsc_relay.sh,
+#      flash_tool + openlsc-verify + openlsc-ota + local/openlsc/keys/release.pub (signed OTA of the APP),
+#      openlsc_rtsp_auth.sh, openlsc_hostname.sh, openlsc_debug.sh, openlsc_net.sh, openlsc_ntp.sh, openlsc_mqtt.sh, MANIFEST.txt;
 #      patch sbin/service.sh (stock Telnet/FTP launches removed, SD hook guarded)
 #   4. safety checks (no Telnet/FTP launch left, modes, no private key), mksquashfs, round-trip verify,
 #      size guard (BEFORE padding), pad to exactly 5242880 bytes, report,
 #      SHA-256 file.
 #
-# Two input modes, one assembly path (the Akam files come from
+# Two input modes, one assembly path (the OpenLSC files come from
 # kit/image_files.txt in both, so they cannot drift):
 #   source mode (default)  binaries and licences from the build tree / env vars below
 #   --kit DIR|TARBALL      binaries, overlay, service.sh patch and licences from a prebuilt kit,
 #                          verified first with kit/verify_kit.sh (no compiler needed)
 #
 # Options:
-#   --kit DIR|TARBALL       use a prebuilt kit (or AKAM_KIT=...)
+#   --kit DIR|TARBALL       use a prebuilt kit (or OPENLSC_KIT=...)
 #   --allow-unsigned        kit tarball without signature (checksum-only trust); also required for a
 #                           kit DIRECTORY, which cannot be authenticated
 #   --allow-test-kit        accept a kit_grade=test kit (development only)
@@ -39,7 +39,7 @@
 #                           when only an extracted tree is available
 #   --comp gzip|xz          override the compression (default: the stock APP's, else xz); a
 #                           difference from the stock APP is reported loudly
-#   --allow-unknown-stock-comp  the stock APP uses a compressor Akam cannot follow (lzo, lz4,
+#   --allow-unknown-stock-comp  the stock APP uses a compressor OpenLSC cannot follow (lzo, lz4,
 #                           zstd, ...): build anyway with --comp (check your kernel supports it!)
 #   --i-understand-untested hardware/firmware not marked "validated" in supported_hardware.txt
 #   Hardware check: with a stock fingerprint (--stock-app/--backup-dir/--stock-info) the dump is
@@ -59,13 +59,13 @@
 #   CAMERA_RELAY_BIN  prebuilt camera relay client, LICENSE.mbedtls next to it (default:
 #                   dist/camera-relay/camera-relay, built with firmware/relay/build_camera_relay.sh if missing)
 #   FLASH_TOOL_BIN  flash_tool (default: firmware/core/flash_tool, built with make if missing)
-#   AKAM_VERIFY_BIN akam-verify (default: firmware/verify/akam-verify, built with make if missing)
-#   AKAM_SQUASHFS_COMP  xz | gzip (same as --comp). Default: follow the stock APP, else xz
+#   OPENLSC_VERIFY_BIN openlsc-verify (default: firmware/verify/openlsc-verify, built with make if missing)
+#   OPENLSC_SQUASHFS_COMP  xz | gzip (same as --comp). Default: follow the stock APP, else xz
 #                   (stock is xz, no BCJ, 128 KiB blocks)
-#   AKAM_ALLOW_UNCHECKED_TIME64=1  skip the machine-code time64 gate (tools/build/check_time32.sh,
+#   OPENLSC_ALLOW_UNCHECKED_TIME64=1  skip the machine-code time64 gate (tools/build/check_time32.sh,
 #                   needs gdb) on the installed ak_rtsp and camera-relay; for stub binaries only
-#   AKAM_ALLOW_UNSTRIPPED=1  install ELF binaries unstripped when no strip tool is found
-#   AKAM_ALLOW_TIGHT=1  allow an image within one block of the partition size
+#   OPENLSC_ALLOW_UNSTRIPPED=1  install ELF binaries unstripped when no strip tool is found
+#   OPENLSC_ALLOW_TIGHT=1  allow an image within one block of the partition size
 #   KEEP_PATCHED=1  reuse an existing app_patched/ instead of starting over
 #   SOURCE_DATE_EPOCH  fixed timestamp for the squashfs (reproducible content)
 set -euo pipefail
@@ -80,7 +80,7 @@ APP_EXTRACTED="${APP_EXTRACTED:-$SCRIPT_DIR/app_extracted}"
 FW_DIR="${FW_DIR:-$SCRIPT_DIR}"
 PATCHED="$FW_DIR/app_patched"
 BINARY="${AK_RTSP_BIN:-$CORE/ak_rtsp}"
-COMP_ARG="${AKAM_SQUASHFS_COMP:-${AKAM_SQUASH_COMP:-}}"
+COMP_ARG="${OPENLSC_SQUASHFS_COMP:-${OPENLSC_SQUASH_COMP:-}}"
 EPOCH="${SOURCE_DATE_EPOCH:-$(date +%s)}"
 IMAGE_FILES="$ROOT/kit/image_files.txt"
 
@@ -89,7 +89,7 @@ WARNINGS=()
 warn() { echo "WARNING: $*" >&2; WARNINGS+=("$*"); }
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d;s/^# \{0,1\}//' >&2; exit 2; }
 
-KIT_ARG="${AKAM_KIT:-}"
+KIT_ARG="${OPENLSC_KIT:-}"
 ALLOW_UNSIGNED=0
 ALLOW_TEST_KIT=0
 RECHECK_TIME64=0
@@ -116,7 +116,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-case "$COMP_ARG" in '' | gzip | xz) ;; *) die "--comp / AKAM_SQUASHFS_COMP must be gzip or xz (got '$COMP_ARG')" ;; esac
+case "$COMP_ARG" in '' | gzip | xz) ;; *) die "--comp / OPENLSC_SQUASHFS_COMP must be gzip or xz (got '$COMP_ARG')" ;; esac
 case "$EPOCH" in '' | *[!0-9]*) die "SOURCE_DATE_EPOCH must be an integer" ;; esac
 for t in mksquashfs unsquashfs sha256sum; do
     command -v "$t" >/dev/null 2>&1 || die "required tool '$t' not found"
@@ -151,7 +151,7 @@ rm_tree() {
 trap 'rm_tree "$TMP"' EXIT
 
 # --- inputs: kit or sources ---------------------------------------------------------
-# LICS: "<name in local/akam>:<source path>", installed 0644 by the common code below.
+# LICS: "<name in local/openlsc>:<source path>", installed 0644 by the common code below.
 LICS=()
 KIT=""
 KIT_INFO=""
@@ -187,22 +187,22 @@ if [ -n "$KIT_ARG" ]; then
         die "--kit $KIT_ARG: no such file or directory"
     fi
     kit_key() { sed -n "s/^$1=//p" "$KIT/MANIFEST.txt" | head -1; }
-    KIT_VERSION="$(kit_key akam_version)"
+    KIT_VERSION="$(kit_key openlsc_version)"
     KIT_COMMIT="$(kit_key source_commit)"
     KIT_GRADE="$(kit_key kit_grade)"
     BINARY="$KIT/bin/ak_rtsp"
     CAMERA_RELAY_BIN="$KIT/bin/camera-relay"
     FLASH_TOOL_BIN="$KIT/bin/flash_tool"
-    AKAM_VERIFY_BIN="$KIT/bin/akam-verify"
+    OPENLSC_VERIFY_BIN="$KIT/bin/openlsc-verify"
     SUPPORTED_HW="$KIT/supported_hardware.txt"
-    for n in LICENSE.akam THIRD_PARTY_NOTICES.md LICENSE.mbedtls LICENSE.musl LICENSE.zig LICENSE.smolrtsp \
+    for n in LICENSE.openlsc THIRD_PARTY_NOTICES.md LICENSE.mbedtls LICENSE.musl LICENSE.zig LICENSE.smolrtsp \
         LICENSE.slice99 LICENSE.metalang99 LICENSE.datatype99 LICENSE.interface99; do
         [ -s "$KIT/licenses/$n" ] || die "kit has no licenses/$n"
         LICS+=("$n:$KIT/licenses/$n")
     done
 else
     MODE=source
-    SUPPORTED_HW="${AKAM_SUPPORTED_HARDWARE:-}" # env: tests only
+    SUPPORTED_HW="${OPENLSC_SUPPORTED_HARDWARE:-}" # env: tests only
     if [ -z "$SUPPORTED_HW" ]; then # a source build has no kit: every model of the registry counts
         SUPPORTED_HW="$TMP/supported_hardware.txt"
         cat "$ROOT"/kit/models/*.txt >"$SUPPORTED_HW"
@@ -217,13 +217,13 @@ else
     [ -f "$CAMERA_RELAY_BIN" ] || die "camera-relay not found at $CAMERA_RELAY_BIN"
     MBEDTLS_LICENSE="${MBEDTLS_LICENSE:-$(dirname "$CAMERA_RELAY_BIN")/LICENSE.mbedtls}"
     [ -f "$MBEDTLS_LICENSE" ] || die "LICENSE.mbedtls not found at $MBEDTLS_LICENSE (the licence must ship with the binary)"
-    # OTA writer and signature check (indoor akam-ota runs both from RAM)
+    # OTA writer and signature check (indoor openlsc-ota runs both from RAM)
     FLASH_TOOL_BIN="${FLASH_TOOL_BIN:-$CORE/flash_tool}"
     [ -f "$FLASH_TOOL_BIN" ] || make -C "$CORE" flash_tool >/dev/null
     [ -f "$FLASH_TOOL_BIN" ] || die "flash_tool not found at $FLASH_TOOL_BIN"
-    AKAM_VERIFY_BIN="${AKAM_VERIFY_BIN:-$ROOT/firmware/verify/akam-verify}"
-    [ -f "$AKAM_VERIFY_BIN" ] || make -C "$ROOT/firmware/verify" akam-verify >/dev/null
-    [ -f "$AKAM_VERIFY_BIN" ] || die "akam-verify not found at $AKAM_VERIFY_BIN"
+    OPENLSC_VERIFY_BIN="${OPENLSC_VERIFY_BIN:-$ROOT/firmware/verify/openlsc-verify}"
+    [ -f "$OPENLSC_VERIFY_BIN" ] || make -C "$ROOT/firmware/verify" openlsc-verify >/dev/null
+    [ -f "$OPENLSC_VERIFY_BIN" ] || die "openlsc-verify not found at $OPENLSC_VERIFY_BIN"
     # Licence texts of statically linked / macro-expanded third-party code, copied
     # from the pinned sources (never hand-written). Missing = fatal.
     SMOLRTSP_DIR="${SMOLRTSP_DIR:-$ROOT/firmware/smolrtsp}"
@@ -241,9 +241,9 @@ else
         done
     fi
     [ -f "${ZIG_LICENSE:-}" ] || die "Zig LICENSE not found (run tools/build/bootstrap.sh or set ZIG_LICENSE)"
-    # Akam's own notices (ak_rtsp is FluxAlchemist/LSC_AK3918AV130_cam_custom_firmware MIT code; the ported flasher fixes carry their own MIT notice).
+    # OpenLSC's own notices (ak_rtsp is FluxAlchemist/LSC_AK3918AV130_cam_custom_firmware MIT code; the ported flasher fixes carry their own MIT notice).
     { [ -s "$ROOT/LICENSE" ] && [ -s "$ROOT/THIRD_PARTY_NOTICES.md" ]; } || die "LICENSE or THIRD_PARTY_NOTICES.md missing in $ROOT"
-    LICS=("LICENSE.akam:$ROOT/LICENSE" "THIRD_PARTY_NOTICES.md:$ROOT/THIRD_PARTY_NOTICES.md"
+    LICS=("LICENSE.openlsc:$ROOT/LICENSE" "THIRD_PARTY_NOTICES.md:$ROOT/THIRD_PARTY_NOTICES.md"
         "LICENSE.mbedtls:$MBEDTLS_LICENSE" "LICENSE.musl:$MUSL_COPYRIGHT" "LICENSE.zig:$ZIG_LICENSE"
         "LICENSE.smolrtsp:$SMOLRTSP_DIR/LICENSE")
     for d in slice99 metalang99 datatype99 interface99; do
@@ -254,7 +254,7 @@ else
     done
 fi
 
-# image_files.txt: the Akam files of the image. list_src <kit path> prints the source of an entry:
+# image_files.txt: the OpenLSC files of the image. list_src <kit path> prints the source of an entry:
 # "$KIT/<kit path>" in kit mode, "$ROOT/<repository source>" in source mode.
 list_src() {
     local kind a b c d
@@ -272,7 +272,7 @@ if [ "$MODE" = kit ]; then
     awk '$1 == "file" || $1 == "link" { print $3 }' "$IMAGE_FILES" | LC_ALL=C sort -u >"$TMP/listed.paths"
     (cd "$KIT" && find overlay patches \( -type f -o -type l \) 2>/dev/null | LC_ALL=C sort) >"$TMP/kit.paths"
     KIT_EXTRA="$(LC_ALL=C comm -13 "$TMP/listed.paths" "$TMP/kit.paths" | tr '\n' ' ')"
-    [ -z "$KIT_EXTRA" ] || die "the kit has files this script does not install (kit newer than the scripts? update Akam): $KIT_EXTRA"
+    [ -z "$KIT_EXTRA" ] || die "the kit has files this script does not install (kit newer than the scripts? update OpenLSC): $KIT_EXTRA"
 fi
 PATCH_ETH="$(list_src patches/patch_ethernet_hostname.sh)" || die "image_files.txt has no patches/patch_ethernet_hostname.sh entry"
 [ -f "$PATCH_ETH" ] || die "ethernet.sh patch script $PATCH_ETH missing"
@@ -390,9 +390,9 @@ case "$HW_VERDICT" in
     validated | not-checked) ;;
     *)
         if [ "$UNTESTED_OK" = 1 ]; then
-            warn "*** UNTESTED hardware/firmware ($HW_VERDICT: $HW_DETAIL). Building anyway (--i-understand-untested). Akam makes no promise that the result boots. ***"
+            warn "*** UNTESTED hardware/firmware ($HW_VERDICT: $HW_DETAIL). Building anyway (--i-understand-untested). OpenLSC makes no promise that the result boots. ***"
         else
-            die "hardware/firmware is not validated ($HW_VERDICT: $HW_DETAIL). Akam is only validated for the targets in kit/models/. If you accept the risk, repeat with --i-understand-untested."
+            die "hardware/firmware is not validated ($HW_VERDICT: $HW_DETAIL). OpenLSC is only validated for the targets in kit/models/. If you accept the risk, repeat with --i-understand-untested."
         fi
         ;;
 esac
@@ -416,7 +416,7 @@ if [ "$HAVE_STOCK" = 1 ]; then
         fi
     else
         if [ "$ALLOW_UNKNOWN_STOCK_COMP" != 1 ] || [ -z "$COMP_ARG" ]; then
-            die "the stock APP uses squashfs compression '$STOCK_COMP' (filter: $STOCK_BCJ, block $STOCK_BLOCK), which Akam cannot reproduce (only gzip and xz). Refusing. If your kernel (mtdblock4) supports gzip or xz squashfs, pass --comp gzip|xz together with --allow-unknown-stock-comp."
+            die "the stock APP uses squashfs compression '$STOCK_COMP' (filter: $STOCK_BCJ, block $STOCK_BLOCK), which OpenLSC cannot reproduce (only gzip and xz). Refusing. If your kernel (mtdblock4) supports gzip or xz squashfs, pass --comp gzip|xz together with --allow-unknown-stock-comp."
         fi
         warn "*** stock APP compression is '$STOCK_COMP', not reproducible: building $COMP_ARG as requested (--allow-unknown-stock-comp). Verify that your kernel supports it. ***"
         COMP="$COMP_ARG"
@@ -424,8 +424,8 @@ if [ "$HAVE_STOCK" = 1 ]; then
 else
     COMP="${COMP_ARG:-xz}"
 fi
-if [ "$COMP" = xz ] && [ "${AKAM_XZ_BCJ:-0}" = 1 ] && [ "$BCJ" = none ]; then
-    [ "$HAVE_STOCK" = 0 ] || warn "AKAM_XZ_BCJ=1: BCJ arm filter differs from the stock APP (no filter); not proven to boot"
+if [ "$COMP" = xz ] && [ "${OPENLSC_XZ_BCJ:-0}" = 1 ] && [ "$BCJ" = none ]; then
+    [ "$HAVE_STOCK" = 0 ] || warn "OPENLSC_XZ_BCJ=1: BCJ arm filter differs from the stock APP (no filter); not proven to boot"
     BCJ=arm
 fi
 
@@ -440,23 +440,23 @@ zig_pinned() {
 # Flash budget: the Makefile builds ak_rtsp with -g (~1.6 MB vs ~130 KB
 # stripped). Install a stripped COPY; the build output is never modified.
 # Uses `zig objcopy --strip-all` (pinned toolchain: $ZIG or zig on PATH), or
-# $AKAM_STRIP (a command taking "<in> <out>") if set. Kit binaries are already stripped.
+# $OPENLSC_STRIP (a command taking "<in> <out>") if set. Kit binaries are already stripped.
 install_stripped() {
     local src=$1 dst=$2 tmp="$TMP/strip.tmp"
     if [ "$MODE" = kit ] || [ "$(head -c4 "$src" | od -An -c | tr -d ' ')" != '177ELF' ]; then
         install -m 755 "$src" "$dst" # kit (stripped at kit build time) or not an ELF (test stub)
         return 0
     fi
-    if [ -n "${AKAM_STRIP:-}" ]; then
-        $AKAM_STRIP "$src" "$tmp" || die "AKAM_STRIP failed on $src"
+    if [ -n "${OPENLSC_STRIP:-}" ]; then
+        $OPENLSC_STRIP "$src" "$tmp" || die "OPENLSC_STRIP failed on $src"
     elif [ -x "${ZIG:-}" ] || command -v zig >/dev/null 2>&1 || zig_pinned; then
         "${ZIG:-zig}" objcopy --strip-all "$src" "$tmp" || die "zig objcopy --strip-all failed on $src"
-    elif [ "${AKAM_ALLOW_UNSTRIPPED:-0}" = 1 ]; then
-        warn "no strip tool (zig objcopy): $(basename "$dst") installed UNSTRIPPED, image will be larger (AKAM_ALLOW_UNSTRIPPED=1)"
+    elif [ "${OPENLSC_ALLOW_UNSTRIPPED:-0}" = 1 ]; then
+        warn "no strip tool (zig objcopy): $(basename "$dst") installed UNSTRIPPED, image will be larger (OPENLSC_ALLOW_UNSTRIPPED=1)"
         install -m 755 "$src" "$dst"
         return 0
     else
-        die "no strip tool for $(basename "$dst"): run bootstrap.sh and source tools/build/env.sh (or set AKAM_STRIP, or AKAM_ALLOW_UNSTRIPPED=1)"
+        die "no strip tool for $(basename "$dst"): run bootstrap.sh and source tools/build/env.sh (or set OPENLSC_STRIP, or OPENLSC_ALLOW_UNSTRIPPED=1)"
     fi
     [ -s "$tmp" ] || die "stripped copy of $src is empty"
     install -m 755 "$tmp" "$dst"
@@ -465,23 +465,23 @@ install_stripped() {
 
 # --- 1. tree -----------------------------------------------------------------
 if [ "${KEEP_PATCHED:-0}" = 1 ] && [ -d "$PATCHED" ]; then
-    echo "KEEP_PATCHED=1: re-using $PATCHED (Akam install/patch steps are re-applied)."
+    echo "KEEP_PATCHED=1: re-using $PATCHED (OpenLSC install/patch steps are re-applied)."
 else
     rm_tree "$PATCHED"
     echo "Creating app_patched/ from $APP_EXTRACTED..."
     cp -a "$APP_EXTRACTED" "$PATCHED"
 fi
 
-# --- 2. de-Tuyafication + 3. Akam: ONE code path for both modes ------------------------------
+# --- 2. de-Tuyafication + 3. OpenLSC: ONE code path for both modes ------------------------------
 echo "Applying de-Tuyafication patch..."
 rm -f "$PATCHED/bin/anyka_ipc"
-echo "Installing Akam components ($MODE mode)..."
+echo "Installing OpenLSC components ($MODE mode)..."
 rm -f "$PATCHED/bin/ak_rtsp" "$PATCHED/bin/camera-relay" \
-    "$PATCHED/bin/flash_tool" "$PATCHED/bin/akam-verify"
+    "$PATCHED/bin/flash_tool" "$PATCHED/bin/openlsc-verify"
 install_stripped "$BINARY" "$PATCHED/bin/ak_rtsp"
 install_stripped "$CAMERA_RELAY_BIN" "$PATCHED/bin/camera-relay"
 install_stripped "$FLASH_TOOL_BIN" "$PATCHED/bin/flash_tool"
-install_stripped "$AKAM_VERIFY_BIN" "$PATCHED/bin/akam-verify"
+install_stripped "$OPENLSC_VERIFY_BIN" "$PATCHED/bin/openlsc-verify"
 # Overlay files and links: exactly the entries of kit/image_files.txt.
 while read -r kind a b c d; do
     case "$kind" in
@@ -498,10 +498,10 @@ while read -r kind a b c d; do
             ;;
     esac
 done < <(grep -vE '^[[:space:]]*(#|$)' "$IMAGE_FILES")
-mkdir -p "$PATCHED/local/akam"
-chmod 755 "$PATCHED/local/akam"
+mkdir -p "$PATCHED/local/openlsc"
+chmod 755 "$PATCHED/local/openlsc"
 for e in "${LICS[@]}"; do
-    install -m 644 "${e#*:}" "$PATCHED/local/akam/${e%%:*}"
+    install -m 644 "${e#*:}" "$PATCHED/local/openlsc/${e%%:*}"
 done
 
 echo "Patching sbin/service.sh (stock Telnet/FTP launches removed, SD hook guarded)..."
@@ -509,7 +509,7 @@ echo "Patching sbin/service.sh (stock Telnet/FTP launches removed, SD hook guard
 # or commented, or no SD hook next to commented-only launches) mean a service.sh nobody has read. A stock script whose
 # launches are already commented out and that has the SD hook (LSC 3215672.3) exits 0 with a NOTE.
 SVC_RC=0
-AKAM_PATCH_REPORT="$FW_DIR/service_sh.diff" bash "$PATCH_SERVICE" "$PATCHED" || SVC_RC=$?
+OPENLSC_PATCH_REPORT="$FW_DIR/service_sh.diff" bash "$PATCH_SERVICE" "$PATCHED" || SVC_RC=$?
 case "$SVC_RC" in
     0) ;;
     2 | 3) die "patch_service_sh.sh exit $SVC_RC: sbin/service.sh has a layout the patcher does not know (see above). Read the stock script and extend the patterns." ;;
@@ -520,7 +520,7 @@ esac
 HOOK_MSG="$(sh "$ROOT/firmware/board/av130/check_card_hook.sh" "$PATCHED")" ||
     die "patched sbin/service.sh lost the SD card hook: $HOOK_MSG"
 
-echo "Patching sbin/ethernet.sh (DHCP hostname from akam_hostname.sh)..."
+echo "Patching sbin/ethernet.sh (DHCP hostname from openlsc_hostname.sh)..."
 bash "$PATCH_ETH" "$PATCHED" || die "patch_ethernet_hostname.sh failed: the DHCP hostname of ethernet.sh would stay hard-coded"
 
 # The stock service.sh copies sbin/drop_caches.sh to /tmp and runs it forever: "sleep 5; sync; echo 3 >
@@ -555,7 +555,7 @@ if [ ! -f "$MAINSH" ]; then
     warn "sbin/main.sh not found in the APP tree: kernel log filter not installed"
 elif grep -qE "$KLOG_RE" "$MAINSH"; then
     # shellcheck disable=SC2016  # the text is written to main.sh as it is, nothing expands here
-    KLOG_NEW='{ _k=0; while [ "$_k" -lt 5 ]; do read _a _ </proc/uptime; /usr/bin/ak_rtsp klog; _r=$?; [ $_r -ge 128 ] || break; read _b _ </proc/uptime; [ $((${_b%.*}+0 - (${_a%.*}+0))) -gt 60 ] && _k=0; if [ $_r -eq 143 ] || [ $_r -eq 130 ]; then sleep 1; else _k=$((_k + 1)); sleep $((_k * 2)); fi; done; klogd -n; } & # AKAM: filtered kernel log (stock: klogd -n)'
+    KLOG_NEW='{ _k=0; while [ "$_k" -lt 5 ]; do read _a _ </proc/uptime; /usr/bin/ak_rtsp klog; _r=$?; [ $_r -ge 128 ] || break; read _b _ </proc/uptime; [ $((${_b%.*}+0 - (${_a%.*}+0))) -gt 60 ] && _k=0; if [ $_r -eq 143 ] || [ $_r -eq 130 ]; then sleep 1; else _k=$((_k + 1)); sleep $((_k * 2)); fi; done; klogd -n; } & # OPENLSC: filtered kernel log (stock: klogd -n)'
     sed -E -i "s@$KLOG_RE@\\1${KLOG_NEW//&/\\&}@" "$MAINSH"
     sh -n "$MAINSH" || die "sbin/main.sh fails sh -n after the klogd patch"
 elif grep -q 'ak_rtsp klog' "$MAINSH"; then
@@ -573,25 +573,25 @@ fi
 SHA_AK="$(sha256sum "$PATCHED/bin/ak_rtsp" | cut -d' ' -f1)"
 SHA_RL="$(sha256sum "$PATCHED/bin/camera-relay" | cut -d' ' -f1)"
 SHA_FT="$(sha256sum "$PATCHED/bin/flash_tool" | cut -d' ' -f1)"
-SHA_AV="$(sha256sum "$PATCHED/bin/akam-verify" | cut -d' ' -f1)"
+SHA_AV="$(sha256sum "$PATCHED/bin/openlsc-verify" | cut -d' ' -f1)"
 if [ "$MODE" = kit ]; then
     GIT_DESC="$KIT_VERSION"
-    cp "$KIT/MANIFEST.txt" "$PATCHED/local/akam/MANIFEST.txt" # the kit's own manifest travels with the image
+    cp "$KIT/MANIFEST.txt" "$PATCHED/local/openlsc/MANIFEST.txt" # the kit's own manifest travels with the image
 else
     GIT_DESC="$(git -C "$ROOT" describe --always --dirty 2>/dev/null || echo unknown)"
     {
-        echo "akam_version=$GIT_DESC"
+        echo "openlsc_version=$GIT_DESC"
         echo "build_date=$(date -u -d "@$EPOCH" '+%Y-%m-%dT%H:%M:%SZ')"
         echo "ak_rtsp_sha256=$SHA_AK"
         echo "camera_relay_sha256=$SHA_RL"
         echo "flash_tool_sha256=$SHA_FT"
-        echo "akam_verify_sha256=$SHA_AV"
-        for l in "$PATCHED"/local/akam/LICENSE.*; do
+        echo "openlsc_verify_sha256=$SHA_AV"
+        for l in "$PATCHED"/local/openlsc/LICENSE.*; do
             echo "licence: $(basename "$l") sha256=$(sha256sum "$l" | cut -d' ' -f1)"
         done
-    } >"$PATCHED/local/akam/MANIFEST.txt"
+    } >"$PATCHED/local/openlsc/MANIFEST.txt"
 fi
-chmod 644 "$PATCHED/local/akam/MANIFEST.txt"
+chmod 644 "$PATCHED/local/openlsc/MANIFEST.txt"
 
 TIME64_NOTE=""
 # --- 4. safety checks -------------------------------------------------------------
@@ -610,9 +610,9 @@ fi
 if [ "$MODE" = kit ] && [ "$RECHECK_TIME64" != 1 ]; then
     TIME64_NOTE="NOT replayed (no gdb, or a test kit): relies on the kit MANIFEST + sha256"
     echo "time64 gate: $TIME64_NOTE (--recheck-time64 to replay it)."
-elif [ "$MODE" = source ] && [ "${AKAM_ALLOW_UNCHECKED_TIME64:-0}" = 1 ]; then
-    TIME64_NOTE="SKIPPED (AKAM_ALLOW_UNCHECKED_TIME64=1)"
-    warn "*** time64 machine code check SKIPPED (AKAM_ALLOW_UNCHECKED_TIME64=1): clocks may not work on the camera. ***"
+elif [ "$MODE" = source ] && [ "${OPENLSC_ALLOW_UNCHECKED_TIME64:-0}" = 1 ]; then
+    TIME64_NOTE="SKIPPED (OPENLSC_ALLOW_UNCHECKED_TIME64=1)"
+    warn "*** time64 machine code check SKIPPED (OPENLSC_ALLOW_UNCHECKED_TIME64=1): clocks may not work on the camera. ***"
 else
     bash "$ROOT/tools/build/check_time32.sh" --require-263 "$PATCHED/bin/ak_rtsp" "$PATCHED/bin/camera-relay" \
         || die "time64 check failed on the installed binaries (see above; missing gdb also lands here)"
@@ -629,12 +629,12 @@ $BADKEYS"
 NRS_MSG="$(sh "$TEMPLATES/check_no_remote_shell.sh" "$PATCHED")" ||
     die "the image would still start a Telnet/FTP server: $NRS_MSG"
 echo "$NRS_MSG"
-for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh; do
+for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/openlsc-verify bin/openlsc-ota sbin/ak_rtsp_wrapper.sh sbin/openlsc_rtsp_auth.sh sbin/openlsc_hostname.sh sbin/openlsc_debug.sh sbin/openlsc_net.sh sbin/openlsc_ntp.sh sbin/openlsc_mqtt.sh sbin/openlsc_relay.sh sbin/openlsc_wifi_apply.sh; do
     [ "$(stat -c %a "$PATCHED/$f")" = 755 ] || die "$f is not mode 755"
 done
-BADW="$(find "$PATCHED/local/akam" \( -type f -o -type d \) -perm /022 2>/dev/null)"
-[ -z "$BADW" ] || die "group/other-writable files in local/akam: $BADW"
-for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh sbin/service.sh; do
+BADW="$(find "$PATCHED/local/openlsc" \( -type f -o -type d \) -perm /022 2>/dev/null)"
+[ -z "$BADW" ] || die "group/other-writable files in local/openlsc: $BADW"
+for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/openlsc-verify bin/openlsc-ota sbin/ak_rtsp_wrapper.sh sbin/openlsc_rtsp_auth.sh sbin/openlsc_hostname.sh sbin/openlsc_debug.sh sbin/openlsc_net.sh sbin/openlsc_ntp.sh sbin/openlsc_mqtt.sh sbin/openlsc_relay.sh sbin/openlsc_wifi_apply.sh sbin/service.sh; do
     if [ ! -e "$PATCHED/$f" ] || [ -n "$(find "$PATCHED/$f" -perm /022)" ]; then
         die "$f is group/other-writable or missing"
     fi
@@ -650,7 +650,7 @@ rm -f "$SQ"
 MKOPTS=(-comp "$COMP" -b "$BLOCK" -all-root -noappend -no-xattrs -no-progress -mkfs-time "$EPOCH" -all-time "$EPOCH")
 # Same compressor options as the stock APP: it is xz WITHOUT a BCJ filter (a BCJ-arm image needs
 # CONFIG_XZ_DEC_ARM in the kernel, unproven). A BCJ filter only when the stock has one or
-# AKAM_XZ_BCJ=1 (~45 KB smaller, not proven to boot; warned about above).
+# OPENLSC_XZ_BCJ=1 (~45 KB smaller, not proven to boot; warned about above).
 if [ "$COMP" = xz ] && [ "$BCJ" = arm ]; then MKOPTS+=(-Xbcj arm); fi
 # mksquashfs refuses explicit time options when SOURCE_DATE_EPOCH is in the env.
 env -u SOURCE_DATE_EPOCH mksquashfs "$PATCHED" "$SQ" "${MKOPTS[@]}" >/dev/null || die "mksquashfs failed (unsupported option? tool version: $(mksquashfs -version | head -1))"
@@ -685,10 +685,10 @@ if [ "$SQ_SIZE" -gt "$CONTENT_MAX" ]; then
     die "squashfs is $SQ_SIZE bytes, larger than the $CONTENT_MAX bytes available ($PARTITION byte APP partition less the $SIGN_TRAILER byte signature trailer; over by $((-FREE))). Nothing padded."
 fi
 if [ "$FREE" -lt "$BLOCK" ]; then
-    if [ "${AKAM_ALLOW_TIGHT:-0}" = 1 ]; then
-        warn "only $FREE bytes free in the APP partition (< one block); AKAM_ALLOW_TIGHT=1"
+    if [ "${OPENLSC_ALLOW_TIGHT:-0}" = 1 ]; then
+        warn "only $FREE bytes free in the APP partition (< one block); OPENLSC_ALLOW_TIGHT=1"
     else
-        die "only $FREE bytes free in the APP partition (< $BLOCK, one block of margin). Set AKAM_ALLOW_TIGHT=1 to accept."
+        die "only $FREE bytes free in the APP partition (< $BLOCK, one block of margin). Set OPENLSC_ALLOW_TIGHT=1 to accept."
     fi
 fi
 
@@ -704,7 +704,7 @@ SHA_OUT="$(cd "$FW_DIR" && sha256sum "$(basename "$OUT")" | tee "$(basename "$OU
 # --- 9. report -----------------------------------------------------------------------------------
 REPORT="$FW_DIR/build_report.txt"
 {
-    echo "Akam firmware build report"
+    echo "OpenLSC firmware build report"
     echo "image:              $(basename "$OUT")"
     echo "image sha256:       $SHA_OUT"
     echo "squashfs sha256:    $(sha256sum "$SQ" | cut -d' ' -f1)  (content, before padding)"
@@ -715,7 +715,7 @@ REPORT="$FW_DIR/build_report.txt"
     echo "build mode:         $MODE"
     echo "time64 gate:        $TIME64_NOTE"
     if [ "$MODE" = kit ]; then
-        echo "kit:                akam_version=$KIT_VERSION source_commit=$KIT_COMMIT kit_grade=$KIT_GRADE"
+        echo "kit:                openlsc_version=$KIT_VERSION source_commit=$KIT_COMMIT kit_grade=$KIT_GRADE"
         echo "kit authentication: $KIT_AUTH${KIT_INFO:+; $KIT_INFO}"
     fi
     if [ "$HAVE_STOCK" = 1 ]; then
@@ -734,7 +734,7 @@ REPORT="$FW_DIR/build_report.txt"
     echo "squashfs size:      $SQ_SIZE bytes"
     echo "free in mtd7:       $FREE bytes ($((FREE * 100 / PARTITION))% of $PARTITION)"
     echo "added components (uncompressed file size):"
-    for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh local/akam/LICENSE.mbedtls local/akam/LICENSE.musl local/akam/LICENSE.smolrtsp local/akam/MANIFEST.txt; do
+    for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/openlsc-verify bin/openlsc-ota sbin/ak_rtsp_wrapper.sh sbin/openlsc_rtsp_auth.sh sbin/openlsc_hostname.sh sbin/openlsc_debug.sh sbin/openlsc_net.sh sbin/openlsc_ntp.sh sbin/openlsc_mqtt.sh sbin/openlsc_relay.sh sbin/openlsc_wifi_apply.sh local/openlsc/LICENSE.mbedtls local/openlsc/LICENSE.musl local/openlsc/LICENSE.smolrtsp local/openlsc/MANIFEST.txt; do
         printf '  %-36s %9s bytes\n' "$f" "$(stat -c %s "$PATCHED/$f")"
     done
     echo "ak_rtsp sha256:     $SHA_AK"

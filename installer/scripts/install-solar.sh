@@ -29,8 +29,9 @@ if [ "$mode" = stock ]; then
 fi
 
 next "writing the settings to the card"
-K=$CARD/akam
-mkdir -p "$K" || die "cannot create akam/ on the card"
+cd_=$(kv "$DIR"/info carddir); [ "$cd_" = akam ] || cd_=openlsc   # akam: an Akam image (solar-start.sh)
+K=$CARD/$cd_
+mkdir -p "$K" || die "cannot create $cd_/ on the card"
 { echo "SSID=$(ans wifi_ssid)"; echo "PASS=$(ans wifi_pass)"; } > "$K"/wifi.env || die "cannot write wifi.env"
 log "wifi: $(ans wifi_ssid)"
 if [ -n "$(ans mqtt_host)" ]; then

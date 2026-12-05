@@ -31,10 +31,10 @@
 #include "cfg_file.h"
 #include "power_logic.h"
 
-#define POWER_CFG  "/etc/config/akam/power"
-#define WIFI_CFG   "/etc/config/akam/wifi"
-#define AIC_MQTT_CFG "/etc/config/akam/aic_mqtt"
-#define AIC_RESET_CFG "/etc/config/akam/aic_reset"   /* n=<recovery reboots in a row> t=<epoch of the last> */
+#define POWER_CFG  "/etc/config/openlsc/power"
+#define WIFI_CFG   "/etc/config/openlsc/wifi"
+#define AIC_MQTT_CFG "/etc/config/openlsc/aic_mqtt"
+#define AIC_RESET_CFG "/etc/config/openlsc/aic_reset"   /* n=<recovery reboots in a row> t=<epoch of the last> */
 
 /* AIC recovery: a wake without a network ends in an AIC reboot (osl_aic_reboot) instead of a deep sleep, because the
  * AIC's Wi-Fi can stay dead across deep sleeps until its power goes (2026-12-03 and 12-04, after a wake 0x11). Two in

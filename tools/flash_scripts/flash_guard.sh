@@ -1,21 +1,21 @@
 # shellcheck shell=sh
 # flash_guard.sh — sourced (". flash_guard.sh") by every script that writes the APP
-# partition (mtd7). POSIX sh / BusyBox ash. Defines akam_flash_guard SCRIPT [TOOL].
+# partition (mtd7). POSIX sh / BusyBox ash. Defines openlsc_flash_guard SCRIPT [TOOL].
 #
 # Refuses (returns 1) when the running system depends on the APP partition:
 #   - the shell is inside a remote SSH session (SSH_CONNECTION / SSH_CLIENT set), or
 #   - /usr is a squashfs mounted from mtdblock7 AND the script or flash tool lives
 #     under /usr (it would be erased while executing).
-# Override: AKAM_FLASH_I_KNOW=1 (prints a loud warning; meant for STOCK firmware
+# Override: OPENLSC_FLASH_I_KNOW=1 (prints a loud warning; meant for STOCK firmware
 # over Telnet, where nothing runs from the APP partition being written). The
-# former name CAMYN_FLASH_I_KNOW=1 is a deprecated alias (warning, one release).
+# Akam name AKAM_FLASH_I_KNOW=1 is a deprecated alias for Akam installs (warning).
 #
-# Test hook: AKAM_PROC_MOUNTS (default /proc/mounts).
+# Test hook: OPENLSC_PROC_MOUNTS (default /proc/mounts).
 
 # Deprecated alias (former name of the override), accepted for one release only.
-if [ "${CAMYN_FLASH_I_KNOW:-}" = "1" ] && [ "${AKAM_FLASH_I_KNOW:-}" != "1" ]; then
-    echo "WARNING: CAMYN_FLASH_I_KNOW is deprecated, use AKAM_FLASH_I_KNOW=1 (the old name is removed in the next release)." >&2
-    AKAM_FLASH_I_KNOW=1
+if [ "${AKAM_FLASH_I_KNOW:-}" = "1" ] && [ "${OPENLSC_FLASH_I_KNOW:-}" != "1" ]; then
+    echo "WARNING: AKAM_FLASH_I_KNOW is deprecated, use OPENLSC_FLASH_I_KNOW=1 (the old name is removed in the next release)." >&2
+    OPENLSC_FLASH_I_KNOW=1
 fi
 
 _cfg_doc="docs/manual/flash-and-restore.md"
@@ -58,11 +58,11 @@ _cfg_usr_is_app() {
                 *mtdblock7*) return 0 ;;
             esac
         fi
-    done <"${AKAM_PROC_MOUNTS:-/proc/mounts}"
+    done <"${OPENLSC_PROC_MOUNTS:-/proc/mounts}"
     return 1
 }
 
-akam_flash_guard() {
+openlsc_flash_guard() {
     _script=$(_cfg_abspath "$1")
     _tool=${2:-}
     _why=""
@@ -79,10 +79,10 @@ akam_flash_guard() {
 
     [ -z "$_why" ] && return 0
 
-    if [ "${AKAM_FLASH_I_KNOW:-}" = "1" ]; then
+    if [ "${OPENLSC_FLASH_I_KNOW:-}" = "1" ]; then
         echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" >&2
         echo "WARNING: $_why" >&2
-        echo "WARNING: AKAM_FLASH_I_KNOW=1 set, flashing anyway. The session or" >&2
+        echo "WARNING: OPENLSC_FLASH_I_KNOW=1 set, flashing anyway. The session or" >&2
         echo "WARNING: the board may die mid-write; only UART recovers a partial APP." >&2
         echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" >&2
         return 0
@@ -91,6 +91,6 @@ akam_flash_guard() {
     echo "ERROR: refusing to write the APP partition: $_why." >&2
     echo "The running system executes from that partition. Use the UART init=/bin/sh" >&2
     echo "shell with the scripts and flash_tool on the SD card. See $_cfg_doc." >&2
-    echo "(Stock firmware over Telnet only: re-run with AKAM_FLASH_I_KNOW=1.)" >&2
+    echo "(Stock firmware over Telnet only: re-run with OPENLSC_FLASH_I_KNOW=1.)" >&2
     return 1
 }

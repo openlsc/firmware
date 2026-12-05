@@ -2,7 +2,8 @@
  * documents, the state values and the command allow-list. Pure logic: it reads and writes the camera only through
  * the mqtt_ops_t table, so tests/native/mqtt_ha_test.c and mqtt_svc_test.c run it on the host with a fake camera.
  *
- * Topics (BASE = the configured base topic, default akam/<hostname>; NODE = akam_<mac without colons>; with no MAC
+ * Topics (BASE = the configured base topic, default openlsc/<hostname>; NODE = <node prefix>_<mac without colons>, the
+ * prefix openlsc unless the config names another (node_prefix, mqtt_svc.h); with no MAC
  * known mqtt_ha_init() fails with -2 and the caller retries later):
  *   BASE/status                  availability: "online" (retained) / "offline" (retained, also the will)
  *   BASE/<entity>/state          state of the entity (controls retained, sensors not)
@@ -84,9 +85,10 @@ typedef struct {
     unsigned applied;
 } mqtt_ha_t;
 
-/* base and prefix may be "" (defaults akam/<hostname> and homeassistant). Returns 0, -1 when a topic would not
- * be valid or would be too long, -2 when the MAC address is not known yet (retry later). */
-int  mqtt_ha_init(mqtt_ha_t *h, const mqtt_ops_t *ops, const char *base, const char *prefix, int discovery);
+/* base, prefix and node_prefix may be "" or NULL (defaults openlsc/<hostname>, homeassistant and openlsc). Returns 0, -1
+ * when a topic would not be valid or would be too long, -2 when the MAC address is not known yet (retry later). */
+int  mqtt_ha_init(mqtt_ha_t *h, const mqtt_ops_t *ops, const char *base, const char *prefix, const char *node_prefix,
+                  int discovery);
 
 /* Keep the rate-limit state in *lim (static in the caller) across mqtt_ha_init() calls. Call after every init. */
 void mqtt_ha_use_limits(mqtt_ha_t *h, mqtt_ha_limits_t *lim);

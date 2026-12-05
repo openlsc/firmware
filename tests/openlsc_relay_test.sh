@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Host tests for akam_relay.sh (camera relay supervisor), run under the pinned BusyBox sh when available.
+# Host tests for openlsc_relay.sh (camera relay supervisor), run under the pinned BusyBox sh when available.
 # camera-relay, sleep and logger are stubs: nothing touches the network.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-RELAY=$REPO/firmware/board/av130/akam_relay.sh
+RELAY=$REPO/firmware/board/av130/openlsc_relay.sh
 WRAP=$REPO/firmware/board/av130/ak_rtsp_wrapper.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
-    if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
+    if [ -n "${OPENLSC_BUSYBOX:-}" ]; then SH_UNDER_TEST="$OPENLSC_BUSYBOX sh"
     elif command -v busybox >/dev/null 2>&1; then SH_UNDER_TEST="busybox sh"
     else SH_UNDER_TEST="sh"; fi
 fi
@@ -32,8 +32,8 @@ echo "100.00 50.00" >"$ROOT/proc/uptime"
 cat >"$ROOT/usr/bin/camera-relay" <<'EOF'
 #!/bin/sh
 echo "$*" >>"$FAKE/calls"
-read -r up _ <"$AKAM_PROC_DIR/uptime"; up=${up%%.*}
-echo "$((up + $(cat "$FAKE/runs_for" 2>/dev/null || echo 1))).00 0" >"$AKAM_PROC_DIR/uptime"
+read -r up _ <"$OPENLSC_PROC_DIR/uptime"; up=${up%%.*}
+echo "$((up + $(cat "$FAKE/runs_for" 2>/dev/null || echo 1))).00 0" >"$OPENLSC_PROC_DIR/uptime"
 echo "client output line"
 exit 1
 EOF
@@ -46,10 +46,10 @@ chmod 755 "$WORK/sleep"
 
 run_relay() { # CYCLES ARGS...
     local cycles=$1; shift
-    FAKE=$FAKE AKAM_ROOT=$ROOT AKAM_PROC_DIR=$ROOT/proc AKAM_SLEEP=$WORK/sleep AKAM_LOGGER=/nonexistent \
-        AKAM_RELAY_MAX_CYCLES=$cycles "${SHCMD[@]}" "$RELAY" "$@"
+    FAKE=$FAKE OPENLSC_ROOT=$ROOT OPENLSC_PROC_DIR=$ROOT/proc OPENLSC_SLEEP=$WORK/sleep OPENLSC_LOGGER=/nonexistent \
+        OPENLSC_RELAY_MAX_CYCLES=$cycles "${SHCMD[@]}" "$RELAY" "$@"
 }
-reset() { rm -f "$FAKE"/calls "$FAKE"/sleeps "$ROOT/tmp/relay.log"; rm -rf "$ROOT/tmp/akam_relay.lock"; }
+reset() { rm -f "$FAKE"/calls "$FAKE"/sleeps "$ROOT/tmp/relay.log"; rm -rf "$ROOT/tmp/openlsc_relay.lock"; }
 
 echo "no identity: nothing starts, checked every 60 s"
 reset
@@ -57,10 +57,10 @@ run_relay 3 run
 eq "client never started" "$([ -f "$FAKE/calls" ] && echo started || echo none)" "none"
 eq "sleeps" "$(tr '\n' ' ' <"$FAKE/sleeps")" "60 60 60 "
 eq "said once" "$(grep -c 'no identity' "$ROOT/tmp/relay.log")" "1"
-eq "lock released" "$([ -e "$ROOT/tmp/akam_relay.lock" ] && echo held || echo free)" "free"
+eq "lock released" "$([ -e "$ROOT/tmp/openlsc_relay.lock" ] && echo held || echo free)" "free"
 
 echo "identity without an address: nothing starts (there is no built-in relay)"
-D=$ROOT/etc/config/akam/relay
+D=$ROOT/etc/config/openlsc/relay
 mkdir -p "$D"
 for f in ca.pem cert.pem key.pem; do echo x >"$D/$f"; done
 reset
@@ -123,12 +123,12 @@ if [ "$size" -lt 34000 ]; then ok "log trimmed ($size bytes)"; else ko "log not 
 
 echo "single instance"
 reset
-mkdir -p "$ROOT/tmp/akam_relay.lock"
-echo $$ >"$ROOT/tmp/akam_relay.lock/pid"
+mkdir -p "$ROOT/tmp/openlsc_relay.lock"
+echo $$ >"$ROOT/tmp/openlsc_relay.lock/pid"
 out=$(run_relay 1 run 2>&1)
-eq "second loop refuses" "$out" "akam_relay: already running"
+eq "second loop refuses" "$out" "openlsc_relay: already running"
 eq "client not started twice" "$([ -f "$FAKE/calls" ] && echo started || echo none)" "none"
-echo 999999 >"$ROOT/tmp/akam_relay.lock/pid"
+echo 999999 >"$ROOT/tmp/openlsc_relay.lock/pid"
 run_relay 1 run
 eq "stale lock taken over" "$([ -f "$FAKE/calls" ] && echo started || echo none)" "started"
 
@@ -138,7 +138,7 @@ out=$(run_relay 1 status)
 case "$out" in *"identity: present"*"loop: not running"*) ok "status" ;; *) ko "status: $out" ;; esac
 
 echo "wrapper starts the helper detached"
-if grep -q '/usr/sbin/akam_relay.sh start </dev/null >/dev/null 2>&1 &' "$WRAP"; then ok "wrapper launch line"; else ko "wrapper launch line"; fi
+if grep -q '/usr/sbin/openlsc_relay.sh start </dev/null >/dev/null 2>&1 &' "$WRAP"; then ok "wrapper launch line"; else ko "wrapper launch line"; fi
 
-echo "akam_relay: $PASS passed, $FAIL failed"
+echo "openlsc_relay: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

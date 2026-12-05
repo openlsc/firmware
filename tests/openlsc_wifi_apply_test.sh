@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Host test of firmware/board/av130/akam_wifi_apply.sh (the Wi-Fi switch started by SET net.wifi_change):
+# Host test of firmware/board/av130/openlsc_wifi_apply.sh (the Wi-Fi switch started by SET net.wifi_change):
 # wpa_cli, ifconfig, route, ping, udhcpc, ps, sleep and killall are stubs; "$WORK/reachable" names the SSIDs that
 # connect, "$WORK/relay_ok" those from which the relay client registers again after a restart (killall).
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-SCRIPT=$REPO/firmware/board/av130/akam_wifi_apply.sh
+SCRIPT=$REPO/firmware/board/av130/openlsc_wifi_apply.sh
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 PASS=0
@@ -49,15 +49,15 @@ chmod 755 "$B"/*
 
 conf() { printf 'ctrl_interface=/var/run/wpa_supplicant\nnetwork={\n    ssid="%s"\n    psk=%s\n}\n' "$1" "$2"; }
 setup() { # CURRENT NEW (with a relay identity; norelay removes it)
-    rm -rf "$R"; mkdir -p "$R/etc/config/akam/relay" "$R/tmp" "$R/usr/bin"
-    : >"$R/etc/config/akam/relay/cert.pem"; printf '#!/bin/sh\n' >"$R/usr/bin/camera-relay"; chmod 755 "$R/usr/bin/camera-relay"
+    rm -rf "$R"; mkdir -p "$R/etc/config/openlsc/relay" "$R/tmp" "$R/usr/bin"
+    : >"$R/etc/config/openlsc/relay/cert.pem"; printf '#!/bin/sh\n' >"$R/usr/bin/camera-relay"; chmod 755 "$R/usr/bin/camera-relay"
     echo "[relay] relay control ready" >"$R/tmp/relay.log" # from before the change: must not count
     conf "$1" aaaa >"$R/etc/config/wpa_supplicant.conf"
-    [ -z "$2" ] || conf "$2" bbbb >"$R/tmp/akam_wifi_new.conf"
+    [ -z "$2" ] || conf "$2" bbbb >"$R/tmp/openlsc_wifi_new.conf"
     : >"$WORK/calls"
 }
-run() { PATH="$B:$PATH" AKAM_TEST_ROOT=$R sh "$SCRIPT" "$@"; }
-res() { cat "$R/etc/config/akam/wifi_change_result" 2>/dev/null; }
+run() { PATH="$B:$PATH" OPENLSC_TEST_ROOT=$R sh "$SCRIPT" "$@"; }
+res() { cat "$R/etc/config/openlsc/wifi_change_result" 2>/dev/null; }
 active() { sed -n 's/^[[:space:]]*ssid="\(.*\)"[[:space:]]*$/\1/p' "$R/etc/config/wpa_supplicant.conf"; }
 
 echo "new network comes up, relay reachable"
@@ -66,10 +66,10 @@ run r1 9; eq "exit 0" "$?" 0
 eq "result" "$(res)" "id=r1 result=OK ssid=Guest Net ip=10.0.0.5"
 eq "active is the new one" "$(active)" "Guest Net"
 eq "previous kept" "$(sed -n 's/.*ssid="\(.*\)"/\1/p' "$R/etc/config/wpa_supplicant.conf.prev")" Home
-eq "new file removed" "$([ -e "$R/tmp/akam_wifi_new.conf" ] && echo left || echo gone)" gone
+eq "new file removed" "$([ -e "$R/tmp/openlsc_wifi_new.conf" ] && echo left || echo gone)" gone
 eq "conf mode 600" "$(stat -c %a "$R/etc/config/wpa_supplicant.conf")" 600
-eq "result mode 600" "$(stat -c %a "$R/etc/config/akam/wifi_change_result")" 600
-eq "lock released" "$([ -e "$R/tmp/akam_wifi_change.lock" ] && echo held || echo free)" free
+eq "result mode 600" "$(stat -c %a "$R/etc/config/openlsc/wifi_change_result")" 600
+eq "lock released" "$([ -e "$R/tmp/openlsc_wifi_change.lock" ] && echo held || echo free)" free
 
 eq "relay client restarted once" "$(grep -c 'killall camera-relay' "$WORK/calls")" 1
 
@@ -78,7 +78,7 @@ setup Home Walled; printf 'Home\nWalled\n' >"$WORK/reachable"; printf 'Home\n' >
 run r7 9; eq "exit 1" "$?" 1
 eq "result" "$(res)" "id=r7 result=REVERTED ssid=Home ip=10.0.0.5"
 eq "active is the old one" "$(active)" Home
-if grep -q "the link works but the relay did not answer" "$R/tmp/akam_wifi_change.log"; then ok "logged why"; else ko "logged why"; fi
+if grep -q "the link works but the relay did not answer" "$R/tmp/openlsc_wifi_change.log"; then ok "logged why"; else ko "logged why"; fi
 
 echo "neither network reaches the relay"
 setup Home Walled; printf 'Home\nWalled\n' >"$WORK/reachable"; : >"$WORK/relay_ok"
@@ -86,7 +86,7 @@ run r8 9; eq "exit 1" "$?" 1
 eq "result" "$(res)" "id=r8 result=REVERTED_NOT_YET_CONNECTED ssid=Home ip=10.0.0.5"
 
 echo "no relay identity: the link alone decides"
-setup Home "Guest Net"; rm "$R/etc/config/akam/relay/cert.pem"; printf 'Home\nGuest Net\n' >"$WORK/reachable"; : >"$WORK/relay_ok"
+setup Home "Guest Net"; rm "$R/etc/config/openlsc/relay/cert.pem"; printf 'Home\nGuest Net\n' >"$WORK/reachable"; : >"$WORK/relay_ok"
 run r9 9; eq "exit 0" "$?" 0
 eq "result" "$(res)" "id=r9 result=OK ssid=Guest Net ip=10.0.0.5"
 eq "relay not touched" "$(grep -c killall "$WORK/calls")" 0
@@ -108,10 +108,10 @@ echo "refusals"
 setup Home ""; run r4 6; eq "no new file: exit 2" "$?" 2
 eq "no result written" "$(res)" ""
 setup Home Guest; run 'r;5' 6; eq "bad run id: exit 2" "$?" 2
-eq "bad run id: new file removed (it holds the key)" "$([ -e "$R/tmp/akam_wifi_new.conf" ] && echo left || echo gone)" gone
-setup Home Guest; mkdir "$R/tmp/akam_wifi_change.lock"; run r6 6; eq "busy: exit 1" "$?" 1
+eq "bad run id: new file removed (it holds the key)" "$([ -e "$R/tmp/openlsc_wifi_new.conf" ] && echo left || echo gone)" gone
+setup Home Guest; mkdir "$R/tmp/openlsc_wifi_change.lock"; run r6 6; eq "busy: exit 1" "$?" 1
 eq "busy: config unchanged" "$(active)" Home
-eq "busy: lock of the other run kept" "$([ -d "$R/tmp/akam_wifi_change.lock" ] && echo held || echo free)" held
+eq "busy: lock of the other run kept" "$([ -d "$R/tmp/openlsc_wifi_change.lock" ] && echo held || echo free)" held
 
-echo "akam_wifi_apply: $PASS passed, $FAIL failed"
+echo "openlsc_wifi_apply: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

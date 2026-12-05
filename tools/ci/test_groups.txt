@@ -3,16 +3,17 @@
 # new test must be classified here (native = compiles and runs C code of firmware/ or tests/native/ with the host
 # compiler or the pinned Zig; shell = everything else, including camera-side ash and kit scripts).
 native ae_log_test.sh
-shell akam_debug_test.sh
-shell akam_mqtt_test.sh
-shell akam_net_test.sh
-shell akam_ntp_test.sh
-shell akam_relay_test.sh
+shell openlsc_debug_test.sh
+shell openlsc_migrate_test.sh
+shell openlsc_mqtt_test.sh
+shell openlsc_net_test.sh
+shell openlsc_ntp_test.sh
+shell openlsc_relay_test.sh
 native flash_diff_test.sh
-native akam_ota_indoor_test.sh
-native akam_fetch_test.sh
+native openlsc_ota_indoor_test.sh
+native openlsc_fetch_test.sh
 native wifi_change_test.sh
-shell akam_wifi_apply_test.sh
+shell openlsc_wifi_apply_test.sh
 native audio_out_test.sh
 native audio_sup_test.sh
 native audio_vad_test.sh

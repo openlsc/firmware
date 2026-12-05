@@ -5,7 +5,7 @@
 #                                       1 with file:line of every live launch (or the reason) otherwise
 #
 # The stock indoor firmware starts telnetd and "tcpsvd 0 21 ftpd" from sbin/service.sh (on the newest firmware those
-# lines are already commented out); patch_service_sh.sh turns them into ": # AKAM-DISABLED: ..." lines. This gate
+# lines are already commented out); patch_service_sh.sh turns them into ": # OPENLSC-DISABLED: ..." lines. This gate
 # does not trust the patcher: it reads every regular text file of the tree (binaries are skipped: scripts, .ini,
 # .conf, whatever their place) and refuses the tree when a live line still names telnetd, utelnetd, ftpd, bftpd,
 # vsftpd, tcpsvd or inetd. build_firmware.sh dies on a hit; there is no override.
@@ -15,7 +15,7 @@
 # "name = ftpd" all count) and its command word is not one that only looks for or stops a process: kill, killall,
 # killall5, pkill, pidof, pgrep, grep, egrep, fgrep, test, [ (so the stock "killall -9 tcpsvd" passes). Skipped:
 # comment lines (# in scripts and .conf, ; at the start of an .ini line), the text after a " #", and the
-# ": # AKAM-DISABLED:" lines. Quoting is not parsed, and a name built at run time (variables, heredocs) is not seen.
+# ": # OPENLSC-DISABLED:" lines. Quoting is not parsed, and a name built at run time (variables, heredocs) is not seen.
 set -eu
 APP=${1:?usage: check_no_remote_shell.sh APP_TREE}
 APP=${APP%/}

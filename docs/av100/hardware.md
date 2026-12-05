@@ -49,7 +49,7 @@ Both copies of the U-Boot environment describe this layout. The partitions cover
 | 0x37C000 | ROOTFS | 16 | 5 | 15-entry cpio read by the SPL |
 | 0x380000 | FACTORY | 16 | 6 | factory data |
 | 0x384000 | PARAM | 128 | 7 | parameters |
-| 0x3A4000 | CONFIG | 128 | 8 | stock: Tuya state (JFFS2); OpenLSC: settings at `/etc/config/akam` |
+| 0x3A4000 | CONFIG | 128 | 8 | stock: Tuya state (JFFS2); OpenLSC: settings at `/etc/config/openlsc` |
 | 0x3C4000 | APP2 | 4272 | 9 | fast fs: tuning file, modules, `app_fast`, initrd; see [app2-format.md](app2-format.md) |
 | 0x7F0000 | AK_CONFIG | 64 | 10 | JFFS2, mounted by the kernel at `/etc/jffs2` |
 

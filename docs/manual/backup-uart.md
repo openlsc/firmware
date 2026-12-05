@@ -1,6 +1,6 @@
 # Back Up Your Camera First (manual, by UART)
 
-> **Advanced / manual procedure (without the wizard).** `./akam backup` does all of this for you, over
+> **Advanced / manual procedure (without the wizard).** `./openlsc backup` does all of this for you, over
 > the maintenance telnet ([README](../../README.md#install-quick-start)). Read on to understand it, audit it, or when
 > you cannot run the wizard.
 
@@ -19,7 +19,7 @@
 > the file, so a stray OTA-format `.bin` on any card could reflash the camera. The checks in
 > `system_upgrade` (bundle name, higher version) are the only protection. Keep dumps in
 > subdirectories, and **remove the card before powering the camera again** once the dump is done.
-> Akam images built from this repository guard that call behind `/mnt/AKAM_MAINTENANCE`, but the
+> OpenLSC images built from this repository guard that call behind `/mnt/OPENLSC_MAINTENANCE`, but the
 > stock firmware you are dumping is not protected.
 
 ---
@@ -63,7 +63,7 @@ The 8 partitions of the reference unit and their exact sizes in bytes (hex in `/
 
 These sizes are the ones hard-coded in `tools/flash_scripts/restore_full_firmware.sh` and
 `tools/flash_scripts/install_with_flash_tool.sh`. **If your `/proc/mtd` differs in count or sizes,
-stop.** Your unit is not the layout Akam was written for; do not flash anything and ask before going on.
+stop.** Your unit is not the layout OpenLSC was written for; do not flash anything and ask before going on.
 
 The partition names printed by your kernel are expected to match the table but are not relied on by
 any script; the sizes are what the scripts check.
@@ -72,8 +72,8 @@ any script; the sizes are what the scripts check.
 
 ## 3. Confirm the hardware before trusting the layout
 
-Akam is validated on model **`3215672.3`**, SI code **`D26228`**. The upstream documentation and tests
-are for `3215672.2` / `SI B26101` (untested with Akam). Check and write down:
+OpenLSC is validated on model **`3215672.3`**, SI code **`D26228`**. The upstream documentation and tests
+are for `3215672.2` / `SI B26101` (untested with OpenLSC). Check and write down:
 
 1. The label on the camera and the retail box: model number and the `SI` code. Compare with
    `D26228`. Whether your unit uses the same flash layout and APP contents as the validated one is what
@@ -143,9 +143,9 @@ Power the camera down (do not flash anything yet), move the SD card to the PC, a
 `original_firmware/` directory to a local directory:
 
 ```bash
-mkdir -p ~/akam-backup
-cp -a /path/to/sd/original_firmware/. ~/akam-backup/
-cd ~/akam-backup
+mkdir -p ~/openlsc-backup
+cp -a /path/to/sd/original_firmware/. ~/openlsc-backup/
+cd ~/openlsc-backup
 sha256sum mtdblock*.bin | tee SHA256SUMS.pc
 stat -c '%n %s' mtdblock*.bin
 ```
@@ -170,14 +170,14 @@ Verify:
 `mtdblock6.bin` (CONFIG) holds your Wi-Fi credentials, and the other partitions hold the vendor's
 proprietary firmware and device identifiers. **Never commit dumps to Git, attach them to issues, or
 share them.** The repository ignores `*.bin` and `*.squashfs`, but do not rely on that: keep dumps
-outside the working tree (the examples use `~/akam-backup`).
+outside the working tree (the examples use `~/openlsc-backup`).
 
 **Secrets inside.** The CONFIG partition also holds the video password in clear text
-(`/etc/config/akam/credentials`, kept in clear text by design) and the RTSP digest hash (`rtsp_auth`). The
+(`/etc/config/openlsc/credentials`, kept in clear text by design) and the RTSP digest hash (`rtsp_auth`). The
 wizard creates the folder with `umask 077` and sets 0700 on the folder and 0600 on the files (also for a folder
 you import with `--backup-dir`, and for a `--backup-copy`), and prints a warning. A backup made by hand
 should get the same: `chmod 700 DIR; chmod 600 DIR/*`. Do not put it in a synced or shared folder; change the
-Wi-Fi and video passwords if a copy leaks. Images built by Akam embed your
+Wi-Fi and video passwords if a copy leaks. Images built by OpenLSC embed your
 stock APP tree; do not publish those either.
 
 ---
@@ -185,8 +185,8 @@ stock APP tree; do not publish those either.
 ## 6. The upstream flasher also takes a backup
 
 The Action-Smart-Connect-Flasher saves the 8 partitions in its first stage and checks sizes and MD5.
-Akam's first-camera procedure does not use that flasher (see
-[flash and restore](flash-and-restore.md#1-why-akams-own-procedure-and-not-the-flasher)), and you
+OpenLSC's first-camera procedure does not use that flasher (see
+[flash and restore](flash-and-restore.md#1-why-openlscs-own-procedure-and-not-the-flasher)), and you
 should validate your backup yourself in any case, as above.
 
 ---

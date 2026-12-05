@@ -49,7 +49,7 @@ indoor_setup() {   # $1 = case dir; $2 = flash_tool mode (good|bad)
     "$(md5of "$D"/dev/mtdblock7)" "$(md5of "$D"/card/installer/payload/indoor/app.squashfs)" "$(md5of "$D"/card/installer/payload/indoor/flash_tool)" \
     > "$D"/card/installer/payload/indoor/facts
   echo "STOCK_$(md5of "$D"/dev/mtdblock7)=test stock" >> "$D"/card/installer/payload/indoor/facts
-  touch "$D"/card/_ht_ap_mode.conf "$D"/card/hostapd "$D"/card/AKAM_MAINTENANCE
+  touch "$D"/card/_ht_ap_mode.conf "$D"/card/hostapd "$D"/card/OPENLSC_MAINTENANCE "$D"/card/AKAM_MAINTENANCE
   printf 'model=indoor\nmac=02:00:00:5E:10:02\nmode=stock\n' > "$D"/inst/info
   cat > "$D"/inst/answers <<'EOF'
 wifi_ssid=My Net
@@ -81,15 +81,16 @@ check "indoor: backup complete" "[ -f $B/MD5SUMS ] && [ $(ls "$B"/*.bin 2>/dev/n
 check "indoor: APP written" "cmp -s $D/dev/mtdblock7 $D/card/installer/payload/indoor/app.squashfs"
 check "indoor: wpa_supplicant.conf" "awk '/ssid=\"My Net\"/{a=1} /psk=\"secret123\"/{b=1} END{exit !(a&&b)}' $D/cfg/wpa_supplicant.conf"
 check "indoor: wpa mode 600" "[ \"\$(stat -c %a $D/cfg/wpa_supplicant.conf)\" = 600 ]"
-check "indoor: mqtt" "[ \"\$(cat $D/cfg/akam/mqtt)\" = \"\$(printf 'enabled=1\nhost=broker.lan\nport=1883\nuser=cam')\" ] && [ \"\$(cat $D/cfg/akam/mqtt_pass)\" = 'p=q' ]"
-check "indoor: ntp" "[ \"\$(cat $D/cfg/akam/ntp)\" = \"\$(printf 'server=pool.ntp.org\nserver=time.example.org')\" ]"
-ha1=$(printf 'viewer:akam:longpassword' | md5sum | awk '{print $1}')
-check "indoor: rtsp_auth" "[ \"\$(cat $D/cfg/akam/rtsp_auth)\" = 'viewer:akam:$ha1' ]"
-check "indoor: credentials" "[ \"\$(cat $D/cfg/akam/credentials)\" = \"\$(printf 'user=viewer\npass=longpassword')\" ]"
-check "indoor: md" "[ \"\$(cat $D/cfg/akam/md)\" = \"\$(printf 'enabled=1\nsensitivity=medium\npreroll=10\nperson=0')\" ]"
-check "indoor: no SSH key written (the firmware has no SSH)" "[ ! -e $D/cfg/dropbear ] && [ ! -e $D/card/akam/authorized_keys ]"
-check "indoor: hostname" "[ \"\$(cat $D/cfg/akam/hostname)\" = indoor-cam ]"
-check "indoor: disarmed" "[ ! -e $D/card/_ht_ap_mode.conf ] && [ -e $D/card/_ht_ap_mode.conf.done ] && [ ! -e $D/card/hostapd ] && [ -e $D/card/AKAM_MAINTENANCE.done ]"
+check "indoor: mqtt" "[ \"\$(cat $D/cfg/openlsc/mqtt)\" = \"\$(printf 'enabled=1\nhost=broker.lan\nport=1883\nuser=cam')\" ] && [ \"\$(cat $D/cfg/openlsc/mqtt_pass)\" = 'p=q' ]"
+check "indoor: ntp" "[ \"\$(cat $D/cfg/openlsc/ntp)\" = \"\$(printf 'server=pool.ntp.org\nserver=time.example.org')\" ]"
+ha1=$(printf 'viewer:openlsc:longpassword' | md5sum | awk '{print $1}')
+check "indoor: rtsp_auth" "[ \"\$(cat $D/cfg/openlsc/rtsp_auth)\" = 'viewer:openlsc:$ha1' ]"
+check "indoor: credentials" "[ \"\$(cat $D/cfg/openlsc/credentials)\" = \"\$(printf 'user=viewer\npass=longpassword')\" ]"
+check "indoor: md" "[ \"\$(cat $D/cfg/openlsc/md)\" = \"\$(printf 'enabled=1\nsensitivity=medium\npreroll=10\nperson=0')\" ]"
+check "indoor: no SSH key written (the firmware has no SSH)" "[ ! -e $D/cfg/dropbear ] && [ ! -e $D/card/openlsc/authorized_keys ]"
+check "indoor: hostname" "[ \"\$(cat $D/cfg/openlsc/hostname)\" = indoor-cam ]"
+check "indoor: disarmed" "[ ! -e $D/card/_ht_ap_mode.conf ] && [ -e $D/card/_ht_ap_mode.conf.done ] && [ ! -e $D/card/hostapd ] && [ -e $D/card/OPENLSC_MAINTENANCE.done ]"
+check "indoor: the Akam flag disarmed too" "[ ! -e $D/card/AKAM_MAINTENANCE ] && [ -e $D/card/AKAM_MAINTENANCE.done ]"
 check "indoor: no secret in the log" "! awk '/secret123|longpassword|p=q/{f=1} END{exit !f}' $D/out.log $D/card/installer/log/indoor.log"
 sleep 5; check "indoor: reboot requested" "[ -f /tmp/inst-test-rebooted ]"
 
@@ -104,7 +105,7 @@ check "indoor: flash untouched" "[ \"\$(md5of $D/dev/mtdblock7)\" = $stock ] && 
 
 D=$T/indoor4; indoor_setup "$D" good; sed -i 's/^mode=stock/mode=ours/' "$D"/inst/info; app=$(md5of "$D"/dev/mtdblock7)
 if indoor_run "$D"; then ok "indoor ours: settings only"; else bad "indoor ours: settings only"; cat "$D"/out.log; fi
-check "indoor ours: APP untouched, no backup" "[ \"\$(md5of $D/dev/mtdblock7)\" = $app ] && [ ! -d $D/card/backup ] && [ -f $D/cfg/akam/mqtt ]"
+check "indoor ours: APP untouched, no backup" "[ \"\$(md5of $D/dev/mtdblock7)\" = $app ] && [ ! -d $D/card/backup ] && [ -f $D/cfg/openlsc/mqtt ]"
 
 # a second accepted stock image (as LSC 3215672.3 + .2): the camera holds the second one
 D=$T/indoor7; indoor_setup "$D" good; F7=$D/card/installer/payload/indoor/facts; s2=$(md5of "$D"/dev/mtdblock7)
@@ -138,7 +139,29 @@ check "backup only: a second backup gets a new directory" "[ -f $D/card/backup/i
 
 D=$T/indoor14; indoor_setup "$D" good; sed -i '/^mqtt_/d' "$D"/inst/answers
 if indoor_run "$D"; then ok "indoor no mqtt: install exits 0"; else bad "indoor no mqtt: install exits 0"; cat "$D"/out.log; fi
-check "indoor no mqtt: no mqtt config" "[ ! -e $D/cfg/akam/mqtt ] && [ ! -e $D/cfg/akam/mqtt_pass ]"
+check "indoor no mqtt: no mqtt config" "[ ! -e $D/cfg/openlsc/mqtt ] && [ ! -e $D/cfg/openlsc/mqtt_pass ]"
+sleep 5
+
+# Akam installs: a camera running an Akam image keeps reading /etc/config/akam and the realm akam
+D=$T/indoor15; indoor_setup "$D" good; sed -i 's/^mode=stock/mode=ours/' "$D"/inst/info; echo confdir=akam >> "$D"/inst/info
+if indoor_run "$D"; then ok "indoor Akam image: settings only"; else bad "indoor Akam image: settings only"; cat "$D"/out.log; fi
+ha1=$(printf 'viewer:akam:longpassword' | md5sum | awk '{print $1}')
+check "indoor Akam image: settings in akam/, realm akam" "[ \"\$(cat $D/cfg/akam/rtsp_auth)\" = 'viewer:akam:$ha1' ] && [ -f $D/cfg/akam/mqtt ] && ! grep -q node_prefix $D/cfg/akam/mqtt && [ ! -e $D/cfg/openlsc ]"
+# an OpenLSC camera migrated from an Akam install: the pinned MQTT base topic and node prefix stay
+D=$T/indoor16; indoor_setup "$D" good; sed -i 's/^mode=stock/mode=ours/' "$D"/inst/info; echo confdir=openlsc >> "$D"/inst/info
+mkdir -p "$D"/cfg/openlsc; printf 'enabled=1\nhost=old\nport=1883\nuser=x\nbase_topic=akam/akam-1002\nnode_prefix=akam\n' > "$D"/cfg/openlsc/mqtt
+if indoor_run "$D"; then ok "indoor migrated: settings only"; else bad "indoor migrated: settings only"; cat "$D"/out.log; fi
+check "indoor migrated: new broker, pins kept" "[ \"\$(cat $D/cfg/openlsc/mqtt)\" = \"\$(printf 'enabled=1\nhost=broker.lan\nport=1883\nuser=cam\nbase_topic=akam/akam-1002\nnode_prefix=akam')\" ]"
+# an OpenLSC image whose first boot has not migrated /etc/config/akam yet: the installer migrates first
+D=$T/indoor17; indoor_setup "$D" good; sed -i 's/^mode=stock/mode=ours/' "$D"/inst/info; echo confdir=openlsc >> "$D"/inst/info
+mkdir -p "$D"/root/etc/config/akam "$D"/root/usr/sbin "$D"/root/tmp
+cp "$REPO"/firmware/board/av130/openlsc_hostname.sh "$D"/root/usr/sbin/; chmod 755 "$D"/root/usr/sbin/openlsc_hostname.sh
+printf 'enabled=1\nhost=old\nport=1883\nuser=x\n' > "$D"/root/etc/config/akam/mqtt; echo garage > "$D"/root/etc/config/akam/hostname
+echo kept > "$D"/root/etc/config/akam/ntp
+if INST_MTD=$D/mtd INST_DEV=$D/dev INST_DROP=/dev/null INST_CARD=$D/card INST_CFG=$D/root/etc/config INST_ROOT=$D/root \
+  sh "$D"/inst/scripts/install-indoor.sh "$D"/inst > "$D"/out.log 2>&1; then ok "indoor unmigrated: install exits 0"; else bad "indoor unmigrated: install exits 0"; cat "$D"/out.log; fi
+C=$D/root/etc/config
+check "indoor unmigrated: migrated, then the answers written" "[ -d $C/akam ] && [ \"\$(cat $C/openlsc/hostname)\" = indoor-cam ] && grep -qx base_topic=akam/garage $C/openlsc/mqtt && grep -qx node_prefix=akam $C/openlsc/mqtt && grep -qx host=broker.lan $C/openlsc/mqtt"
 sleep 5
 
 # ---------------- feature detection (settings-only mode) ----------------
@@ -147,16 +170,20 @@ sleep 5
 FR=$T/featroot; mkdir -p "$FR"/usr/sbin "$FR"/usr/bin
 ALL=wifi,hostname,mqtt,ntp,rtsp,md,person
 check "features: nothing of OpenLSC -> wifi only" "[ \"\$(indoor_features $FR $ALL)\" = wifi ]"
-touch "$FR"/usr/sbin/akam_ntp.sh "$FR"/usr/sbin/akam_mqtt.sh
-printf 'xx\000/etc/config/akam/md\000yy' > "$FR"/usr/bin/ak_rtsp
-check "features: ntp, mqtt, md; no person without akam_npu" "[ \"\$(indoor_features $FR $ALL)\" = wifi,mqtt,ntp,md ]"
-touch "$FR"/usr/sbin/akam_hostname.sh "$FR"/usr/sbin/akam_rtsp_auth.sh "$FR"/usr/bin/akam_npu
+touch "$FR"/usr/sbin/openlsc_ntp.sh "$FR"/usr/sbin/openlsc_mqtt.sh
+printf 'xx\000/etc/config/openlsc/md\000yy' > "$FR"/usr/bin/ak_rtsp
+check "features: ntp, mqtt, md; no person without openlsc_npu" "[ \"\$(indoor_features $FR $ALL)\" = wifi,mqtt,ntp,md ]"
+touch "$FR"/usr/sbin/openlsc_hostname.sh "$FR"/usr/sbin/openlsc_rtsp_auth.sh "$FR"/usr/bin/openlsc_npu
 check "features: full OpenLSC" "[ \"\$(indoor_features $FR $ALL)\" = $ALL ]"
-touch "$FR"/usr/sbin/akam_relay.sh "$FR"/usr/sbin/akam_ssh.sh
+touch "$FR"/usr/sbin/openlsc_relay.sh "$FR"/usr/sbin/openlsc_ssh.sh
 check "features: relay and ssh are never offered" "[ \"\$(indoor_features $FR wifi,ssh,relay,md)\" = wifi,md ]"
-rm "$FR"/usr/sbin/akam_relay.sh "$FR"/usr/sbin/akam_ssh.sh
+rm "$FR"/usr/sbin/openlsc_relay.sh "$FR"/usr/sbin/openlsc_ssh.sh
 check "features: limited to the card's list" "[ \"\$(indoor_features $FR wifi,ntp,md)\" = wifi,ntp,md ]"
 rm "$FR"/usr/bin/ak_rtsp; check "features: no md, no person when ak_rtsp lacks md" "[ \"\$(indoor_features $FR $ALL)\" = wifi,hostname,mqtt,ntp,rtsp ]"
+AR=$T/akamroot; mkdir -p "$AR"/usr/sbin "$AR"/usr/bin   # an Akam image (for Akam installs): the same helpers named akam_*
+touch "$AR"/usr/sbin/akam_hostname.sh "$AR"/usr/sbin/akam_mqtt.sh "$AR"/usr/sbin/akam_ntp.sh "$AR"/usr/sbin/akam_rtsp_auth.sh "$AR"/usr/bin/akam_npu
+printf 'xx\000/etc/config/akam/md\000yy' > "$AR"/usr/bin/ak_rtsp
+check "features: an Akam image" "[ \"\$(indoor_features $AR $ALL)\" = $ALL ]"
 cp "$REPO"/firmware/board/av100/overlay/bin/main.sh "$T"/main.sh || { bad "solar features: no firmware/board/av100/overlay/bin/main.sh"; : > "$T"/main.sh; }
 SALL=wifi,mqtt,ntp,aic_mqtt,power
 check "solar features: image main.sh imports all" "[ \"\$(solar_features $T/main.sh $SALL)\" = $SALL ]"
@@ -214,7 +241,7 @@ solar_run() {
 
 D=$T/solar1; solar_setup "$D" good
 if solar_run "$D"; then ok "solar: install exits 0"; else bad "solar: install exits 0"; cat "$D"/out.log; fi
-K=$D/card/akam
+K=$D/card/openlsc
 check "solar: backup complete" "[ -f $D/card/backup/solar-0200005e1001/MD5SUMS ]"
 check "solar: APP2 written" "cmp -s $D/dev/mtdblock6 $D/card/installer/payload/solar/app2-candidate.img"
 check "solar: wifi.env" "[ \"\$(cat $K/wifi.env)\" = \"\$(printf 'SSID=IoT\nPASS=secret123')\" ]"
@@ -232,7 +259,12 @@ check "solar: flash untouched on low battery" "[ \"\$(md5of $D/dev/mtdblock6)\" 
 
 D=$T/solar3; solar_setup "$D" good; sed -i 's/^mode=stock/mode=ours/' "$D"/inst/info; app=$(md5of "$D"/dev/mtdblock6)
 if solar_run "$D"; then ok "solar ours: settings only"; else bad "solar ours: settings only"; cat "$D"/out.log; fi
-check "solar ours: APP2 untouched, no backup" "[ \"\$(md5of $D/dev/mtdblock6)\" = $app ] && [ ! -d $D/card/backup ] && [ -f $D/card/akam/wifi.env ]"
+check "solar ours: APP2 untouched, no backup" "[ \"\$(md5of $D/dev/mtdblock6)\" = $app ] && [ ! -d $D/card/backup ] && [ -f $D/card/openlsc/wifi.env ]"
+
+# an Akam image on the solar camera reads akam/ on the card (solar-start.sh writes carddir=akam)
+D=$T/solar4; solar_setup "$D" good; sed -i 's/^mode=stock/mode=ours/' "$D"/inst/info; echo carddir=akam >> "$D"/inst/info
+if solar_run "$D"; then ok "solar Akam image: settings only"; else bad "solar Akam image: settings only"; cat "$D"/out.log; fi
+check "solar Akam image: settings in akam/" "[ -f $D/card/akam/wifi.env ] && [ ! -e $D/card/openlsc ]"
 
 rm -rf "$T"
 if [ $fails -eq 0 ]; then echo "script tests: ok"; else echo "script tests: $fails failure(s)"; exit 1; fi

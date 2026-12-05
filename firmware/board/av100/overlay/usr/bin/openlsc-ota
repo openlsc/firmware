@@ -1,19 +1,19 @@
 #!/bin/sh
-# akam-ota URL SIZE SHA512: over-the-air APP2 update of a signed image. Started by ak_rtsp (ota.c) for an MQTT
+# openlsc-ota URL SIZE SHA512: over-the-air APP2 update of a signed image. Started by ak_rtsp (ota.c) for an MQTT
 # BASE/ota/set command or a loopback "SET ota.start" (the owner's server through the relay); the sender serves the image.
-# Downloads the whole image into RAM, checks its size and APP2 header, then its signature trailer with akam-verify
-# against the release keys in /etc/akam (board av100, release counter not below the installed image's unless
-# /tmp/ota.allow_downgrade exists; SHA512 must be the hash akam-verify reports), and only then writes the APP2
+# Downloads the whole image into RAM, checks its size and APP2 header, then its signature trailer with openlsc-verify
+# against the release keys in /etc/openlsc (board av100, release counter not below the installed image's unless
+# /tmp/ota.allow_downgrade exists; SHA512 must be the hash openlsc-verify reports), and only then writes the APP2
 # partition (found by name and size in /proc/mtd, as the card installer does). The write is verified on the raw flash (/dev/mtdN reads the chip, not the page cache) and retried
 # from RAM; the camera reboots only after a verified write. A failed verify leaves the camera running from RAM with
 # an APP2 that may not boot: it reports that and keeps running so a second OTA can fix it (a power cut then needs
-# the clip). Progress goes to /tmp/ota.state (one line, published by ak_rtsp as ota.state) and to akam.log.
-PATH=${AKAM_TEST_PATH:+$AKAM_TEST_PATH:}/bin:/sbin:/usr/bin:/usr/sbin; export PATH
+# the clip). Progress goes to /tmp/ota.state (one line, published by ak_rtsp as ota.state) and to openlsc.log.
+PATH=${OPENLSC_TEST_PATH:+$OPENLSC_TEST_PATH:}/bin:/sbin:/usr/bin:/usr/sbin; export PATH
 APP2_SIZE=0042c000
-MTD=${AKAM_TEST_MTD:-/proc/mtd}; DEVDIR=${AKAM_TEST_DEVDIR:-/dev}; DROP=${AKAM_TEST_DROP:-/proc/sys/vm/drop_caches}
-T=${AKAM_TEST_TMP:-/tmp}; MEM=${AKAM_TEST_MEMINFO:-/proc/meminfo}   # test hooks (test_ota_inner.sh); unset on the camera
-KEYS=${AKAM_TEST_KEYS:-/etc/akam}
-S=$T/ota.state; F=$T/ota.bin; L=/var/log/akam.log
+MTD=${OPENLSC_TEST_MTD:-/proc/mtd}; DEVDIR=${OPENLSC_TEST_DEVDIR:-/dev}; DROP=${OPENLSC_TEST_DROP:-/proc/sys/vm/drop_caches}
+T=${OPENLSC_TEST_TMP:-/tmp}; MEM=${OPENLSC_TEST_MEMINFO:-/proc/meminfo}   # test hooks (test_ota_inner.sh); unset on the camera
+KEYS=${OPENLSC_TEST_KEYS:-/etc/openlsc}
+S=$T/ota.state; F=$T/ota.bin; L=/var/log/openlsc.log
 up() { read u x < /proc/uptime; echo "$u"; }
 # state SHORT [DETAIL]: SHORT (at most 23 characters: Home Assistant's state limit) goes to the state file, both to the log
 state() { echo "$1" > $S.new && mv $S.new $S; echo "[$(up)] ota: $1${2:+ ($2)}" >> $L; }
@@ -26,7 +26,7 @@ case "$want" in ''|*[!0-9a-f]*) fail "bad hash";; esac
 [ ${#want} -eq 128 ] || fail "bad hash"
 pubs=; for k in $KEYS/release.pub $KEYS/release.next.pub; do [ -f $k ] && pubs="$pubs --pub $k"; done
 [ -n "$pubs" ] || fail "no release key" "no $KEYS/release.pub in this image"
-command -v akam-verify >/dev/null || fail "no akam-verify"
+command -v openlsc-verify >/dev/null || fail "no verifier"            # state "failed: no verifier": within 23 characters
 mtd=$(awk '$4 == "\"APP2\"" && $2 == "'$APP2_SIZE'" { sub(":", "", $1); print $1 }' $MTD)
 [ -n "$mtd" ] || fail "no APP2" "no APP2 partition of size 0x$APP2_SIZE"
 [ "$size" -eq $((0x$APP2_SIZE)) ] || fail "bad size" "$size is not the APP2 size $((0x$APP2_SIZE))"
@@ -35,7 +35,7 @@ dev=$DEVDIR/mtdblock${mtd#mtd}; raw=$DEVDIR/$mtd
 avail=$(awk '/^MemAvailable:/{print $2}' $MEM)
 [ "${avail:-0}" -gt $((size / 1024 + 4096)) ] || fail "low RAM" "${avail:-?} kB available"
 # verified: the signed image on the raw flash (falls back to the block device), "ok ... sha512=H" or nothing
-flashsig() { /bin/busybox sync; echo 3 > $DROP 2>/dev/null; if [ -c $raw ]; then akam-verify --board av100 $pubs $raw; else akam-verify --board av100 $pubs $dev; fi 2>/dev/null; }
+flashsig() { /bin/busybox sync; echo 3 > $DROP 2>/dev/null; if [ -c $raw ]; then openlsc-verify --board av100 $pubs $raw; else openlsc-verify --board av100 $pubs $dev; fi 2>/dev/null; }
 flashmd5() {
   /bin/busybox sync; echo 3 > $DROP 2>/dev/null
   if [ -c $raw ]; then md5sum $raw; else md5sum $dev; fi 2>/dev/null | awk '{print $1}'
@@ -51,11 +51,11 @@ min=0
 if [ -f $T/ota.allow_downgrade ]; then
   rm -f $T/ota.allow_downgrade; echo "[$(up)] ota: downgrade allowed for this run" >> $L
 else
-  inst=$( { if [ -c $raw ]; then akam-verify --board av100 --info $raw; else akam-verify --board av100 --info $dev; fi; } 2>/dev/null)
+  inst=$( { if [ -c $raw ]; then openlsc-verify --board av100 --info $raw; else openlsc-verify --board av100 --info $dev; fi; } 2>/dev/null)
   case "$inst" in board=av100\ *counter=*) min=${inst#*counter=}; min=${min%% *};; esac
   case "$min" in ''|*[!0-9]*) min=0;; esac
 fi
-v=$(akam-verify --board av100 $pubs --min-counter $min $F 2>&1)
+v=$(openlsc-verify --board av100 $pubs --min-counter $min $F 2>&1)
 case "$v" in
   ok\ *) ;;
   *downgrade*) fail "downgrade" "$v";;
@@ -74,7 +74,7 @@ for try in 1 2 3; do
     state "rebooting" "verified $md5 on $raw"
     sleep 10                              # ak_rtsp publishes it, the sender polls it, before the reboot
     rm -rf $T/ota.lock
-    exec ${AKAM_TEST_REBOOT:-/sbin/reboot}
+    exec ${OPENLSC_TEST_REBOOT:-/sbin/reboot}
   fi
   echo "[$(up)] ota: verify try $try FAILED ($v)" >> $L
 done

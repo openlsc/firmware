@@ -1,27 +1,27 @@
 #!/bin/sh
-# akam_wifi_apply.sh RUN_ID [TIMEOUT_SECONDS] -- switch Wi-Fi to the configuration ak_rtsp wrote to
-# /tmp/akam_wifi_new.conf (SET net.wifi_change, firmware/core/wifi_change.c) and go back to the previous network
+# openlsc_wifi_apply.sh RUN_ID [TIMEOUT_SECONDS] -- switch Wi-Fi to the configuration ak_rtsp wrote to
+# /tmp/openlsc_wifi_new.conf (SET net.wifi_change, firmware/core/wifi_change.c) and go back to the previous network
 # when the new one does not come up within TIMEOUT (ak_rtsp passes 120 s; default 90 s). Started by ak_rtsp in its own session.
 # Result (one line, kept in /etc/config so the client can read it after reconnecting, as GET net.wifi_change_result):
 #   id=RUN_ID result=OK|REVERTED|REVERTED_NOT_YET_CONNECTED|FAILED_BACKUP|FAILED_WRITE ssid=S ip=A
 # "Connected" means: associated to the SSID, an address on wlan0, the default gateway answers a ping and, when the
-# camera has a relay identity (/etc/config/akam/relay/cert.pem and /usr/bin/camera-relay), the relay client has
+# camera has a relay identity (/etc/config/openlsc/relay/cert.pem and /usr/bin/camera-relay), the relay client has
 # registered again over the new network: the client is restarted once the gateway answers and the change counts only
 # when it logs "relay control ready" after that restart. A network without a way to the relay (a guest network
 # without internet, a firewall rule) is therefore reverted like a dead one: a camera managed through
 # the relay would be unreachable there, and a camera stranded on such a network would need its card or UART.
-# BusyBox 1.30.1 sh: no tr, no mktemp, no pgrep. Test hook: AKAM_TEST_ROOT prefixes every path
-# (tests/akam_wifi_apply_test.sh).
+# BusyBox 1.30.1 sh: no tr, no mktemp, no pgrep. Test hook: OPENLSC_TEST_ROOT prefixes every path
+# (tests/openlsc_wifi_apply_test.sh).
 RUN_ID=${1:-}
 TIMEOUT=${2:-90}
-R=${AKAM_TEST_ROOT:-}
+R=${OPENLSC_TEST_ROOT:-}
 CONF=$R/etc/config/wpa_supplicant.conf
 PREV=$R/etc/config/wpa_supplicant.conf.prev
-NEW=$R/tmp/akam_wifi_new.conf
-RESULT=$R/etc/config/akam/wifi_change_result
-LOG=$R/tmp/akam_wifi_change.log
-LOCK=$R/tmp/akam_wifi_change.lock
-RELAY_DIR=$R/etc/config/akam/relay
+NEW=$R/tmp/openlsc_wifi_new.conf
+RESULT=$R/etc/config/openlsc/wifi_change_result
+LOG=$R/tmp/openlsc_wifi_change.log
+LOCK=$R/tmp/openlsc_wifi_change.lock
+RELAY_DIR=$R/etc/config/openlsc/relay
 RELAY_BIN=$R/usr/bin/camera-relay
 RELAY_LOG=$R/tmp/relay.log
 PATH=$PATH:/bin:/sbin:/usr/bin:/usr/sbin
@@ -54,12 +54,12 @@ activate() {
     wpa_cli -i wlan0 reconfigure
     for p in $(dhcp_pids); do kill "$p" 2>/dev/null; done
     ifconfig wlan0 0.0.0.0
-    udhcpc -i wlan0 -x "hostname:$(akam_hostname.sh show 2>/dev/null || echo akam)" >/dev/null 2>&1 &
+    udhcpc -i wlan0 -x "hostname:$(openlsc_hostname.sh show 2>/dev/null || echo openlsc)" >/dev/null 2>&1 &
 }
 
 relay_on() { [ -f "$RELAY_DIR/cert.pem" ] && [ -x "$RELAY_BIN" ]; }
 
-# kick_relay PHASE: mark the relay log and restart the client (akam_relay.sh starts it again within seconds), so
+# kick_relay PHASE: mark the relay log and restart the client (openlsc_relay.sh starts it again within seconds), so
 # that it connects over the network just brought up.
 kick_relay() {
     relay_on || return 0
@@ -130,7 +130,7 @@ activate
 if wait_connected "$(conf_ssid "$CONF")" "$TIMEOUT" old; then
     result REVERTED
 else
-    # The previous configuration is in place; akam_net.sh keeps retrying it.
+    # The previous configuration is in place; openlsc_net.sh keeps retrying it.
     result REVERTED_NOT_YET_CONNECTED
 fi
 exit 1

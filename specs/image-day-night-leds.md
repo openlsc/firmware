@@ -29,7 +29,7 @@ beyond the first comparisons.
 
 | Key | Range | Neutral | Saved |
 |---|---|---|---|
-| `isp.brightness`, `isp.contrast`, `isp.saturation`, `isp.sharpness` | -50 to 50 (integer) | 0 | `/etc/config/akam/picture` |
+| `isp.brightness`, `isp.contrast`, `isp.saturation`, `isp.sharpness` | -50 to 50 (integer) | 0 | `/etc/config/openlsc/picture` |
 
 - The value is a delta from the hardware baseline captured at the first call. `0` leaves the file's block unchanged.
 - Saved file: four lines `brightness=`, `contrast=`, `saturation=`, `sharpness=`; written after every successful
@@ -52,7 +52,7 @@ beyond the first comparisons.
 | `ae.exp_max` | 0 to 32767 | 2 | Shortest-exposure word (word 1). The name is historical; the stock ISP value is 2 |
 | `ae.enabled` | 0 or 1 | 1 | 0 freezes the exposure (AE tick skipped) |
 
-The stock file values are 4 / 5 (night 6) / 16; Akam's 4 / 4 / 7 came from a fix for exposure hunting. `ae.*` values live
+The stock file values are 4 / 5 (night 6) / 16; OpenLSC's 4 / 4 / 7 came from a fix for exposure hunting. `ae.*` values live
 in RAM only; they are lost at restart. Night mode re-applies the AE tuning after its reload.
 
 ## 4. Day/night state machine
@@ -64,7 +64,7 @@ lock. States: `day`, `night`, `night-probe` (reported as `night.state=night` whi
 ### Modes
 
 `night.mode` is `auto` (default), `day` or `night`. A forced mode applies once per change and then pins the state; a
-change of mode resets the state machine. A forced `day` or `night` is saved in `/etc/config/akam/night`
+change of mode resets the state machine. A forced `day` or `night` is saved in `/etc/config/openlsc/night`
 (`mode=day|night`; `auto` removes the file) by a loopback `SET`, and applied at start before the monitor thread runs, so
 a forced mode never flips at boot. A remote `SET` is RAM only.
 
@@ -168,7 +168,7 @@ writes only when the level changes. A sysfs failure is logged once and retried q
   those transitions; the streaming loop never waits for the LED thread.
 - `led.state` reports `system` (not managed), `on`, `off`, `blink_wifi` or `blink_stream`; it is read-only.
 
-**Saved file** `/etc/config/akam/leds` (directory 0700, file 0600), written atomically and only when a value changes;
+**Saved file** `/etc/config/openlsc/leds` (directory 0700, file 0600), written atomically and only when a value changes;
 lines it does not own are kept:
 
 ```
@@ -182,14 +182,14 @@ initialised, so in `auto` the LED blinks during the whole start of `ak_rtsp`. A 
 
 ## 7. Image-quality switches (debug)
 
-For A/B tests against the stock firmware. Options come, in order, from the environment, then `/tmp/akam_image` (RAM),
-then `/etc/config/akam/image` (saved), as `key=value` lines with `#` comments.
+For A/B tests against the stock firmware. Options come, in order, from the environment, then `/tmp/openlsc_image` (RAM),
+then `/etc/config/openlsc/image` (saved), as `key=value` lines with `#` comments.
 
 | Switch | Values | Default | Effect |
 |---|---|---|---|
-| `venc_rc` (`AKAM_VENC_RC`) | `legacy`, `stock` | `legacy` | `CREATE_ENC` rate-control sub-struct: `legacy` keeps the values `ak_rtsp` always sent; `stock` sends exactly what the stock application sends. `stock` has not been tried without risk: other rate-control words crashed the kernel twice. Keep it in `/tmp/akam_image` (a crash then self-heals at reboot), never in the saved file, until a hardware test has passed |
-| `wb` (`AKAM_IMG_WB`) | `conf`, `manual` | `conf` | See section 1 |
-| `poll` (`AKAM_IMG_POLL`) | 0, 1 | 0 | 1 polls the 3D-NR statistics (about 1.2 Hz) and sensor fps (about 2 Hz) like stock |
+| `venc_rc` (`OPENLSC_VENC_RC`) | `legacy`, `stock` | `legacy` | `CREATE_ENC` rate-control sub-struct: `legacy` keeps the values `ak_rtsp` always sent; `stock` sends exactly what the stock application sends. `stock` has not been tried without risk: other rate-control words crashed the kernel twice. Keep it in `/tmp/openlsc_image` (a crash then self-heals at reboot), never in the saved file, until a hardware test has passed |
+| `wb` (`OPENLSC_IMG_WB`) | `conf`, `manual` | `conf` | See section 1 |
+| `poll` (`OPENLSC_IMG_POLL`) | 0, 1 | 0 | 1 polls the 3D-NR statistics (about 1.2 Hz) and sensor fps (about 2 Hz) like stock |
 
 Keys (read with `GET`, written with `SET` from loopback or in debug mode):
 

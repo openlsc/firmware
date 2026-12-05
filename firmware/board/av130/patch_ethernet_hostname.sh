@@ -5,10 +5,10 @@
 #
 # The stock get_ip_from_ap() starts "udhcpc -i wlan0 -x hostname:IPCamera &": a
 # hard-coded DHCP hostname. This rewrites every active such line so the name
-# comes from akam_hostname.sh (effective name = stored name or akam-XXXX), with
-# a safe fallback to "akam" when the script is missing or fails:
+# comes from openlsc_hostname.sh (effective name = stored name or openlsc-XXXX), with
+# a safe fallback to "openlsc" when the script is missing or fails:
 #
-#   udhcpc -i wlan0 -x "hostname:$(/usr/sbin/akam_hostname.sh show 2>/dev/null || echo akam)" &
+#   udhcpc -i wlan0 -x "hostname:$(/usr/sbin/openlsc_hostname.sh show 2>/dev/null || echo openlsc)" &
 #
 # Only the "-x hostname:IPCamera" token is replaced; the rest of the line is kept.
 # `show` computes the name itself (no dependency on the boot-time `apply`), so the
@@ -46,7 +46,7 @@ function bad(msg) {
 {
     line = $0
     if (line ~ /^[ \t]*#/ || line !~ /-x[ \t]+"?hostname:/) { print line; next }
-    if (index(line, "akam_hostname.sh") > 0) { done++; print line; next }
+    if (index(line, "openlsc_hostname.sh") > 0) { done++; print line; next }
     if (line ~ /\\[ \t]*$/) { bad("hostname line ends with a continuation"); print line; next }
     if (line !~ /(^|[ \t;&|])udhcpc[ \t]/) { bad("hostname option outside an udhcpc command"); print line; next }
     tok = "-x hostname:IPCamera"
@@ -54,7 +54,7 @@ function bad(msg) {
     if (p == 0) { bad("hostname option with an unexpected value"); print line; next }
     rest = substr(line, p + length(tok))
     if (rest !~ /^([ \t;&|]|$)/) { bad("unexpected text right after the hostname value"); print line; next }
-    print substr(line, 1, p - 1) "-x \"hostname:$(/usr/sbin/akam_hostname.sh show 2>/dev/null || echo akam)\"" rest
+    print substr(line, 1, p - 1) "-x \"hostname:$(/usr/sbin/openlsc_hostname.sh show 2>/dev/null || echo openlsc)\"" rest
     print NR > lines
     neu++
 }

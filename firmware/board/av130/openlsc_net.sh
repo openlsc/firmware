@@ -1,14 +1,14 @@
 #!/bin/sh
-# akam_net.sh -- keep Wi-Fi alive: supervise wpa_supplicant and udhcpc on wlan0 (G03).
+# openlsc_net.sh -- keep Wi-Fi alive: supervise wpa_supplicant and udhcpc on wlan0 (G03).
 #
-# Installed as /usr/sbin/akam_net.sh (mode 755) and launched detached by ak_rtsp_wrapper.sh, like
+# Installed as /usr/sbin/openlsc_net.sh (mode 755) and launched detached by ak_rtsp_wrapper.sh, like
 # the other helpers. It must NEVER delay or break ak_rtsp: it only sleeps, looks, and (when something is
 # really down) restarts a daemon, with a growing delay between two repair attempts.
 #
-# Usage: akam_net.sh [start|status]      (default: start; "start" runs the loop in the foreground,
+# Usage: openlsc_net.sh [start|status]      (default: start; "start" runs the loop in the foreground,
 #                                          the wrapper detaches it)
 #
-# Every 30 s (AKAM_NET_INTERVAL):
+# Every 30 s (OPENLSC_NET_INTERVAL):
 #   - no /etc/config/wpa_supplicant.conf  -> does nothing at all (wired or unconfigured camera);
 #   - wpa_supplicant for wlan0 and udhcpc for wlan0 must run, and wlan0 must have an IPv4 address;
 #   - healthy -> resets its failure state; otherwise repairs, escalating:
@@ -17,28 +17,28 @@
 #                                      udhcpc; from the 4th attempt (about 7 minutes) restart wpa_supplicant too.
 #     Between two attempts it waits 1, 2, 4, 8 then 10 checks (30 s ... 5 min), so a router that is off
 #     for an hour costs one cheap check every 5 minutes, not a restart storm.
-#   - every second check (60 s): caps every /tmp/akam_*.log (G09, see cap_log), wired camera included.
-# BusyBox applets only (no pgrep, no tr, no mktemp). Log: /tmp/akam_net.log (capped), and syslog when
-# `logger` exists. All paths are prefixed by $AKAM_ROOT (empty on the camera) for the host test.
+#   - every second check (60 s): caps every /tmp/openlsc_*.log (G09, see cap_log), wired camera included.
+# BusyBox applets only (no pgrep, no tr, no mktemp). Log: /tmp/openlsc_net.log (capped), and syslog when
+# `logger` exists. All paths are prefixed by $OPENLSC_ROOT (empty on the camera) for the host test.
 
-AKAM_ROOT=${AKAM_ROOT:-}
-TMP_DIR=${AKAM_TMP_DIR:-$AKAM_ROOT/tmp}
-WPA_CONF=${AKAM_WPA_CONF:-$AKAM_ROOT/etc/config/wpa_supplicant.conf}
-HOSTNAME_TOOL=${AKAM_HOSTNAME_TOOL:-$AKAM_ROOT/usr/sbin/akam_hostname.sh}
-IFACE=${AKAM_NET_IFACE:-wlan0}
-INTERVAL=${AKAM_NET_INTERVAL:-30}
-MAX_CYCLES=${AKAM_NET_MAX_CYCLES:-0} # 0 = forever (the tests set a number)
-LOG=$TMP_DIR/akam_net.log
-LOGGER=${AKAM_LOGGER:-logger}
-KILL=${AKAM_KILL:-kill}
-LOCKDIR=$TMP_DIR/akam_net.lock
+OPENLSC_ROOT=${OPENLSC_ROOT:-}
+TMP_DIR=${OPENLSC_TMP_DIR:-$OPENLSC_ROOT/tmp}
+WPA_CONF=${OPENLSC_WPA_CONF:-$OPENLSC_ROOT/etc/config/wpa_supplicant.conf}
+HOSTNAME_TOOL=${OPENLSC_HOSTNAME_TOOL:-$OPENLSC_ROOT/usr/sbin/openlsc_hostname.sh}
+IFACE=${OPENLSC_NET_IFACE:-wlan0}
+INTERVAL=${OPENLSC_NET_INTERVAL:-30}
+MAX_CYCLES=${OPENLSC_NET_MAX_CYCLES:-0} # 0 = forever (the tests set a number)
+LOG=$TMP_DIR/openlsc_net.log
+LOGGER=${OPENLSC_LOGGER:-logger}
+KILL=${OPENLSC_KILL:-kill}
+LOCKDIR=$TMP_DIR/openlsc_net.lock
 LOG_MAX_LINES=100
 LOG_KEEP_LINES=50
 LOG_MAX_BYTES=65536
 
 # RAM logs must not grow (G09): /tmp is RAM on this camera. cap_log FILE trims a log IN PLACE to its last 50 lines when it
 # passes 100 lines or 64 KiB (the inode stays: a writer may keep the log open with O_APPEND). cap_all_logs does it for
-# every /tmp/akam_*.log, so the logs that other helpers fill are kept in check too.
+# every /tmp/openlsc_*.log, so the logs that other helpers fill are kept in check too.
 cap_log() {
     [ -f "$1" ] || return 0
     if [ "$(wc -l <"$1" 2>/dev/null)" -gt "$LOG_MAX_LINES" ] 2>/dev/null ||
@@ -50,17 +50,17 @@ cap_log() {
 }
 
 cap_all_logs() {
-    for _f in "$TMP_DIR"/akam_*.log; do
+    for _f in "$TMP_DIR"/openlsc_*.log; do
         cap_log "$_f"
     done
 }
 
 log() {
-    echo "akam_net: $*" >>"$LOG" 2>/dev/null
+    echo "openlsc_net: $*" >>"$LOG" 2>/dev/null
     if [ "$(wc -l <"$LOG" 2>/dev/null)" -gt "$LOG_MAX_LINES" ] 2>/dev/null; then
         tail -n "$LOG_KEEP_LINES" "$LOG" >"$LOG.tmp" 2>/dev/null && mv -f "$LOG.tmp" "$LOG"
     fi
-    command -v "$LOGGER" >/dev/null 2>&1 && "$LOGGER" -t akam_net "$*" 2>/dev/null
+    command -v "$LOGGER" >/dev/null 2>&1 && "$LOGGER" -t openlsc_net "$*" 2>/dev/null
     return 0
 }
 
@@ -94,7 +94,7 @@ start_wpa() {
 start_dhcp() {
     _hn=
     [ -x "$HOSTNAME_TOOL" ] && _hn=$("$HOSTNAME_TOOL" show 2>/dev/null)
-    [ -n "$_hn" ] || _hn=akam
+    [ -n "$_hn" ] || _hn=openlsc
     log "starting udhcpc on $IFACE"
     udhcpc -i "$IFACE" -x "hostname:$_hn" >/dev/null 2>&1 &
 }
@@ -147,7 +147,7 @@ take_lock() {
         read -r _lp 2>/dev/null <"$LOCKDIR/pid"
         case "$_lp" in '' | *[!0-9]*) _lp= ;; esac
         if [ -n "$_lp" ] && kill -0 "$_lp" 2>/dev/null &&
-            grep -qa akam_net "${AKAM_PROC_DIR:-/proc}/$_lp/cmdline" 2>/dev/null; then
+            grep -qa openlsc_net "${OPENLSC_PROC_DIR:-/proc}/$_lp/cmdline" 2>/dev/null; then
             return 1 # another supervisor runs
         fi
         rm -rf "$LOCKDIR"
@@ -202,10 +202,10 @@ do_status() {
     read -r _lp 2>/dev/null <"$LOCKDIR/pid"
     case "$_lp" in '' | *[!0-9]*) _lp= ;; esac
     if [ -n "$_lp" ] && kill -0 "$_lp" 2>/dev/null; then
-        echo "akam_net: supervisor running (pid $_lp)"
+        echo "openlsc_net: supervisor running (pid $_lp)"
         return 0
     fi
-    echo "akam_net: supervisor not running"
+    echo "openlsc_net: supervisor not running"
     return 1
 }
 

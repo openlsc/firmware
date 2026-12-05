@@ -29,7 +29,7 @@ struct motor_message { int status, pos, speed_step, speed_angle, steps_one_circl
 struct motor_reset_data { int total_steps, cur_step; };
 #define MOTOR_IS_RUNNING 1
 
-#define PTZ_FILE     "/etc/config/akam/ptz"
+#define PTZ_FILE     "/etc/config/openlsc/ptz"
 #define RUN_KEEP_MS  1500
 #define PAUSE_MS     3000
 #define RESET_MAX_MS 90000

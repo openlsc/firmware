@@ -1,10 +1,10 @@
-# Akam specifications
+# OpenLSC specifications
 
-This folder describes Akam as it is built today. It is a reference, not a plan: each file states what the code does,
+This folder describes OpenLSC as it is built today. It is a reference, not a plan: each file states what the code does,
 with the values (ports, paths, limits, defaults, file formats) that a reader needs to implement against it, test it or
 review it. When a spec and the code disagree, the code is right and the spec is a bug: fix the spec.
 
-Akam is an open-source replacement firmware for LSC Smart Indoor 1080p IP cameras (SoC Anyka AK3918AV130). It removes
+OpenLSC is an open-source replacement firmware for LSC Smart Indoor 1080p IP cameras (SoC Anyka AK3918AV130). It removes
 the Tuya cloud application, serves local RTSP, has no remote shell, disables Telnet and FTP, and ships a PC-side installer
 (a bash wizard and a Go assistant).
 
@@ -26,7 +26,7 @@ A spec never contains a task list, a schedule or a review history. Those live in
 - Each file starts with a short summary and a `Status` line.
 - Paths are camera paths unless they start with `firmware/`, `kit/`, `tools/`, `tests/` or `docs/`. Camera paths under
   `/etc/config/` live on the CONFIG flash partition (persistent). Paths under `/tmp/` are RAM and vanish at reboot.
-- Example addresses use the documentation range `192.0.2.0/24`. Camera host names look like `akam-1a2b`.
+- Example addresses use the documentation range `192.0.2.0/24`. Camera host names look like `openlsc-1a2b`.
 - "Loopback" means a peer in `127.0.0.0/8` on the camera itself (the helper scripts). "Remote" means any other peer.
 
 ### Status labels
@@ -43,7 +43,7 @@ A file that mixes levels labels each section. The evidence tables are in `docs/t
 
 | File | Contents |
 |---|---|
-| [architecture.md](architecture.md) | Hardware, flash map, what Akam replaces, boot chain, processes, persistent config, RAM use, watchdogs, logging |
+| [architecture.md](architecture.md) | Hardware, flash map, what OpenLSC replaces, boot chain, processes, persistent config, RAM use, watchdogs, logging |
 | [video-and-streaming.md](video-and-streaming.md) | `ak_rtsp` video pipeline, encoder settings, RTSP server, Digest authentication |
 | [audio.md](audio.md) | Microphone track, speaker output, two-way audio (RTSP audio backchannel, ONVIF Streaming Specification Require header) |
 | [image-day-night-leds.md](image-day-night-leds.md) | Picture settings, day/night state machine, IR-cut and IR LEDs, status LED |

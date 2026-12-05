@@ -75,7 +75,7 @@ typedef struct ao_ops {
 
 typedef struct ao_cfg {
     const char *dev_path;   /* "/dev/pcmC0D0p" */
-    const char *conf_dir;   /* "/etc/config/akam": holds audio_out and audio_out.trying */
+    const char *conf_dir;   /* "/etc/config/openlsc": holds audio_out and audio_out.trying */
 } ao_cfg_t;
 
 #define AO_CONF_FILE   "audio_out"
@@ -209,7 +209,7 @@ void audio_out_stop(void);
 /* Async-signal-safe amp off (SIGTERM path). */
 void audio_out_emergency_off(void);
 /* Removes the crash guard (if one is armed) and leaves playback alone: for a planned power cut
- * (standby, deep sleep). With /etc/config/akam on flash a guard left by a power cut would
+ * (standby, deep sleep). With /etc/config/openlsc on flash a guard left by a power cut would
  * disable audio out on every later start. The caller syncs. */
 void audio_out_clear_guard(void);
 /* Non-blocking push of mono s16 8 kHz samples, for the RTSP backchannel (talk.c);

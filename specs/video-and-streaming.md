@@ -35,7 +35,7 @@ are not offered.
 | GOP (key-frame interval) | 2 s default (30 frames at 15 fps); 1 to 4 s configurable; the encoder receives `seconds x fps` frames |
 | Packetisation | `packetization-mode=1`, FU-A fragmentation for large NAL units |
 
-**Saved video settings** are read once at start from `/etc/config/akam/video` (mode 0600, key=value, LF, a trailing CR
+**Saved video settings** are read once at start from `/etc/config/openlsc/video` (mode 0600, key=value, LF, a trailing CR
 is tolerated):
 
 | Key | Values | Default |
@@ -135,13 +135,13 @@ Optional, **off by default**, managed only from a root shell on the camera.
 
 ### File and states
 
-`/etc/config/akam/rtsp_auth` (mode 0600, directory 0700), one line in `htdigest` form:
+`/etc/config/openlsc/rtsp_auth` (mode 0600, directory 0700), one line in `htdigest` form:
 
 ```
-USER:akam:HA1        HA1 = md5hex("USER:akam:PASSWORD"), 32 lowercase hex digits
+USER:openlsc:HA1        HA1 = md5hex("USER:openlsc:PASSWORD"), 32 lowercase hex digits
 ```
 
-- `USER` is 1 to 32 characters from `A-Z a-z 0-9 . _ @ + -`. The realm is fixed: `akam`. A file with another realm is
+- `USER` is 1 to 32 characters from `A-Z a-z 0-9 . _ @ + -`. The realm is fixed: `openlsc`. A file with another realm is
   invalid.
 - The file is re-read at every protected request and periodically during a stream, so a change takes effect without a
   restart (a running stream is cut within about a second when the change invalidates it). Writes are atomic.
@@ -156,7 +156,7 @@ USER:akam:HA1        HA1 = md5hex("USER:akam:PASSWORD"), 32 lowercase hex digits
 
 - Everything except `OPTIONS` is protected (DESCRIBE, SETUP, PLAY, TEARDOWN, GET_PARAMETER, SET_PARAMETER, unknown
   methods). `OPTIONS` stays open as keep-alive and availability probe.
-- Challenge: `401 Unauthorized`, `WWW-Authenticate: Digest realm="akam", nonce="<32 hex>", algorithm=MD5`, plus
+- Challenge: `401 Unauthorized`, `WWW-Authenticate: Digest realm="openlsc", nonce="<32 hex>", algorithm=MD5`, plus
   `stale=true` when the credentials are right but the nonce is old or unknown.
 - No `qop` in the challenge: live555 (VLC) and go2rtc only implement the RFC 2069 form
   `response = MD5(HA1:nonce:MD5(method:uri))`. A client that answers with `qop=auth` still works: the RFC 2617 form is
@@ -183,9 +183,9 @@ USER:akam:HA1        HA1 = md5hex("USER:akam:PASSWORD"), 32 lowercase hex digits
   is the only real fix); Digest without `qop` does not protect against an active attacker on the path or eavesdropping
   on the stream; the HA1 in the file is equivalent to the password for Digest.
 
-### Camera command `akam_rtsp_auth.sh`
+### Camera command `openlsc_rtsp_auth.sh`
 
-Installed at `/usr/sbin/akam_rtsp_auth.sh`; run as root on the camera. POSIX sh for BusyBox 1.30.1.
+Installed at `/usr/sbin/openlsc_rtsp_auth.sh`; run as root on the camera. POSIX sh for BusyBox 1.30.1.
 
 | Command | Effect |
 |---|---|
@@ -193,10 +193,10 @@ Installed at `/usr/sbin/akam_rtsp_auth.sh`; run as root on the camera. POSIX sh 
 | `show` | `user: NAME` or `disabled` |
 | `set USER` | Asks the password twice without echo (at least 8 characters), writes both files |
 | `set-creds` | Reads two stdin lines (user, password) and writes both files. This is what the installer uses: the password is typed on the PC and never appears in `argv` |
-| `set-hash` | Legacy. Reads one `USER:akam:HA1` line, writes only the htdigest file and removes the clear-text copy |
+| `set-hash` | Legacy. Reads one `USER:openlsc:HA1` line, writes only the htdigest file and removes the clear-text copy |
 | `disable` | Removes both files |
 
-Password length is 8 to 128 characters. The second file, `/etc/config/akam/credentials` (`user=NAME`, `pass=PASSWORD`,
+Password length is 8 to 128 characters. The second file, `/etc/config/openlsc/credentials` (`user=NAME`, `pass=PASSWORD`,
 mode 0600), holds the clear text for a protocol that cannot use a hash; no service in the image reads it today. `set`, `set-creds` and `disable` keep both files in
 step. The control port never reads or writes either file.
 

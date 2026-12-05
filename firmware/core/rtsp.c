@@ -808,7 +808,7 @@ static bool find_authorization(const SmolRTSP_HeaderMap *m, CharSlice99 *out) {
 
 /* Logs the request (the URI without any user:password@ a client may have put
  * in it) and enforces the optional Digest authentication: everything except
- * OPTIONS needs valid credentials once /etc/config/akam/rtsp_auth exists. The
+ * OPTIONS needs valid credentials once /etc/config/openlsc/rtsp_auth exists. The
  * Authorization header, the credentials and the user name are never logged. */
 static SmolRTSP_ControlFlow Client_before(VSelf, SmolRTSP_Context *ctx,
                                            const SmolRTSP_Request *req) {

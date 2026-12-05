@@ -2,7 +2,7 @@
 """Tests for app2.py and compose.py. Run: python3 -m unittest -v test_app2
 
 All tests but one are synthetic (no stock content). ComposeStockTests runs compose.py end to end and needs the owner's
-own stock backup: set AKAM_AV100_PARTITIONS to the directory with SPL.bin ... AK_CONFIG.bin (as for compose.py
+own stock backup: set OPENLSC_AV100_PARTITIONS to the directory with SPL.bin ... AK_CONFIG.bin (as for compose.py
 --partitions); without it the test is skipped. It uses stand-in ARM ELF files for the programs, so no build is needed."""
 import os
 import shutil
@@ -176,21 +176,21 @@ def fake_arm_elf(path, size=4096):
     return path
 
 
-@unittest.skipUnless(os.environ.get("AKAM_AV100_PARTITIONS"), "set AKAM_AV100_PARTITIONS to the stock partitions")
+@unittest.skipUnless(os.environ.get("OPENLSC_AV100_PARTITIONS"), "set OPENLSC_AV100_PARTITIONS to the stock partitions")
 @unittest.skipUnless(shutil.which("lz4"), "needs the lz4 command")
 class ComposeStockTests(unittest.TestCase):
     def test_compose_end_to_end(self):
         here = Path(__file__).resolve().parent
         with tempfile.TemporaryDirectory() as t:
             t = Path(t)
-            bins = {n: fake_arm_elf(t / n) for n in ("ak_rtsp", "hbfeed", "osl", "camera-relay", "akam-verify")}
+            bins = {n: fake_arm_elf(t / n) for n in ("ak_rtsp", "hbfeed", "osl", "camera-relay", "openlsc-verify")}
             (t / "fsck").mkdir()
             for n in ("fsck.fat", "fsck.exfat"):
                 fake_arm_elf(t / "fsck" / n)
             out = t / "out"
-            subprocess.run([sys.executable, "-I", str(here / "compose.py"), "--partitions", os.environ["AKAM_AV100_PARTITIONS"],
+            subprocess.run([sys.executable, "-I", str(here / "compose.py"), "--partitions", os.environ["OPENLSC_AV100_PARTITIONS"],
                             "--ak-rtsp", str(bins["ak_rtsp"]), "--hbfeed", str(bins["hbfeed"]), "--osl", str(bins["osl"]),
-                            "--relay", str(bins["camera-relay"]), "--verify", str(bins["akam-verify"]),
+                            "--relay", str(bins["camera-relay"]), "--verify", str(bins["openlsc-verify"]),
                             "--fsck", str(t / "fsck"), "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
             img = (out / "APP2.bin").read_bytes()
             self.assertEqual(len(img), app2.PART_SIZE)
@@ -199,14 +199,14 @@ class ComposeStockTests(unittest.TestCase):
             offs, _ = app2.layout(man, data)
             ramfs = next(img[o:o + e["size"]] for e, o in zip(man["files"], offs) if e["name"] == compose.RAMFS)
             ents = {e["name"]: e for e in compose.newc_read(compose.lz4(["-d", "-c"], ramfs))}
-            for name in ("usr/bin/ak_rtsp", "usr/bin/hbfeed", "usr/bin/osl", "usr/bin/camera-relay", "usr/bin/akam-verify",
-                         "usr/bin/akam-ota", "sbin/fsck.fat", "sbin/fsck.exfat", "etc/akam/image", "etc/akam/rescue.md5"):
+            for name in ("usr/bin/ak_rtsp", "usr/bin/hbfeed", "usr/bin/osl", "usr/bin/camera-relay", "usr/bin/openlsc-verify",
+                         "usr/bin/openlsc-ota", "sbin/fsck.fat", "sbin/fsck.exfat", "etc/openlsc/image", "etc/openlsc/rescue.md5"):
                 self.assertIn(name, ents)
             for name in compose.REMOVE:
                 self.assertNotIn(name, ents)
             self.assertEqual(ents["bin/main.sh"]["data"], (here / "overlay/bin/main.sh").read_bytes())
-            self.assertEqual(ents["etc/akam/release.pub"]["data"], (compose.REPO / "keys/release-ed25519.pub").read_bytes())
-            self.assertEqual(len(ents["etc/akam/rescue.md5"]["data"].splitlines()), len(list((here / "rescue").glob("*.sh"))))
+            self.assertEqual(ents["etc/openlsc/release.pub"]["data"], (compose.REPO / "keys/release-ed25519.pub").read_bytes())
+            self.assertEqual(len(ents["etc/openlsc/rescue.md5"]["data"].splitlines()), len(list((here / "rescue").glob("*.sh"))))
             self.assertEqual(len((out / "CONFIG.bin").read_bytes()), 0x20000)
             self.assertEqual(len((out / "flash-full.bin").read_bytes()), 8 << 20)
             go = (out / "card-flash/test_shell/go").read_text()

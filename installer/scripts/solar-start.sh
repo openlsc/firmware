@@ -46,6 +46,12 @@ feat=$(kv "$F" features)
 # Settings only: what the running image's main.sh imports from the card.
 if [ "$mode" = ours ]; then feat=$(solar_features "${INST_ROOT:-}/bin/main.sh" "$feat"); log "running firmware supports: $feat"; fi
 echo "features=$feat" >> $DIR/info
+# The card directory main.sh imports from: an Akam image reads akam/ (for Akam installs); OpenLSC, and the image a
+# stock camera gets, openlsc/.
+carddir=openlsc
+# shellcheck disable=SC2016 # the literal text $S/... as it appears in main.sh
+if [ "$mode" = ours ] && ! has_str "${INST_ROOT:-}/bin/main.sh" '$S/openlsc' && has_str "${INST_ROOT:-}/bin/main.sh" '$S/akam'; then carddir=akam; fi
+echo "carddir=$carddir" >> $DIR/info
 # Battery: GET_DATA 0x22, data bytes 7-8 = percent x 100 (docs/av100/oslink.md). The frame header is 5 bytes.
 raw=$(OSL_WAIT=2 $OSL 779 22 2>/dev/null | awk '/cmd 0x22/ { print; exit }')
 bat=$(echo "$raw" | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^rx$/) s = i + 2;

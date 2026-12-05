@@ -95,9 +95,9 @@ void imgq_load(const char *conf_file, const char *ram_file)
                "same crash. Use %s (RAM, gone at reboot) for the first tests.\n", conf_file, IMGQ_RAM_FILE);
     load_file(ram_file);
     const char *e;
-    if ((e = getenv("AKAM_VENC_RC")) != NULL) apply_option("venc_rc", e);
-    if ((e = getenv("AKAM_IMG_WB")) != NULL) apply_option("wb", e);
-    if ((e = getenv("AKAM_IMG_POLL")) != NULL) apply_option("poll", e);
+    if ((e = getenv("OPENLSC_VENC_RC")) != NULL) apply_option("venc_rc", e);
+    if ((e = getenv("OPENLSC_IMG_WB")) != NULL) apply_option("wb", e);
+    if ((e = getenv("OPENLSC_IMG_POLL")) != NULL) apply_option("poll", e);
     printf("[imgq] options: venc_rc=%s wb=%s poll=%d\n", g_venc_rc_stock ? "stock" : "legacy",
            g_wb_conf ? "conf" : "manual", g_poll);
     g_loaded = 1;
@@ -302,7 +302,7 @@ int imgq_ctl_set(const char *key, const char *val, char *msg, size_t cap)
 
     if (!strcmp(key, "img.venc_rc")) {
         snprintf(msg, cap, "ERR img.venc_rc is decided when the encoder is created: start ak_rtsp with "
-                           "AKAM_VENC_RC=stock, or put venc_rc=stock in " IMGQ_RAM_FILE " (RAM) or " IMGQ_CONF_FILE);
+                           "OPENLSC_VENC_RC=stock, or put venc_rc=stock in " IMGQ_RAM_FILE " (RAM) or " IMGQ_CONF_FILE);
         return 1;
     }
     if (!strcmp(key, "img.wb")) {

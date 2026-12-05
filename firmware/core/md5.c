@@ -1,4 +1,4 @@
-/* MD5 message digest, written for Akam from the public specification:
+/* MD5 message digest, written for OpenLSC from the public specification:
  * R. Rivest, "The MD5 Message-Digest Algorithm", RFC 1321 (April 1992).
  * The algorithm and its constants are public; this implementation is original
  * and, like the rest of the repository, MIT licensed (see LICENSE). It is

@@ -42,7 +42,7 @@ static pthread_once_t g_once = PTHREAD_ONCE_INIT;
 static void init_once(void)
 {
     static const leds_cfg_t cfg = {
-        "/sys/class/leds/state_led", "/etc/config/akam", "wlan0", "/sys/class/net", 0
+        "/sys/class/leds/state_led", "/etc/config/openlsc", "wlan0", "/sys/class/net", 0
     };
 #ifdef AK_BOARD_AV100
     static const leds_ops_t ops = { NULL, ir_hook, NULL, aic_led_write };

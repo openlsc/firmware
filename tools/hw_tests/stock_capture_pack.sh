@@ -25,7 +25,7 @@ done
 [ -n "$CARD" ] || { sed -n '2,10p' "$0" >&2; exit 2; }
 [ -d "$CARD" ] || { echo "error: $CARD is not a directory (mount the card first)" >&2; exit 1; }
 if [ ! -d "$CARD/custom" ] || [ ! -f "$CARD/hack.sh" ]; then
-    echo "error: $CARD does not look like a toolkit card (no hack.sh and custom/); prepare it with ./akam prepare-backup-sd" >&2
+    echo "error: $CARD does not look like a toolkit card (no hack.sh and custom/); prepare it with ./openlsc prepare-backup-sd" >&2
     exit 1
 fi
 if find "$CARD" -maxdepth 1 -iname '*.bin' | grep -q .; then

@@ -1,18 +1,21 @@
 /* MQTT service of ak_rtsp: the optional, outbound-only client that publishes the camera to a broker and takes the
  * allow-listed commands of mqtt_ha.h (specs/mqtt.md). Opt-in: off without its config file.
  *
- * Config file /etc/config/akam/mqtt, written by akam_mqtt.sh: key=value lines, LF (a trailing CR is tolerated), at
+ * Config file /etc/config/openlsc/mqtt, written by openlsc_mqtt.sh: key=value lines, LF (a trailing CR is tolerated), at
  * most MQTT_CFG_MAX bytes, any order, no repeated key, unknown key = invalid:
  *   enabled=0|1            required
  *   host=NAME              required: a host name or IPv4 address (A-Z a-z 0-9 . -), 1 to 63 characters
  *   port=N                 1 to 65535 (default 1883)
  *   user=NAME              0 to 32 of A-Z a-z 0-9 . _ @ + - (default none; a lone - is refused)
  *   client_id=ID           1 to 32 of A-Z a-z 0-9 _ - (default: the hostname)
- *   base_topic=T           A-Z a-z 0-9 _ - and /, 1 to 64, no leading, trailing or double / (default akam/<hostname>)
+ *   base_topic=T           A-Z a-z 0-9 _ - and /, 1 to 64, no leading, trailing or double / (default openlsc/<hostname>)
  *   discovery=on|off       Home Assistant discovery documents (default on)
  *   discovery_prefix=P     same character rules as base_topic, 1 to 32 (default homeassistant)
  *   interval=N             seconds between sensor publishes, 10 to 300 (default 30)
- * The broker password is NOT in this file: it is the single line of /etc/config/akam/mqtt_pass (mode 0600, at most
+ *   node_prefix=P          1 to 16 of A-Z a-z 0-9 _ -: the Home Assistant node id and unique ids are P_<mac> and
+ *                          P_<mac>_<entity> (default openlsc). A camera migrated from an Akam install gets node_prefix=akam
+ *                          and its old base_topic pinned here at the first boot, so its Home Assistant entities stay.
+ * The broker password is NOT in this file: it is the single line of /etc/config/openlsc/mqtt_pass (mode 0600, at most
  * 128 printable characters), read only when the connection is made, never logged, never published. Absent file = no
  * password. A password file that other users can read is refused (the module stays off with a log line).
  *
@@ -30,14 +33,15 @@
 #include "mqtt_ha.h"
 
 #ifndef MQTT_CFG_PATH /* tests point mqtt_cfg_path elsewhere */
-#define MQTT_CFG_PATH "/etc/config/akam/mqtt"
+#define MQTT_CFG_PATH "/etc/config/openlsc/mqtt"
 #endif
 #ifndef MQTT_PASS_PATH
-#define MQTT_PASS_PATH "/etc/config/akam/mqtt_pass"
+#define MQTT_PASS_PATH "/etc/config/openlsc/mqtt_pass"
 #endif
 #define MQTT_CFG_MAX 512
 #define MQTT_PASS_MAX 128
 #define MQTT_STATE_MAX 40
+#define MQTT_NODE_PREFIX_MAX 16
 
 typedef struct {
     int  enabled;
@@ -47,6 +51,7 @@ typedef struct {
     char client_id[33];
     char base[65];
     char prefix[33];
+    char node_prefix[MQTT_NODE_PREFIX_MAX + 1];
     int  discovery;
     int  interval;
 } mqtt_cfg_t;

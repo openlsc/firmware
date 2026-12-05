@@ -130,7 +130,7 @@ int ota_command(const char *payload, size_t len, char *msg, size_t cap)
     if (pid == 0) {
         /* Child: only async-signal-safe calls until the exec. stdout/stderr stay (ak.log); nothing else is inherited. */
         for (int fd = 3; fd < 256; fd++) close(fd);
-        char *const argv[] = { (char *)"akam-ota", url, sz, hash, NULL };
+        char *const argv[] = { (char *)"openlsc-ota", url, sz, hash, NULL };
         char *const envp[] = { (char *)"PATH=/bin:/sbin:/usr/bin:/usr/sbin", NULL };
         execve(OTA_HELPER, argv, envp);
         _exit(127);

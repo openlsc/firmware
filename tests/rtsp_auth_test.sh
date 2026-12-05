@@ -46,8 +46,8 @@ AUTHFILE=$WORK/rtsp_auth
 USERNAME=viewer
 PASS='p@ss:w/rd%1 x?#'            # characters that must be URL-encoded
 ENC='p%40ss%3Aw%2Frd%251%20x%3F%23'
-ha1=$(printf '%s' "$USERNAME:akam:$PASS" | md5sum | cut -d' ' -f1)
-printf '%s:akam:%s\n' "$USERNAME" "$ha1" >"$AUTHFILE"
+ha1=$(printf '%s' "$USERNAME:openlsc:$PASS" | md5sum | cut -d' ' -f1)
+printf '%s:openlsc:%s\n' "$USERNAME" "$ha1" >"$AUTHFILE"
 chmod 600 "$AUTHFILE"
 
 "$WORK/rtsp_auth_server" "$AUTHFILE" >"$WORK/server.out" 2>"$WORK/server.err" &

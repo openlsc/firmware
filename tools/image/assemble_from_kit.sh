@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Assemble the Akam APP image from YOUR backup and a prebuilt Akam kit (no compiler needed).
+# Assemble the OpenLSC APP image from YOUR backup and a prebuilt OpenLSC kit (no compiler needed).
 #
 #   tools/image/assemble_from_kit.sh --backup-dir DIR --kit KIT --out DIR [options]
 #
 #   --backup-dir DIR   your backup (mtdblock0.bin ... mtdblock7.bin); never modified
-#   --kit KIT          akam-kit-<model>-<version>.tar.xz (with SHA256SUMS next to it) or an extracted kit (a directory needs --allow-unsigned)
+#   --kit KIT          openlsc-kit-<model>-<version>.tar.xz (with SHA256SUMS next to it) or an extracted kit (a directory needs --allow-unsigned)
 #   --out DIR          where the image, its .sha256 and build_report.txt are written
 # Options passed to firmware/board/av130/build_firmware.sh --kit:
 #   --allow-unsigned, --allow-test-kit, --recheck-time64, --comp gzip|xz,

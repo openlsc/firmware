@@ -1,6 +1,6 @@
 /* Saved video settings (specs/roadmap.md): bitrate cap, frame rate and GOP length, read once at start-up.
  *
- * File /etc/config/akam/video, mode 0600, written atomically, key=value lines (LF, a trailing CR is tolerated):
+ * File /etc/config/openlsc/video, mode 0600, written atomically, key=value lines (LF, a trailing CR is tolerated):
  *   bitrate=N   VBR+ ceiling in kbit/s, whole number VIDEO_KBPS_MIN..VIDEO_KBPS_MAX (default ENC_KBPS)
  *   fps=N       10, 15, 20 or 25 (default ENC_FPS). Only the pairs {fps, VTS} listed in video_day_vts() are allowed
  *               (VTS = 34260 / fps: 10 -> 3426, 15 -> 2284, 20 -> 1713, 25 -> 1370; checked on a real camera: exactly
@@ -19,7 +19,7 @@
  *
  * The values are loaded once (video_cfg_load, first thing in main) and never change while ak_rtsp runs: the
  * encoder is created from them, and the SDP and the bitrate/GOP bookkeeping of rtsp.c report them. A change
- * of the file (./akam video, 8091 SET video.*_cfg) applies at the next start of ak_rtsp.
+ * of the file (./openlsc video, 8091 SET video.*_cfg) applies at the next start of ak_rtsp.
  * Not offered, on purpose (specs/roadmap.md): resolution (ISP crop, VI formats and the encoder DMA pool are sized for
  * 1920x1080 only). */
 #pragma once
@@ -28,7 +28,7 @@
 #include "ak_rtsp.h"
 
 #ifndef VIDEO_CFG_PATH /* tests point it elsewhere */
-#define VIDEO_CFG_PATH "/etc/config/akam/video"
+#define VIDEO_CFG_PATH "/etc/config/openlsc/video"
 #endif
 
 #define VIDEO_CFG_MAX 256

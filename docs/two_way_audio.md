@@ -3,7 +3,7 @@
 *What this page is for: speaking through the camera from your computer or from Home Assistant, Frigate or go2rtc.
 You need it only if you want sound to come out of the camera.*
 
-Akam can play your voice, or an audio file, on the camera's speaker.
+OpenLSC can play your voice, or an audio file, on the camera's speaker.
 
 It uses the standard **RTSP audio backchannel** (ONVIF Streaming Specification Require header): the client sends
 sound to the camera inside the RTSP session. It runs on the RTSP port (554, the camera's video port), so there is no
@@ -16,21 +16,21 @@ rest (`say`, go2rtc and Frigate set-ups) follows the same path; please report wh
 
 ## What you need
 
-- The **video password** (`./akam rtsp-auth set`). The camera **never offers talk without it**: anyone on
+- The **video password** (`./openlsc rtsp-auth set`). The camera **never offers talk without it**: anyone on
   your network could otherwise speak through the camera. There is no "open talk" mode.
 - Audio output on (the default). The setting `audio.out_enable=1`, and `audio.talk_enable=1` (the default).
-- An image built from this version (`./akam update`).
+- An image built from this version (`./openlsc update`).
 
 ## From this computer
 
 ```bash
-./akam talk            # your microphone, until Ctrl-C
-./akam talk 30         # the same, at most 30 seconds
-./akam talk test       # a 2 second test tone: checks the whole chain without a microphone
-./akam say hello.mp3   # any audio file ffmpeg can read (a WAV at 8 kHz mono 16-bit needs no ffmpeg)
+./openlsc talk            # your microphone, until Ctrl-C
+./openlsc talk 30         # the same, at most 30 seconds
+./openlsc talk test       # a 2 second test tone: checks the whole chain without a microphone
+./openlsc say hello.mp3   # any audio file ffmpeg can read (a WAV at 8 kHz mono 16-bit needs no ffmpeg)
 ```
 
-The native `akam` binary needs no external program for this on Linux and Windows: it decodes WAV, MP3, FLAC and Ogg
+The native `openlsc` binary needs no external program for this on Linux and Windows: it decodes WAV, MP3, FLAC and Ogg
 Vorbis files itself and captures the microphone itself (PulseAudio / PipeWire on Linux, WASAPI on Windows; macOS still
 needs ffmpeg).
 
@@ -39,8 +39,8 @@ example go2rtc or Home Assistant's WebRTC card (through go2rtc), as below.
 
 ## From go2rtc, Frigate and Home Assistant
 
-go2rtc asks every RTSP camera for the backchannel (`Require: www.onvif.org/ver20/backchannel`). Akam
-answers it when the video password is on; without it Akam answers `551 Option not supported`, and go2rtc
+go2rtc asks every RTSP camera for the backchannel (`Require: www.onvif.org/ver20/backchannel`). OpenLSC
+answers it when the video password is on; without it OpenLSC answers `551 Option not supported`, and go2rtc
 falls back to a plain video stream, which is exactly what a camera without a speaker does. The addresses
 below use the documentation address `192.0.2.10`: replace it, and URL-encode special characters of the
 password (`@` = `%40`, `:` = `%3A`, `/` = `%2F`).
@@ -49,21 +49,21 @@ password (`@` = `%40`, `:` = `%3A`, `/` = `%2F`).
 
 ```yaml
 streams:
-  akam:
+  openlsc:
     - rtsp://viewer:PASSWORD@192.0.2.10:554/
   # for a browser: add an Opus copy of the camera's audio
-  akam_web:
-    - ffmpeg:akam#audio=opus
+  openlsc_web:
+    - ffmpeg:openlsc#audio=opus
 ```
 
 Frigate (recording from the go2rtc restream, so that go2rtc is the **only** client of the camera):
 
 ```yaml
 cameras:
-  akam:
+  openlsc:
     ffmpeg:
       inputs:
-        - path: rtsp://127.0.0.1:8554/akam
+        - path: rtsp://127.0.0.1:8554/openlsc
           input_args: preset-rtsp-restream
           roles: [detect, record]
 ```
@@ -72,13 +72,13 @@ Home Assistant, with go2rtc (or the Frigate add-on) and the WebRTC Camera card:
 
 ```yaml
 type: custom:webrtc-camera
-url: akam
+url: openlsc
 media: video,audio,microphone
 ```
 
 The browser needs HTTPS for the microphone. Press and hold the microphone button to talk.
 These snippets follow the go2rtc, Frigate and card documentation; they have **not been run against an
-Akam camera yet**.
+OpenLSC camera yet**.
 
 ### One client at a time
 
@@ -91,8 +91,8 @@ practice:
 - Let **go2rtc be the only client of the camera**, and point Frigate, Home Assistant and your viewers at
   go2rtc (as in the Frigate example above). Do not also open the camera directly with another player or
   with Frigate's own ffmpeg: it would wait, or cut the other one.
-- `./akam talk` opens its own connection. While go2rtc is connected, it waits like any other second client.
-  Stop the stream (or the go2rtc source) first, or run `./akam talk` when nothing else watches.
+- `./openlsc talk` opens its own connection. While go2rtc is connected, it waits like any other second client.
+  Stop the stream (or the go2rtc source) first, or run `./openlsc talk` when nothing else watches.
 - If a client that opens a separate connection just to talk is needed, report it: that is the case a second
   slot would solve.
 
@@ -104,7 +104,7 @@ the camera while a client keeps the talk channel open and sends silence, as go2r
 the audio timestamps are not affected. A stream of silence also does not switch the amplifier on, so no
 hiss while nobody speaks.
 
-Settings (port 8091 from the camera itself, in a root shell on the UART console or the maintenance telnet; saved in `/etc/config/akam/audio_out`):
+Settings (port 8091 from the camera itself, in a root shell on the UART console or the maintenance telnet; saved in `/etc/config/openlsc/audio_out`):
 
 | Key | Values | Meaning |
 |---|---|---|
@@ -124,12 +124,12 @@ arrived), `audio.talk_sessions`, `audio.talk_mic_muted`, and for the speaker buf
 
 ## When it does not work
 
-- **`./akam talk` says the camera does not offer talk:** the video password is off (`./akam
+- **`./openlsc talk` says the camera does not offer talk:** the video password is off (`./openlsc
   rtsp-auth status`), or `audio.out_enable=0` / `audio.talk_enable=0`, or the speaker failed to start
   (`audio.out_state` should be `idle`).
-- **Login refused:** the user or password is wrong; `./akam rtsp-auth set` chooses new ones.
+- **Login refused:** the user or password is wrong; `./openlsc rtsp-auth set` chooses new ones.
 - **The camera does not answer, or waits:** another client holds the camera, see above.
-- **Silence, or only clicks:** check the speaker alone first with the beep (`./akam talk test` sends a
+- **Silence, or only clicks:** check the speaker alone first with the beep (`./openlsc talk test` sends a
   tone; the beep test is in the [speaker output](troubleshooting.md#speaker-output-test-the-camera-speaker-by-ear-step-a)
   section). Then watch `audio.talk_packets` rise while you speak.
 - **Choppy voice:** `audio.out_underruns` rises: the Wi-Fi link drops packets or is late. Talk is carried
@@ -154,20 +154,20 @@ talks.
 ## Hardware check list (for whoever tests on a camera)
 
 Replace `<cam>` by the camera address and `viewer` by the stream user. Prerequisite: an image with this
-version flashed (`./akam update`), `./akam rtsp-auth set` done.
+version flashed (`./openlsc update`), `./openlsc rtsp-auth set` done.
 
 ```bash
 # 1. The plain stream is unchanged (no Require header): same SDP, no talk track
 ffprobe -rtsp_transport tcp rtsp://viewer:PASSWORD@<cam>:554/ 2>&1 | grep -E 'Stream|Audio|Video'
 
 # 2. Without the password: the camera refuses a talk request (551) and still serves video
-./akam rtsp-auth disable && ./akam talk test            # expect: "does not offer talk"
-./akam rtsp-auth set                                    # back on
+./openlsc rtsp-auth disable && ./openlsc talk test            # expect: "does not offer talk"
+./openlsc rtsp-auth set                                    # back on
 
 # 3. Tone, file, microphone (listen at the camera)
-./akam talk test
-./akam say hello.wav
-./akam talk 20
+./openlsc talk test
+./openlsc say hello.wav
+./openlsc talk 20
 
 # 4. Counters during and after a 10 s talk (loopback port, in a root shell on the camera)
 printf 'LIST\n' | nc -w 2 127.0.0.1 8091 | grep -E 'audio\.(talk|out)_'

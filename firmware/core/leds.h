@@ -56,7 +56,7 @@ typedef struct leds_ops {
 
 typedef struct leds_cfg {
     const char *led_dir;    /* "/sys/class/leds/state_led" */
-    const char *conf_dir;   /* "/etc/config/akam" */
+    const char *conf_dir;   /* "/etc/config/openlsc" */
     const char *net_ifname; /* "wlan0" */
     const char *net_dir;    /* "/sys/class/net": operstate is <net_dir>/<ifname>/operstate */
     int         tick_ms;    /* 0 = LEDS_TICK_MS */

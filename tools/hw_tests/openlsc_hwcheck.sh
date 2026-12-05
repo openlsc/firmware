@@ -1,5 +1,5 @@
 #!/bin/sh
-# akam_hwcheck.sh - read-only post-flash hardware check for Akam (POSIX sh,
+# openlsc_hwcheck.sh - read-only post-flash hardware check for OpenLSC (POSIX sh,
 # BusyBox ash). Not tested on hardware: written against the V1 spec only.
 #
 # It never writes to flash or CONFIG, never kills or starts anything, never
@@ -7,26 +7,26 @@
 # facts section for later work. Exit code: 0 if no FAIL, 1 otherwise.
 #
 # Usage:
-#   akam_hwcheck.sh                     full report
-#   akam_hwcheck.sh --boot-window [N]   sample listening ports every second
+#   openlsc_hwcheck.sh                     full report
+#   openlsc_hwcheck.sh --boot-window [N]   sample listening ports every second
 #                                        for N seconds (default 120)
-#   akam_hwcheck.sh --help
+#   openlsc_hwcheck.sh --help
 #
 # Run it without installing anything in the image: copy it to the microSD
 # (mounted on /mnt, to be confirmed) and run it from the UART console or the
-# maintenance shell: sh /mnt/akam_hwcheck.sh
+# maintenance shell: sh /mnt/openlsc_hwcheck.sh
 #
 # Measuring the telnet exposure window (--boot-window): start it as early as
 # possible after power-on, from the UART console as soon as a shell prompt
 # exists, with the output kept off the volatile /tmp, e.g.
-#   sh /mnt/akam_hwcheck.sh --boot-window 180 > /mnt/bootwindow.log 2>&1 &
+#   sh /mnt/openlsc_hwcheck.sh --boot-window 180 > /mnt/bootwindow.log 2>&1 &
 # (the script itself writes nothing; the redirection is yours). Each sample
 # carries the uptime: a forbidden port already open on the first line means
 # the window began BEFORE the measurement and is longer than reported. The
 # summary gives first/last seen uptime per watched port. If the UART shell
 # only appears late, the result is a lower bound.
 #
-# Paths are prefixed by $AKAM_ROOT (empty on the camera) so the host test can
+# Paths are prefixed by $OPENLSC_ROOT (empty on the camera) so the host test can
 # run the script against a fake root. $HWCHECK_INTERVAL (default 1) is the
 # --boot-window sampling period in seconds.
 #
@@ -36,24 +36,24 @@
 # opens a short connection to 8091 per sample (the control port serves up
 # to 4 clients at once, so a sample does not disturb the others).
 
-ROOT=${AKAM_ROOT:-}
+ROOT=${OPENLSC_ROOT:-}
 INTERVAL=${HWCHECK_INTERVAL:-1}
 CPU_WINDOW=${HWCHECK_CPU_WINDOW:-2}
 NIGHT_SAMPLES=${HWCHECK_NIGHT_SAMPLES:-4}
 NIGHT_INTERVAL=${HWCHECK_NIGHT_INTERVAL:-6}
-TMP_DIR=${AKAM_TMP_DIR:-$ROOT/tmp}
-FLAG=${AKAM_MAINT_FLAG:-$ROOT/mnt/AKAM_MAINTENANCE}
-MARK=${AKAM_MAINT_MARK:-$TMP_DIR/akam_maintenance}
-# Deprecated alias (former name of the flag), honoured for one release only.
-LEGACY_FLAG=${AKAM_MAINT_FLAG_LEGACY-$ROOT/mnt/CAMYN_MAINTENANCE}
+TMP_DIR=${OPENLSC_TMP_DIR:-$ROOT/tmp}
+FLAG=${OPENLSC_MAINT_FLAG:-$ROOT/mnt/OPENLSC_MAINTENANCE}
+MARK=${OPENLSC_MAINT_MARK:-$TMP_DIR/openlsc_maintenance}
+# Deprecated alias: the flag name of Akam installs (cards prepared for them), still honoured.
+LEGACY_FLAG=${OPENLSC_MAINT_FLAG_LEGACY-$ROOT/mnt/AKAM_MAINTENANCE}
 N_PASS=0
 N_FAIL=0
 N_WARN=0
 N_UNK=0
 # The camera's BusyBox 1.30.1 has no mktemp (nor tr): mkdir a private dir by hand.
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/akam_hwcheck.XXXXXX" 2>/dev/null) || WORK=
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/openlsc_hwcheck.XXXXXX" 2>/dev/null) || WORK=
 if [ -z "$WORK" ]; then
-    WORK=${TMPDIR:-/tmp}/akam_hwcheck.$$
+    WORK=${TMPDIR:-/tmp}/openlsc_hwcheck.$$
     rm -rf "$WORK"
     (umask 077 && mkdir "$WORK" 2>/dev/null) || WORK=
 fi
@@ -147,7 +147,7 @@ port_addrs() { # addresses listening on port $1, space separated
 }
 
 # ---------------------------------------------------------------- MQTT (G17)
-# MQTT is off by default (akam_mqtt.sh): no file, or enabled=0, means ak_rtsp has no MQTT thread and no socket, so it
+# MQTT is off by default (openlsc_mqtt.sh): no file, or enabled=0, means ak_rtsp has no MQTT thread and no socket, so it
 # must hold no outbound TCP connection. On, it holds exactly one (to the broker). "Outbound" = a TCP socket of ak_rtsp
 # (found through its /proc/<pid>/fd inodes) in state ESTABLISHED or SYN_SENT whose local port is ephemeral (32768 and
 # up); RTSP and control-port clients are accepted on 554 and 8091 and do not count. Prints the number, or "?".
@@ -172,7 +172,7 @@ tcp_outbound_of_pid() {
 }
 check_mqtt() {
     section "MQTT"
-    mf=${AKAM_MQTT_FILE:-$ROOT/etc/config/akam/mqtt}
+    mf=${OPENLSC_MQTT_FILE:-$ROOT/etc/config/openlsc/mqtt}
     mon=0
     if [ -r "$mf" ]; then
         while IFS= read -r ml || [ -n "$ml" ]; do
@@ -187,13 +187,13 @@ check_mqtt() {
     if [ "$mon" = 1 ]; then
         case $mn in
             1) pass "MQTT is on: ak_rtsp holds one outbound TCP connection (the broker)" ;;
-            0) warn "MQTT is on but ak_rtsp holds no outbound TCP connection (broker unreachable or backing off: akam_mqtt.sh status)" ;;
+            0) warn "MQTT is on but ak_rtsp holds no outbound TCP connection (broker unreachable or backing off: openlsc_mqtt.sh status)" ;;
             *) fail "MQTT is on but ak_rtsp holds $mn outbound TCP connections (one expected)" ;;
         esac
     else
         case $mn in
             0) pass "MQTT is off: ak_rtsp holds no outbound TCP connection" ;;
-            *) fail "MQTT is off but ak_rtsp holds $mn outbound TCP connection(s): no socket is allowed (akam_mqtt.sh status)" ;;
+            *) fail "MQTT is off but ak_rtsp holds $mn outbound TCP connection(s): no socket is allowed (openlsc_mqtt.sh status)" ;;
         esac
     fi
 }
@@ -291,12 +291,12 @@ check_procs() {
         p=$(pids_of $n)
         if [ -n "$p" ]; then pass "$n running (pid $p)"; else warn "$n not running"; fi
     done
-    # Kernel log: "ak_rtsp klog" (shown as akam_klog) drops the LED driver's trace and collapses repeats; the stock
+    # Kernel log: "ak_rtsp klog" (shown as openlsc_klog) drops the LED driver's trace and collapses repeats; the stock
     # klogd is the fallback when it cannot start and works, but floods syslog.
-    p=$(pids_of akam_klog)
-    if [ -n "$p" ]; then pass "kernel log filter akam_klog running (pid $p)"
+    p=$(pids_of openlsc_klog)
+    if [ -n "$p" ]; then pass "kernel log filter openlsc_klog running (pid $p)"
     elif [ -n "$(pids_of klogd)" ]; then warn "stock klogd runs instead of the kernel log filter: syslog fills with LED and encoder noise"
-    else warn "no kernel log reader (akam_klog, klogd): kernel messages do not reach syslog"; fi
+    else warn "no kernel log reader (openlsc_klog, klogd): kernel messages do not reach syslog"; fi
     for n in anyka_ipc telnetd utelnetd tcpsvd ftpd; do
         p=$(pids_of $n)
         if [ -z "$p" ]; then pass "$n absent"
@@ -309,7 +309,7 @@ check_procs() {
 
 # ---------------------------------------------------------------- UDP sockets (G14)
 # Every bound UDP socket (/proc/net/udp and udp6) must be explained. 68 is the DHCP client (udhcpc); ports 32768 to 60999 are ephemeral client sockets (DNS,
-# NTP of ./akam ntp, the UDP transport of an RTSP session) and are only reported; anything else is a listener
+# NTP of ./openlsc ntp, the UDP transport of an RTSP session) and are only reported; anything else is a listener
 # nobody audited: FAIL (WARN while the maintenance flag is present). The owner is looked up through the socket
 # inode in /proc/<pid>/fd when the shell can read it (best effort).
 udp_bound() { # prints "port inode" per bound socket of udp and udp6
@@ -406,10 +406,10 @@ check_proc_allowlist() {
         nm=$(proc_name "$d") || continue
         [ -n "$nm" ] || continue
         # our own forked helpers (command substitutions) show up as copies of this script
-        case $nm in akam_hwcheck) continue ;; esac
+        case $nm in openlsc_hwcheck) continue ;; esac
         n_all=$((n_all + 1))
         case $nm in
-            akam_*) continue ;;
+            openlsc_*) continue ;;
             anyka_ipc | telnetd | utelnetd | tcpsvd | ftpd) continue ;; # judged (FAIL) by check_procs
             msgserver | cmdserver)
                 warn "vendor daemon, review: $nm (pid $pid) is kept on purpose (local IPC); decide whether it can go"
@@ -494,33 +494,33 @@ mode_of() { # "mode owner:group" of $1; octal via stat, else the ls string
     ls -ldn "$1" 2>/dev/null | { read -r perm _l o g _rest; echo "$perm $o:$g (ls)"; }
 }
 
-# Network hostname: information only. Effective = stored name or akam-XXXX (see
-# akam_hostname.sh); the router shows a new name after the next boot / DHCP lease.
+# Network hostname: information only. Effective = stored name or openlsc-XXXX (see
+# openlsc_hostname.sh); the router shows a new name after the next boot / DHCP lease.
 check_hostname() {
     section "network hostname"
-    hn_f=$ROOT/etc/config/akam/hostname
-    hn_s=$ROOT/usr/sbin/akam_hostname.sh
+    hn_f=$ROOT/etc/config/openlsc/hostname
+    hn_s=$ROOT/usr/sbin/openlsc_hostname.sh
     hn_cfg=
     [ -r "$hn_f" ] && IFS= read -r hn_cfg < "$hn_f"
     hn_eff=
-    [ -x "$hn_s" ] && hn_eff=$(AKAM_ROOT=${AKAM_ROOT:-} "$hn_s" show 2>/dev/null)
+    [ -x "$hn_s" ] && hn_eff=$(OPENLSC_ROOT=${OPENLSC_ROOT:-} "$hn_s" show 2>/dev/null)
     hn_k=
     [ -r "$ROOT/proc/sys/kernel/hostname" ] && IFS= read -r hn_k < "$ROOT/proc/sys/kernel/hostname"
     if [ -z "$hn_eff" ]; then
-        info "hostname: akam_hostname.sh not installed (kernel name: ${hn_k:-unknown})"
+        info "hostname: openlsc_hostname.sh not installed (kernel name: ${hn_k:-unknown})"
         return 0
     fi
-    info "hostname: effective $hn_eff, configured ${hn_cfg:-none (default akam-XXXX)}, kernel ${hn_k:-unknown}"
+    info "hostname: effective $hn_eff, configured ${hn_cfg:-none (default openlsc-XXXX)}, kernel ${hn_k:-unknown}"
     if [ -n "$hn_k" ] && [ "$hn_k" != "$hn_eff" ]; then
         warn "hostname: kernel name '$hn_k' differs from the effective name '$hn_eff' (applied at boot; was it changed by hand?)"
     fi
 }
 
 # RTSP Digest authentication (firmware/core/rtsp_auth.h): information only, never a FAIL. The
-# credentials file is "user:akam:HA1"; only the user name is shown, never the hash.
+# credentials file is "user:openlsc:HA1"; only the user name is shown, never the hash.
 check_rtsp_auth() {
     section "RTSP authentication (optional)"
-    f=${AKAM_RTSP_AUTH_FILE:-$ROOT/etc/config/akam/rtsp_auth}
+    f=${OPENLSC_RTSP_AUTH_FILE:-$ROOT/etc/config/openlsc/rtsp_auth}
     if [ ! -e "$f" ]; then
         info "RTSP auth: disabled (no credentials file): the video stream is open to anyone who can reach port 554"
         info "talk: not offered (two-way audio needs the RTSP password)"
@@ -533,8 +533,8 @@ check_rtsp_auth() {
     ra_rest=${line#*:}
     ra_r=${ra_rest%%:*}
     ra_h=${ra_rest#*:}
-    if [ "$ra_rest" = "$line" ] || [ -z "$ra_u" ] || [ "$ra_r" != akam ] || [ "${#ra_h}" -ne 32 ]; then
-        warn "RTSP auth: INVALID credentials file: ak_rtsp refuses every protected request (run akam_rtsp_auth.sh set USER, or disable)"
+    if [ "$ra_rest" = "$line" ] || [ -z "$ra_u" ] || [ "$ra_r" != openlsc ] || [ "${#ra_h}" -ne 32 ]; then
+        warn "RTSP auth: INVALID credentials file: ak_rtsp refuses every protected request (run openlsc_rtsp_auth.sh set USER, or disable)"
         return 0
     fi
     case $ra_h in
@@ -559,14 +559,14 @@ night_get() { # prints the value of GET $1 ("night.state=night" -> night)
     done < "$WORK/night"
     return 1
 }
-# Debug flag of the control port (writes from the network, akam_debug.sh): information only.
+# Debug flag of the control port (writes from the network, openlsc_debug.sh): information only.
 check_debug() {
     dbg_v=$(night_get ctl.debug 2>/dev/null)
     case $dbg_v in
         0) info "debug: off (8091 is read-only for the network; writes only from the camera itself)" ;;
         1) dbg_r=$(night_get ctl.debug_remaining 2>/dev/null)
-           warn "debug: ON, the network may write to 8091 (${dbg_r:-?} s left); akam_debug.sh off to close it" ;;
-        *) info "debug: not reported (image without the 8091 read-only mode, akam_debug.sh)" ;;
+           warn "debug: ON, the network may write to 8091 (${dbg_r:-?} s left); openlsc_debug.sh off to close it" ;;
+        *) info "debug: not reported (image without the 8091 read-only mode, openlsc_debug.sh)" ;;
     esac
 }
 check_night() {
@@ -626,8 +626,8 @@ check_misc() {
         read -r e < "$ROOT/proc/sys/kernel/random/entropy_avail"
         if [ "$e" -ge 64 ] 2>/dev/null; then pass "entropy_avail=$e"; else warn "entropy_avail=$e (low; key generation may be slow)"; fi
     else unk "entropy_avail unreadable"; fi
-    section "akam logs (last 15 lines)"
-    for l in akam_wrapper.log akam_net.log; do
+    section "openlsc logs (last 15 lines)"
+    for l in openlsc_wrapper.log openlsc_net.log; do
         echo "  -- $TMP_DIR/$l"
         if [ -r "$TMP_DIR/$l" ]; then tail -n 15 "$TMP_DIR/$l" | sed 's/^/    /'; else echo "    (absent)"; fi
     done
@@ -743,7 +743,7 @@ case ${1:-} in
     *) echo "unknown option: $1" >&2; exit 2 ;;
 esac
 
-echo "akam_hwcheck: read-only check; results are evidence, not validation"
+echo "openlsc_hwcheck: read-only check; results are evidence, not validation"
 check_ports
 check_udp
 check_mqtt
@@ -757,8 +757,8 @@ check_facts
 section "manual tests still to do (not automated)"
 cat <<'MSG'
     - microphone audible, night mode/IR cut, H.264 1080p stream in a player
-    - MQTT (akam_mqtt.sh set): off = ak_rtsp holds no outbound TCP connection; on = exactly one (to the broker)
-    - 8091: LIST / GET from the PC (read-only), SET refused, SET after akam_debug.sh on
+    - MQTT (openlsc_mqtt.sh set): off = ak_rtsp holds no outbound TCP connection; on = exactly one (to the broker)
+    - 8091: LIST / GET from the PC (read-only), SET refused, SET after openlsc_debug.sh on
     - boot without microSD, Wi-Fi auto-reconnect, Telnet never reachable
     - run with --boot-window right after power-on (see header)
 MSG

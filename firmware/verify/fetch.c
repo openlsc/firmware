@@ -1,4 +1,4 @@
-/* akam-verify --fetch URL OUT MAX: the OTA download on cameras whose BusyBox has no wget (the indoor camera's stock
+/* openlsc-verify --fetch URL OUT MAX: the OTA download on cameras whose BusyBox has no wget (the indoor camera's stock
  * BusyBox has none). Plain HTTP/1.0 GET, no TLS: the image it fetches is checked by its signature afterwards, so the
  * transport adds nothing to its integrity. Follows up to 3 redirects to other http:// URLs and refuses one to https
  * (serve the update URL without the HTTP-to-HTTPS redirect). The body goes to OUT (created 0600, truncated); more
@@ -125,7 +125,7 @@ int fetch_main(const char *url_in, const char *out, const char *max_s)
         int fd = dial(host, port);
         if (fd < 0) return fail("cannot connect", host);
         char req[URL_MAX + 384];
-        int rl = snprintf(req, sizeof req, "GET %s HTTP/1.0\r\nHost: %s%s%s\r\nUser-Agent: akam-fetch\r\nConnection: close\r\n\r\n",
+        int rl = snprintf(req, sizeof req, "GET %s HTTP/1.0\r\nHost: %s%s%s\r\nUser-Agent: openlsc-fetch\r\nConnection: close\r\n\r\n",
                           path, host, strcmp(port, "80") ? ":" : "", strcmp(port, "80") ? port : "");
         if (rl < 0 || (size_t)rl >= sizeof req || send_all(fd, req, (size_t)rl)) { close(fd); return fail("cannot send the request", NULL); }
         char head[HEAD_MAX + 1];

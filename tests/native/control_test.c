@@ -120,7 +120,7 @@ void mqtt_svc_stop(void) {}
 void mqtt_svc_flush(unsigned ms) { (void)ms; }
 const char *firmware_version(void) { return "b1-test"; }
 const char *firmware_board(void) { return "av130"; }
-void hostname_get(char *out) { strcpy(out, "akam-test"); }
+void hostname_get(char *out) { strcpy(out, "openlsc-test"); }
 
 /* ctl_sys stub: two metrics, one of them hostile (an SSID with a quote, '=', a space and CR/LF). */
 static const char *const k_stub_keys[] = { "sys.stub", "net.ssid" };
@@ -368,7 +368,7 @@ static void test_server(void)
         "isp.saturation=0\nisp.contrast=0\nisp.brightness=0\nisp.sharpness=0\n"
         "venc.minqp=28 (read-only)\nvenc.maxqp=43 (read-only)\n"
         "night.stub=1\nled.stub=5\naudio.out_stub=2\nimgq.stub=3\nmd.stub=7\nota.state=idle\ntalk.stub=4\nvideo.stub=5\n"
-        "sys.stub=6\nnet.ssid=my \"net\"=x??y\nctl.clients=1\nctl.debug=0\nfw.version=b1-test\nfw.board=av130\nsys.hostname=akam-test\nmqtt.state=off\n.\n");
+        "sys.stub=6\nnet.ssid=my \"net\"=x??y\nctl.clients=1\nctl.debug=0\nfw.version=b1-test\nfw.board=av130\nsys.hostname=openlsc-test\nmqtt.state=off\n.\n");
     ask(c, "GET sys.stub", out, sizeof(out));
     CHECK_STR(out, "sys.stub=6\n");
     ask(c, "GET net.ssid", out, sizeof(out));      /* CR/LF in a value never splits the reply */
@@ -380,7 +380,7 @@ static void test_server(void)
     ask(c, "GET fw.board", out, sizeof(out));
     CHECK_STR(out, "fw.board=av130\n");
     ask(c, "GET sys.hostname", out, sizeof(out));
-    CHECK_STR(out, "sys.hostname=akam-test\n");
+    CHECK_STR(out, "sys.hostname=openlsc-test\n");
     ask(c, "GET ae.speed", out, sizeof(out));
     CHECK_STR(out, "ae.speed=4\n");
     {   /* QUIT: "OK bye", then the server closes the connection */
@@ -580,13 +580,13 @@ static void test_server(void)
             ask(r, "LIST", out, sizeof(out));
             CHECK(strstr(out, "ae.speed=7\n") && strstr(out, "\n.\n"));
             ask(r, "SET ae.speed 9", out, sizeof(out));
-            CHECK_STR(out, "ERR read-only mode, see akam_debug.sh\n");
+            CHECK_STR(out, "ERR read-only mode, see openlsc_debug.sh\n");
             ask(r, "set ae.speed 9", out, sizeof(out));
-            CHECK_STR(out, "ERR read-only mode, see akam_debug.sh\n");
+            CHECK_STR(out, "ERR read-only mode, see openlsc_debug.sh\n");
             ask(r, "SAVE", out, sizeof(out));
-            CHECK_STR(out, "ERR read-only mode, see akam_debug.sh\n");
+            CHECK_STR(out, "ERR read-only mode, see openlsc_debug.sh\n");
             ask(r, "RESET", out, sizeof(out));
-            CHECK_STR(out, "ERR read-only mode, see akam_debug.sh\n");
+            CHECK_STR(out, "ERR read-only mode, see openlsc_debug.sh\n");
             ask(r, "GET ae.speed", out, sizeof(out));
             CHECK_STR(out, "ae.speed=7\n");
             ask(r, "DEBUG on", out, sizeof(out));
@@ -663,7 +663,7 @@ static void test_server(void)
             ask(c, "DEBUG off", out, sizeof(out));
             CHECK_STR(out, "OK ctl.debug=0\n");
             ask(r, "SET ae.speed 4", out, sizeof(out));
-            CHECK_STR(out, "ERR read-only mode, see akam_debug.sh\n");
+            CHECK_STR(out, "ERR read-only mode, see openlsc_debug.sh\n");
             ask(c, "GET ae.speed", out, sizeof(out));
             CHECK_STR(out, "ae.speed=7\n");
             close(r);

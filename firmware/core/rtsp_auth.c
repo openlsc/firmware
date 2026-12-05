@@ -86,7 +86,7 @@ static bool is_hex32(const char *s)
 /* ------------------------------------------------------------------------
  * Credentials file
  * ------------------------------------------------------------------------ */
-int rtsp_auth_parse_file(const char *text, size_t len, char *user, char *ha1)
+int rtsp_auth_parse_file(const char *text, size_t len, char *user, char *realm, char *ha1)
 {
     /* One line, with or without its line end. */
     if (len > 0 && text[len - 1] == '\n') len--;
@@ -110,7 +110,13 @@ int rtsp_auth_parse_file(const char *text, size_t len, char *user, char *ha1)
                    ch == '.' || ch == '_' || ch == '@' || ch == '+' || ch == '-';
         if (!okc) return -1;
     }
-    if (rlen != strlen(RTSP_AUTH_REALM) || memcmp(c1 + 1, RTSP_AUTH_REALM, rlen) != 0) return -1;
+    if (rlen < 1 || rlen > RTSP_AUTH_REALM_MAX) return -1;
+    for (size_t i = 0; i < rlen; i++) {
+        char ch = c1[1 + i];
+        bool okc = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') ||
+                   ch == '.' || ch == '_' || ch == '-';
+        if (!okc) return -1;
+    }
     if (hlen != 32) return -1;
     char h[33];
     memcpy(h, c2 + 1, 32);
@@ -118,6 +124,8 @@ int rtsp_auth_parse_file(const char *text, size_t len, char *user, char *ha1)
     if (!is_hex32(h)) return -1;
     memcpy(user, text, ulen);
     user[ulen] = '\0';
+    memcpy(realm, c1 + 1, rlen);
+    realm[rlen] = '\0';
     memcpy(ha1, h, 33);
     return 0;
 }
@@ -140,7 +148,7 @@ static rtsp_auth_mode_t db_refresh_l(rtsp_auth_db_t *db)
                       (long long)time(NULL) - (long long)st.st_mtim.tv_sec > 2)))
         return db->mode;                 /* unchanged since the last read: no open, no parse */
     rtsp_auth_mode_t mode = RTSP_AUTH_BROKEN;
-    char user[RTSP_AUTH_USER_MAX + 1] = "", ha1[33] = "";
+    char user[RTSP_AUTH_USER_MAX + 1] = "", realm[RTSP_AUTH_REALM_MAX + 1] = "", ha1[33] = "";
     int fd = open(db->path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
         if (errno == ENOENT || errno == ENOTDIR) mode = RTSP_AUTH_OFF;
@@ -156,7 +164,7 @@ static rtsp_auth_mode_t db_refresh_l(rtsp_auth_db_t *db)
             n += r;
         }
         close(fd);
-        if (n >= 0 && n <= 256 && rtsp_auth_parse_file(buf, (size_t)n, user, ha1) == 0)
+        if (n >= 0 && n <= 256 && rtsp_auth_parse_file(buf, (size_t)n, user, realm, ha1) == 0)
             mode = RTSP_AUTH_ON;
     }
     db->sig_valid = true;
@@ -165,11 +173,13 @@ static rtsp_auth_mode_t db_refresh_l(rtsp_auth_db_t *db)
     db->sig_size = have_st ? (unsigned long long)st.st_size : 0;
     db->sig_mtime_s = have_st ? (long long)st.st_mtim.tv_sec : 0;
     db->sig_mtime_ns = have_st ? st.st_mtim.tv_nsec : 0;
-    if (!db->loaded || mode != db->mode || strcmp(user, db->user) != 0 || strcmp(ha1, db->ha1) != 0) {
+    if (!db->loaded || mode != db->mode || strcmp(user, db->user) != 0 || strcmp(realm, db->realm) != 0 ||
+        strcmp(ha1, db->ha1) != 0) {
         db->generation++;
         db->loaded = true;
         db->mode = mode;
         memcpy(db->user, user, sizeof(db->user));
+        memcpy(db->realm, realm, sizeof(db->realm));
         memcpy(db->ha1, ha1, sizeof(db->ha1));
     }
     return mode;
@@ -319,7 +329,8 @@ static int ensure_nonce(rtsp_auth_conn_t *c, int64_t now_us)
     return 0;
 }
 
-static void deny(rtsp_auth_conn_t *c, int64_t now_us, bool stale, rtsp_auth_result_t *out)
+/* realm: the credentials file's (db->realm). */
+static void deny(const char *realm, rtsp_auth_conn_t *c, int64_t now_us, bool stale, rtsp_auth_result_t *out)
 {
     if (ensure_nonce(c, now_us) != 0) {
         out->verdict = RTSP_AUTH_DROP;
@@ -329,7 +340,7 @@ static void deny(rtsp_auth_conn_t *c, int64_t now_us, bool stale, rtsp_auth_resu
     }
     out->verdict = RTSP_AUTH_DENY;
     snprintf(out->challenge, sizeof(out->challenge),
-             "Digest realm=\"%s\", nonce=\"%s\", algorithm=MD5%s", RTSP_AUTH_REALM, c->nonce,
+             "Digest realm=\"%s\", nonce=\"%s\", algorithm=MD5%s", realm[0] ? realm : RTSP_AUTH_REALM, c->nonce,
              stale ? ", stale=true" : "");
 }
 
@@ -371,7 +382,7 @@ static void fail(rtsp_auth_db_t *db, rtsp_auth_conn_t *c, int64_t now_us, const 
                  why, c->fails);
         return;
     }
-    deny(c, now_us, false, out);
+    deny(db->realm, c, now_us, false, out);
     if (out->verdict == RTSP_AUTH_DENY)
         snprintf(out->log, sizeof(out->log), "auth failed: %s (attempt %u of %u on this connection, delay %u ms)",
                  why, c->fails, (unsigned)RTSP_AUTH_CONN_MAX_FAILS, out->delay_ms);
@@ -386,7 +397,7 @@ static bool creds_good(const rtsp_auth_db_t *db, const char *method, const dpara
     memcpy(ub_client, p->username, ul <= RTSP_AUTH_USER_MAX ? ul : RTSP_AUTH_USER_MAX);
     memcpy(ub_db, db->user, strlen(db->user));
     int good = ul <= RTSP_AUTH_USER_MAX && ct_eq(ub_client, ub_db, sizeof(ub_db));
-    good &= (p->realm[0] == '\0' || strcmp(p->realm, RTSP_AUTH_REALM) == 0);
+    good &= (p->realm[0] == '\0' || strcmp(p->realm, db->realm) == 0);
     good &= (p->algorithm[0] == '\0' || ieq(p->algorithm, strlen(p->algorithm), "MD5"));
 
     char expect[33], got[33] = "";
@@ -438,7 +449,7 @@ static void check_l(rtsp_auth_db_t *db, rtsp_auth_conn_t *c, const char *method,
     }
     if (mode == RTSP_AUTH_BROKEN) {
         c->authed = false;
-        deny(c, now_us, false, out);
+        deny(db->realm, c, now_us, false, out);
         if (out->verdict == RTSP_AUTH_DENY)
             snprintf(out->log, sizeof(out->log),
                      "auth: credentials file is invalid, refusing every protected request");
@@ -448,7 +459,7 @@ static void check_l(rtsp_auth_db_t *db, rtsp_auth_conn_t *c, const char *method,
     /* RTSP_AUTH_ON */
     if (!hdr) {
         if (c->authed && c->gen == db->generation) return;
-        deny(c, now_us, false, out);
+        deny(db->realm, c, now_us, false, out);
         return;
     }
 
@@ -475,7 +486,7 @@ static void check_l(rtsp_auth_db_t *db, rtsp_auth_conn_t *c, const char *method,
     bool fresh = c->has_nonce && now_us - c->nonce_us <= RTSP_AUTH_NONCE_LIFETIME_US;
     if (!nonce_same || (!fresh && !already)) {
         /* Not an attack: the client simply has to answer the new nonce. */
-        deny(c, now_us, true, out);
+        deny(db->realm, c, now_us, true, out);
         if (out->verdict == RTSP_AUTH_DENY)
             snprintf(out->log, sizeof(out->log), "auth: stale or unknown nonce, asking the client to retry");
         return;

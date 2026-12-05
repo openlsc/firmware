@@ -79,15 +79,33 @@ static void hdr_digest(char *out, size_t cap, const char *user, const char *pass
     md5_hex_cat(ha1, user, ":" RTSP_AUTH_REALM ":", pass, (char *)NULL);
     rtsp_auth_response(resp, ha1, nonce, nc, cnonce, method, uri);
     if (nc)
-        snprintf(out, cap, "Digest username=\"%s\", realm=\"akam\", nonce=\"%s\", uri=\"%s\", response=\"%s\", "
+        snprintf(out, cap, "Digest username=\"%s\", realm=\"openlsc\", nonce=\"%s\", uri=\"%s\", response=\"%s\", "
                  "qop=auth, nc=%s, cnonce=\"%s\"", user, nonce, uri, resp, nc, cnonce);
     else
-        snprintf(out, cap, "Digest username=\"%s\", realm=\"akam\", nonce=\"%s\", uri=\"%s\", "
+        snprintf(out, cap, "Digest username=\"%s\", realm=\"openlsc\", nonce=\"%s\", uri=\"%s\", "
                  "response=\"%s\", algorithm=MD5", user, nonce, uri, resp);
 }
 
 static int64_t now;
 static rtsp_auth_db_t db;
+
+/* The credentials file and a Digest header with an explicit realm (a migrated Akam install keeps "akam"). */
+static void put_creds_realm(const char *user, const char *realm, const char *pass)
+{
+    char ha1[33], line[160];
+    md5_hex_cat(ha1, user, ":", realm, ":", pass, (char *)NULL);
+    snprintf(line, sizeof(line), "%s:%s:%s\n", user, realm, ha1);
+    put_file(line);
+}
+static void hdr_digest_realm(char *out, size_t cap, const char *user, const char *realm, const char *pass,
+                             const char *nonce, const char *method, const char *uri)
+{
+    char ha1[33], resp[33];
+    md5_hex_cat(ha1, user, ":", realm, ":", pass, (char *)NULL);
+    rtsp_auth_response(resp, ha1, nonce, NULL, NULL, method, uri);
+    snprintf(out, cap, "Digest username=\"%s\", realm=\"%s\", nonce=\"%s\", uri=\"%s\", response=\"%s\", algorithm=MD5",
+             user, realm, nonce, uri, resp);
+}
 static rtsp_auth_result_t res;
 
 static void req(rtsp_auth_conn_t *c, const char *method, const char *hdr)
@@ -171,35 +189,45 @@ static void test_digest_vectors(void)
 static void test_file_format(void)
 {
     printf("Credentials file format\n");
-    char u[33], h[33];
+    char u[33], rl[RTSP_AUTH_REALM_MAX + 1], h[33];
     const char *h1 = "0123456789abcdef0123456789abcdef";
     char line[200];
-    snprintf(line, sizeof(line), "cam:akam:%s\n", h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) == 0 && strcmp(u, "cam") == 0 && strcmp(h, h1) == 0,
+    snprintf(line, sizeof(line), "cam:openlsc:%s\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) == 0 && strcmp(u, "cam") == 0 && strcmp(h, h1) == 0,
           "valid line with LF");
-    snprintf(line, sizeof(line), "cam:akam:%s\r\n", h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) == 0, "CRLF accepted");
-    snprintf(line, sizeof(line), "a.b_c@d+e-1:akam:%s", h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) == 0, "no final newline, allowed user characters");
-    snprintf(line, sizeof(line), "cam:other:%s\n", h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) != 0, "wrong realm refused");
-    snprintf(line, sizeof(line), "cam:akam:%.31s\n", h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) != 0, "short hash refused");
-    snprintf(line, sizeof(line), "cam:akam:0123456789ABCDEF0123456789abcdef\n");
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) != 0, "uppercase hash refused");
-    snprintf(line, sizeof(line), "cam:akam:%s\nbob:akam:%s\n", h1, h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) != 0, "second line refused");
-    snprintf(line, sizeof(line), "ca m:akam:%s\n", h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) != 0, "space in the user refused");
-    snprintf(line, sizeof(line), "c\"am:akam:%s\n", h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) != 0, "quote in the user refused");
-    snprintf(line, sizeof(line), ":akam:%s\n", h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) != 0, "empty user refused");
-    snprintf(line, sizeof(line), "%033d:akam:%s\n", 0, h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) != 0, "33-character user refused");
-    snprintf(line, sizeof(line), "cam:akam:%s:x\n", h1);
-    CHECK(rtsp_auth_parse_file(line, strlen(line), u, h) != 0, "extra field refused");
-    CHECK(rtsp_auth_parse_file("", 0, u, h) != 0, "empty file refused");
+    snprintf(line, sizeof(line), "cam:openlsc:%s\r\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) == 0, "CRLF accepted");
+    snprintf(line, sizeof(line), "a.b_c@d+e-1:openlsc:%s", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) == 0, "no final newline, allowed user characters");
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) == 0 && strcmp(rl, "openlsc") == 0, "realm read from the file");
+    /* A camera migrated from an Akam install keeps its file: HA1 was computed with the realm "akam". */
+    snprintf(line, sizeof(line), "cam:akam:%s\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) == 0 && strcmp(rl, "akam") == 0, "Akam install's realm akam kept");
+    snprintf(line, sizeof(line), "cam:my realm:%s\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "space in the realm refused");
+    snprintf(line, sizeof(line), "cam:r\"x:%s\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "quote in the realm refused");
+    snprintf(line, sizeof(line), "cam::%s\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "empty realm refused");
+    snprintf(line, sizeof(line), "cam:%032d:%s\n", 0, h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "32-character realm refused");
+    snprintf(line, sizeof(line), "cam:openlsc:%.31s\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "short hash refused");
+    snprintf(line, sizeof(line), "cam:openlsc:0123456789ABCDEF0123456789abcdef\n");
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "uppercase hash refused");
+    snprintf(line, sizeof(line), "cam:openlsc:%s\nbob:openlsc:%s\n", h1, h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "second line refused");
+    snprintf(line, sizeof(line), "ca m:openlsc:%s\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "space in the user refused");
+    snprintf(line, sizeof(line), "c\"am:openlsc:%s\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "quote in the user refused");
+    snprintf(line, sizeof(line), ":openlsc:%s\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "empty user refused");
+    snprintf(line, sizeof(line), "%033d:openlsc:%s\n", 0, h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "33-character user refused");
+    snprintf(line, sizeof(line), "cam:openlsc:%s:x\n", h1);
+    CHECK(rtsp_auth_parse_file(line, strlen(line), u, rl, h) != 0, "extra field refused");
+    CHECK(rtsp_auth_parse_file("", 0, u, rl, h) != 0, "empty file refused");
 }
 
 static void test_state_machine(void)
@@ -224,7 +252,7 @@ static void test_state_machine(void)
     CHECK(res.verdict == RTSP_AUTH_ALLOW, "OPTIONS stays open");
     req(&c, "DESCRIBE", NULL);
     CHECK(res.verdict == RTSP_AUTH_DENY, "file present: DESCRIBE without credentials -> 401");
-    CHECK(strncmp(res.challenge, "Digest realm=\"akam\", nonce=\"", 28) == 0 &&
+    CHECK(strncmp(res.challenge, "Digest realm=\"openlsc\", nonce=\"", 31) == 0 &&
           strstr(res.challenge, "algorithm=MD5") && !strstr(res.challenge, "qop") &&
           !strstr(res.challenge, "stale"), "challenge: realm, nonce, algorithm=MD5, no qop");
     CHECK(nonce_of(&res, nonce) && strlen(nonce) == 32, "challenge carries a 32-hex nonce");
@@ -494,6 +522,41 @@ static void test_logs(void)
     CHECK(strlen(out) == 7, "output truncated, never overflowed");
 }
 
+static void test_realm_from_file(void)
+{
+    printf("Realm from the file (Akam installs keep \"akam\")\n");
+    rtsp_auth_conn_t c;
+    char nonce[33], hdr[1024];
+    const char *uri = "rtsp://cam/";
+    now += 100 * 1000000LL;
+    db.global_fails = 0;
+    put_creds_realm(USER, "akam", PASSWORD);
+    CHECK(rtsp_auth_db_refresh(&db) == RTSP_AUTH_ON && strcmp(db.realm, "akam") == 0, "file with realm akam: ON, realm akam");
+    rtsp_auth_conn_init(&c);
+    req(&c, "DESCRIBE", NULL);
+    CHECK(res.verdict == RTSP_AUTH_DENY && strncmp(res.challenge, "Digest realm=\"akam\", nonce=\"", 28) == 0,
+          "the challenge names the file's realm");
+    nonce_of(&res, nonce);
+    hdr_digest_realm(hdr, sizeof(hdr), USER, "openlsc", PASSWORD, nonce, "DESCRIBE", uri);
+    req(&c, "DESCRIBE", hdr);
+    CHECK(res.verdict == RTSP_AUTH_DENY && strstr(res.log, "bad credentials"), "an answer for another realm is refused");
+    nonce_of(&res, nonce);
+    hdr_digest_realm(hdr, sizeof(hdr), USER, "akam", PASSWORD, nonce, "DESCRIBE", uri);
+    req(&c, "DESCRIBE", hdr);
+    CHECK(res.verdict == RTSP_AUTH_ALLOW, "the old HA1 (realm akam) still logs in");
+    unsigned gen = db.generation;
+    put_creds_realm(USER, RTSP_AUTH_REALM, PASSWORD);
+    CHECK(rtsp_auth_db_refresh(&db) == RTSP_AUTH_ON && strcmp(db.realm, "openlsc") == 0 && db.generation != gen,
+          "new credentials with realm openlsc: a new generation");
+    CHECK(!rtsp_auth_session_ok(&db, &c), "the realm changed: the running session must log in again");
+    req(&c, "PLAY", NULL);
+    CHECK(res.verdict == RTSP_AUTH_DENY && strstr(res.challenge, "realm=\"openlsc\""), "challenge now names openlsc");
+    nonce_of(&res, nonce);
+    hdr_digest_realm(hdr, sizeof(hdr), USER, "openlsc", PASSWORD, nonce, "PLAY", uri);
+    req(&c, "PLAY", hdr);
+    CHECK(res.verdict == RTSP_AUTH_ALLOW, "realm openlsc logs in");
+}
+
 int main(void)
 {
     snprintf(path, sizeof(path), "/tmp/rtsp_auth_test.%d", (int)getpid());
@@ -502,6 +565,7 @@ int main(void)
     test_file_format();
     test_state_machine();
     test_reload();
+    test_realm_from_file();
     test_logs();
     unlink(path);
     printf("%s (%d failure%s)\n", fails ? "FAILED" : "PASSED", fails, fails == 1 ? "" : "s");

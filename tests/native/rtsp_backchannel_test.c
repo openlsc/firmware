@@ -244,7 +244,7 @@ static int rtsp(conn_t *c, const char *method, const char *path, const char *ext
     if (auth && c->nonce[0]) {
         char r[33];
         rtsp_auth_response(r, HA1, c->nonce, NULL, NULL, method, uri);
-        snprintf(ah, sizeof(ah), "Authorization: Digest username=\"%s\", realm=\"akam\", nonce=\"%s\", "
+        snprintf(ah, sizeof(ah), "Authorization: Digest username=\"%s\", realm=\"openlsc\", nonce=\"%s\", "
                  "uri=\"%s\", response=\"%s\"\r\n", USER, c->nonce, uri, r);
     }
     int n = snprintf(req, sizeof(req), "%s %s RTSP/1.0\r\nCSeq: %d\r\n", method, uri, ++c->cseq);
@@ -278,7 +278,7 @@ static void set_auth(int on)
 {
     if (on) {
         FILE *f = fopen(AUTH_FILE, "w");
-        fprintf(f, "%s:akam:%s\n", USER, HA1);
+        fprintf(f, "%s:openlsc:%s\n", USER, HA1);
         fclose(f);
     } else {
         unlink(AUTH_FILE);
@@ -501,7 +501,7 @@ static void test_auth_gating(void)
     rtsp(&c, "DESCRIBE", "x", REQ_BC, 1, r, sizeof(r));
     parse_nonce(&c, r);
     char saved[33]; memcpy(saved, HA1, 33);
-    md5_hex_cat(HA1, "alice:akam:wrong", (char *)NULL);
+    md5_hex_cat(HA1, "alice:openlsc:wrong", (char *)NULL);
     code = rtsp(&c, "DESCRIBE", "x", REQ_BC, 1, r, sizeof(r));
     memcpy(HA1, saved, 33);
     CHECK(code == 401 && !strstr(r, "m=audio"), "wrong password: 401, no SDP");
@@ -803,7 +803,7 @@ static void test_revocation(void)
         char other[33];
         md5_hex_cat(other, USER, ":" RTSP_AUTH_REALM ":", "another-password", (char *)NULL);
         FILE *f = fopen(AUTH_FILE, "w");
-        fprintf(f, "%s:akam:%s\n", USER, other);
+        fprintf(f, "%s:openlsc:%s\n", USER, other);
         fclose(f);
     }
     CHECK(server_closed(&c, 3500), "password changed: the session is ended");

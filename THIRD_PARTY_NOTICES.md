@@ -1,6 +1,6 @@
 # Third-party notices
 
-Akam builds on, or ships, the following third-party work. Versions are the
+OpenLSC builds on, or ships, the following third-party work. Versions are the
 ones pinned in `tools/build/deps.lock`.
 
 ## Action-Smart-Connect-Flasher (MIT)
@@ -96,3 +96,20 @@ notices ship in the image (`LICENSE.musl`, `LICENSE.zig`).
 
 lsc-tuya-toolkit (tasarren) is not part of Akam and is not distributed by it: the tools download it from
 its author's repository onto your computer. It carries no licence file: do not redistribute it.
+
+## Built from source by OpenLSC scripts (not stored in this repository)
+
+These programs are downloaded at build time, checked against pinned SHA-256 sums or commits, and built from their
+upstream source. Binaries built from them may be shipped in OpenLSC kits and installer card images; their complete
+corresponding source is the pinned upstream release plus the build script named here, and is offered with every
+release that contains them.
+
+| Component | Licence | Build script | Shipped in |
+|---|---|---|---|
+| hostapd 2.11 (w1.fi) | BSD-3-Clause | `installer/hostapd/build.sh` | installer card (indoor access point) |
+| libnl-tiny (OpenWrt, pinned commit) | LGPL-2.1 | `installer/hostapd/build.sh` (linked statically into hostapd; rebuild with the script to relink) | installer card |
+| dosfstools 4.2 (`fsck.fat`) | GPL-3.0-or-later | `firmware/aux/fsck/build-fsck.sh` | AV100 image (SD card repair) |
+| exfatprogs 1.2.6 (`fsck.exfat`) | GPL-2.0-only | `firmware/aux/fsck/build-fsck.sh` | AV100 image (SD card repair) |
+
+The GPL and LGPL programs run as separate processes; no OpenLSC code is linked with them.
+

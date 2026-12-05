@@ -741,7 +741,7 @@ int isp_set_sharpness(int v)  { int r = apply_sharpness(v);  if (r == 0) g_appli
  * a day/night transition after the user has touched a Picture slider would
  * compute new deltas against a stale baseline instead of the freshly
  * reloaded one. The reload also dropped the applied slider values (and the
- * values saved with ./openlsc picture), so the non-zero ones are applied again
+ * values saved through the control port), so the non-zero ones are applied again
  * here, against the fresh baselines. Called with the ISP lock held. */
 void isp_reset_picture_baselines(void)
 {

@@ -309,7 +309,7 @@ check_procs() {
 
 # ---------------------------------------------------------------- UDP sockets (G14)
 # Every bound UDP socket (/proc/net/udp and udp6) must be explained. 68 is the DHCP client (udhcpc); ports 32768 to 60999 are ephemeral client sockets (DNS,
-# NTP of ./openlsc ntp, the UDP transport of an RTSP session) and are only reported; anything else is a listener
+# NTP of openlsc_ntp.sh, the UDP transport of an RTSP session) and are only reported; anything else is a listener
 # nobody audited: FAIL (WARN while the maintenance flag is present). The owner is looked up through the socket
 # inode in /proc/<pid>/fd when the shell can read it (best effort).
 udp_bound() { # prints "port inode" per bound socket of udp and udp6

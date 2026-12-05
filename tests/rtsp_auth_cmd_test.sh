@@ -68,7 +68,7 @@ check "status without a file: disabled, exit 0" test "$RC" = 0 -a "$(cat "$OUT")
 run "$EMPTY" show
 check "show without a file: disabled" test "$RC" = 0 -a "$(cat "$OUT")" = disabled
 
-# --- 2. set-hash (what ./openlsc rtsp-auth sends) ------------------------------
+# --- 2. set-hash (what a management client sends) ------------------------------
 H=$(ha1_of 'viewer:openlsc:Correct-Horse-9')
 feed "viewer:openlsc:$H
 "

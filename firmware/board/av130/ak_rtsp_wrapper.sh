@@ -96,8 +96,8 @@ if [ -x /usr/sbin/openlsc_relay.sh ]; then
     ( /usr/sbin/openlsc_relay.sh start </dev/null >/dev/null 2>&1 & )
 fi
 
-# Time sync (G08), OFF by default: the helper starts only when the user saved a server with ./openlsc ntp set
-# (/etc/config/openlsc/ntp exists). Detached like the others; it syncs once the network is up, then every 6 hours.
+# Time sync (G08), OFF by default: the helper starts only when the user saved a server (openlsc_ntp.sh set,
+# so /etc/config/openlsc/ntp exists). Detached like the others; it syncs once the network is up, then every 6 hours.
 if [ -f "$OPENLSC_ROOT/etc/config/openlsc/ntp" ] && [ -x /usr/sbin/openlsc_ntp.sh ]; then
     ( /usr/sbin/openlsc_ntp.sh run </dev/null >/dev/null 2>&1 & )
 fi

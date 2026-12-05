@@ -12,13 +12,9 @@
 #                                        for N seconds (default 120)
 #   akam_hwcheck.sh --help
 #
-# Run it without installing anything in the image:
-#   ssh root@CAM 'sh -s' < tools/hw_tests/akam_hwcheck.sh
-# or
-#   ssh root@CAM 'cat > /tmp/hwcheck.sh' < tools/hw_tests/akam_hwcheck.sh
-#   ssh root@CAM 'sh /tmp/hwcheck.sh'
-# or copy it to the microSD (mounted on /mnt, to be confirmed) and run it
-# from the UART console: sh /mnt/akam_hwcheck.sh
+# Run it without installing anything in the image: copy it to the microSD
+# (mounted on /mnt, to be confirmed) and run it from the UART console or the
+# maintenance shell: sh /mnt/akam_hwcheck.sh
 #
 # Measuring the telnet exposure window (--boot-window): start it as early as
 # possible after power-on, from the UART console as soon as a shell prompt
@@ -261,11 +257,11 @@ check_ports() {
     fi
     info "source: $LISTEN_SRC"
     sed 's/^/    /' "$WORK/listen"
-    for p in 22 554 8091; do
+    for p in 554 8091; do
         a=$(port_addrs $p)
         if [ -n "$a" ]; then pass "port $p listening ($a)"; else fail "port $p not listening"; fi
     done
-    for p in 21 23 24; do
+    for p in 21 22 23 24; do
         a=$(port_addrs $p)
         if [ -z "$a" ]; then pass "port $p closed"
         elif [ "$maint" = 1 ]; then warn "port $p listening ($a) while the maintenance flag is present"
@@ -341,7 +337,7 @@ check_procs() {
         unk "no /proc/<pid> entries readable; process checks skipped"
         return
     fi
-    for n in ak_rtsp dropbear akam_lockdown; do
+    for n in ak_rtsp akam_lockdown; do
         p=$(pids_of $n)
         if [ -n "$p" ]; then pass "$n running (pid $p)"
         elif [ "$n" = akam_lockdown ] && [ "$maint" = 1 ]; then
@@ -365,7 +361,7 @@ check_procs() {
         else fail "$n running (pid $p)"; fi
     done
     section "resident memory (VmRSS)"
-    for n in ak_rtsp dropbear akam_lockdown; do
+    for n in ak_rtsp akam_lockdown; do
         for p in $(pids_of $n); do info "$n pid $p VmRSS $(rss_of "$p") kB"; done
     done
 }
@@ -437,7 +433,7 @@ check_udp() {
 # scripts call. Names are argv0, or argv1 for "sh script": directory and .sh removed (as find_pids). The vendor
 # daemons msgserver and cmdserver are kept deliberately (local IPC, docs/manual/build.md) and are
 # reported as WARN "review": whether they can go is a hardware decision. Kernel threads have no cmdline: skipped.
-PROC_ALLOW=" init syslogd klogd wpa_supplicant udhcpc watchdog ak_rtsp_wrapper ak_rtsp dropbear dropbearmulti sh ash sleep drop_caches ntpd timeout nice ps grep logger kill cat date wc tail sync mv "
+PROC_ALLOW=" init syslogd klogd wpa_supplicant udhcpc watchdog ak_rtsp_wrapper ak_rtsp sh ash sleep drop_caches ntpd timeout nice ps grep logger kill cat date wc tail sync mv "
 proc_name() { # name of the process in dir $1, empty when none
     read_cmdline "$1"
     _cl=$CL
@@ -557,112 +553,6 @@ mode_of() { # "mode owner:group" of $1; octal via stat, else the ls string
     if have stat && m=$(stat -c '%a %U:%G' "$1" 2>/dev/null) && [ -n "$m" ]; then echo "$m"; return; fi
     # shellcheck disable=SC2012
     ls -ldn "$1" 2>/dev/null | { read -r perm _l o g _rest; echo "$perm $o:$g (ls)"; }
-}
-wr_go() { # true if the mode string from mode_of is group/other writable
-    wm=${1%% *}
-    case $wm in
-        [0-7]*)
-            while [ ${#wm} -gt 3 ]; do wm=${wm#?}; done
-            g=$(echo "$wm" | cut -c2)
-            o=$(echo "$wm" | cut -c3)
-            case $g$o in [2367]?|?[2367]) return 0 ;; esac
-            return 1 ;;
-        *)
-            [ "$(echo "$wm" | cut -c6)" = w ] && return 0
-            [ "$(echo "$wm" | cut -c9)" = w ] && return 0
-            return 1 ;;
-    esac
-}
-root_home() { # HOME field of root in $ROOT/etc/passwd, as seen at runtime
-    [ -r "$ROOT/etc/passwd" ] || return 1
-    while IFS=: read -r u _p _uid _gid _gecos h _s; do
-        if [ "$u" = root ]; then echo "$h"; return 0; fi
-    done < "$ROOT/etc/passwd"
-    return 1
-}
-mode_line() { # mode_line LABEL FULLPATH ; sets MODE_BAD=1 if group/other writable
-    m=$(mode_of "$2")
-    if wr_go "$m"; then fail "$1 mode $m is group/other writable"; MODE_BAD=1; else info "$1 mode $m"; fi
-}
-count_keys() { # number of public-key lines in file $1
-    grep -cE '^(ssh-|ecdsa-|sk-|[^#[:space:]].* (ssh-|ecdsa-|sk-))' "$1" 2>/dev/null
-}
-check_modes() {
-    section "permissions (Dropbear rejects authorized_keys under group/other-writable paths)"
-    # Dropbear walks from the key directory up to root's HOME (or "/"), so the
-    # chain to check depends on HOME. akam_ssh.sh moves root's HOME to
-    # /tmp/akam_home (private 0700 tmpfs): "/" and "/etc" are then not on the
-    # path, and the stock 0775 there is expected.
-    home=$(root_home) || home=
-    info "root HOME in passwd: '${home:-?}'"
-    for p in / /etc; do
-        full=$ROOT$p
-        [ "$p" = / ] && full=${ROOT:-/}
-        if [ -e "$full" ]; then info "$p mode $(mode_of "$full") (informational: only on the key path if root's HOME is not the key directory)"
-        else unk "$p missing"; fi
-    done
-    case $home in
-        /?*) hk=$ROOT$home/authorized_keys ;;
-        *) hk= ;;
-    esac
-    if [ -n "$hk" ] && [ -e "$hk" ]; then
-        info "key path: root HOME $home holds authorized_keys"
-        MODE_BAD=0
-        mode_line "$home" "$ROOT$home"
-        mode_line "$home/authorized_keys" "$hk"
-        [ "$MODE_BAD" = 0 ] && pass "key path ($home) is not group/other writable"
-        if [ -r "$hk" ]; then
-            n=$(count_keys "$hk")
-            if [ "${n:-0}" -gt 0 ]; then pass "$home/authorized_keys holds $n key line(s) (content not shown)"
-            else fail "$home/authorized_keys has no key lines"; fi
-        else unk "$home/authorized_keys not readable"; fi
-        for p in /etc/config /etc/config/dropbear; do
-            if [ -e "$ROOT$p" ]; then info "$p mode $(mode_of "$ROOT$p")"; else warn "$p missing"; fi
-        done
-    else
-        warn "root HOME '${home:-?}' holds no authorized_keys: Dropbear walks the persistent path, which must not be group/other writable"
-        for p in /etc/config /etc/config/dropbear /etc/config/dropbear/authorized_keys; do
-            full=$ROOT$p
-            if [ ! -e "$full" ]; then
-                fail "$p missing"
-                continue
-            fi
-            m=$(mode_of "$full")
-            if wr_go "$m"; then fail "$p mode $m is group/other writable"; else info "$p mode $m"; fi
-        done
-        for p in / /etc; do
-            full=$ROOT$p
-            [ "$p" = / ] && full=${ROOT:-/}
-            if [ -e "$full" ] && wr_go "$(mode_of "$full")"; then
-                fail "$p is group/other writable and on the key path (root HOME is not the key directory)"
-            fi
-        done
-    fi
-    ak=$ROOT/etc/config/dropbear/authorized_keys
-    if [ -r "$ak" ]; then
-        n=$(count_keys "$ak")
-        if [ "${n:-0}" -gt 0 ]; then pass "persistent authorized_keys holds $n key line(s) (content not shown)"
-        else fail "persistent authorized_keys has no key lines"; fi
-    elif [ -e "$ak" ]; then unk "persistent authorized_keys not readable"
-    else fail "persistent authorized_keys missing"; fi
-    echo "  -- /etc/config/dropbear"
-    # shellcheck disable=SC2012
-    ls "$ROOT/etc/config/dropbear/" 2>/dev/null | sed 's/^/    /'
-    rsh=
-    if [ -r "$ROOT/etc/passwd" ]; then
-        while IFS=: read -r u _p _uid _gid _gecos _home s; do
-            if [ "$u" = root ]; then rsh=$s; break; fi
-        done < "$ROOT/etc/passwd"
-        info "root shell in passwd: '$rsh' (empty means /bin/sh)"
-        if [ -n "$rsh" ] && [ -r "$ROOT/etc/shells" ]; then
-            if grep -qxF "$rsh" "$ROOT/etc/shells"; then pass "root shell is listed in /etc/shells"
-            else fail "root shell $rsh is not in /etc/shells: Dropbear would refuse the login"; fi
-        elif [ -n "$rsh" ]; then
-            warn "/etc/shells missing; Dropbear falls back to /bin/sh, /bin/csh"
-        fi
-    else
-        unk "/etc/passwd not readable"
-    fi
 }
 
 # Network hostname: information only. Effective = stored name or akam-XXXX (see
@@ -792,18 +682,15 @@ check_misc() {
         check_debug
     fi
     check_night
-    section "entropy and Dropbear re-exec"
+    section "entropy"
     if [ -r "$ROOT/proc/sys/kernel/random/entropy_avail" ]; then
         read -r e < "$ROOT/proc/sys/kernel/random/entropy_avail"
         if [ "$e" -ge 64 ] 2>/dev/null; then pass "entropy_avail=$e"; else warn "entropy_avail=$e (low; key generation may be slow)"; fi
     else unk "entropy_avail unreadable"; fi
-    if [ -e "$ROOT/proc/self/exe" ] || [ -L "$ROOT/proc/self/exe" ]; then pass "/proc/self/exe available (Dropbear re-exec)"
-    else warn "/proc/self/exe missing: Dropbear re-exec may fail"; fi
     section "akam logs (last 15 lines)"
-    for l in akam_ssh.log akam_lockdown.log; do
-        echo "  -- $TMP_DIR/$l"
-        if [ -r "$TMP_DIR/$l" ]; then tail -n 15 "$TMP_DIR/$l" | sed 's/^/    /'; else echo "    (absent)"; fi
-    done
+    l=akam_lockdown.log
+    echo "  -- $TMP_DIR/$l"
+    if [ -r "$TMP_DIR/$l" ]; then tail -n 15 "$TMP_DIR/$l" | sed 's/^/    /'; else echo "    (absent)"; fi
 }
 
 # ------------------------------------------------------------------ facts
@@ -923,7 +810,6 @@ check_mqtt
 check_procs
 check_proc_allowlist
 check_cpu
-check_modes
 check_misc
 check_rtsp_auth
 check_hostname
@@ -932,9 +818,8 @@ section "manual tests still to do (not automated)"
 cat <<'MSG'
     - microphone audible, night mode/IR cut, H.264 1080p stream in a player
     - 80/tcp and 3702/udp: closed by default; open only after ./akam onvif enable
-    - MQTT (./akam mqtt set): off = ak_rtsp holds no outbound TCP connection; on = exactly one (to the broker)
+    - MQTT (akam_mqtt.sh set): off = ak_rtsp holds no outbound TCP connection; on = exactly one (to the broker)
     - 8091: LIST / GET from the PC (read-only), SET refused, SET after akam_debug.sh on
-    - SSH login by key from another machine, and persistence across a power cut
     - boot without microSD, Wi-Fi auto-reconnect, Telnet never reachable
     - run with --boot-window right after power-on (see header)
 MSG

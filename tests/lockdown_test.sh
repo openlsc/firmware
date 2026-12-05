@@ -282,8 +282,8 @@ spawn bftpd "/usr/sbin/bftpd -d"
 spawn respawn "sh /mnt/telnet.sh"
 spawn stubborn "telnetd -p 2323" ignore-term
 spawn ak_rtsp "/usr/bin/ak_rtsp"
-spawn dropbear "dropbear -r /etc/config/dropbear/k -p 22 -P /tmp/dropbear.pid"
-spawn dbtrick "dropbear -p 22 telnetd"
+spawn helper "/bin/sh /usr/sbin/akam_net.sh start"
+spawn aktrick "/usr/bin/ak_rtsp telnetd"
 spawn wpa "wpa_supplicant -Dnl80211 -i wlan0 -c /etc/config/wpa_supplicant.conf -B"
 spawn cmdserver "/usr/bin/cmdserver"
 spawn wrapper "/bin/sh /usr/bin/ak_rtsp_wrapper.sh"
@@ -295,7 +295,7 @@ sleep 0.3
 for n in telnetd utelnetd ftpd bftpd respawn stubborn; do
     check "$n killed" dead "$(pid_of "$n")"
 done
-for n in ak_rtsp dropbear dbtrick wpa cmdserver wrapper other ttrick; do
+for n in ak_rtsp helper aktrick wpa cmdserver wrapper other ttrick; do
     check "$n untouched" alive "$(pid_of "$n")"
 done
 check "log records kills" grep -q 'SIGTERM pid' "$LR/tmp/akam_lockdown.log"
@@ -354,22 +354,6 @@ check "log says lockdown resumed" grep -q 'lockdown resumed' "$LR/tmp/akam_lockd
 kill "$(cat "$LR/tmp/akam_lockdown.lock/pid")" 2>/dev/null
 LD_ENV=(AKAM_FAST_ROUNDS=3 AKAM_FAST_PERIOD=0 AKAM_SLOW_ROUNDS=2 AKAM_SLOW_PERIOD=0)
 
-echo "== L3b. slow loop relaunches akam_ssh.sh start, detached"
-new_ld_root l3b
-mkdir -p "$LR/usr/sbin"
-cat >"$LR/usr/sbin/akam_ssh.sh" <<'EOF'
-#!/bin/sh
-echo "$*" >>"$AKAM_ROOT/tmp/ssh_calls"
-sleep 20
-EOF
-chmod 755 "$LR/usr/sbin/akam_ssh.sh"
-start=$(date +%s)
-check "lockdown exits 0 even with a slow helper" run_lockdown "$LR"
-check "loop not blocked by helper" test $(($(date +%s) - start)) -lt 10
-sleep 0.5
-check "helper called with start" grep -q '^start$' "$LR/tmp/ssh_calls"
-check "helper called once per slow round" test "$(wc -l <"$LR/tmp/ssh_calls")" = 2
-
 echo "== L4. late telnetd killed during the loop, then bounded exit"
 new_ld_root l4
 LD_ENV=(AKAM_FAST_ROUNDS=6 AKAM_FAST_PERIOD=1 AKAM_SLOW_ROUNDS=0 AKAM_SLOW_PERIOD=1)
@@ -403,14 +387,14 @@ check "no ps available: exits 0" run_lockdown "$LR"
 
 echo "== L7. RAM logs stay capped (G09)"
 new_ld_root l7
-for n in $(seq 1 3000); do echo "dropbear[1]: Bad password attempt for 'root' from 10.0.0.9:$n"; done >"$LR/tmp/akam_ssh.log"
-ino_before=$(ls -i "$LR/tmp/akam_ssh.log" | cut -d' ' -f1)
+for n in $(seq 1 3000); do echo "akam_relay: connect to 192.0.2.9 failed, attempt $n"; done >"$LR/tmp/akam_relay.log"
+ino_before=$(ls -i "$LR/tmp/akam_relay.log" | cut -d' ' -f1)
 for n in $(seq 1 90); do printf 'akam_net: %0900d\n' "$n"; done >"$LR/tmp/akam_net.log"   # 90 long lines: under 100 lines, over 64 KiB
 for n in $(seq 1 10); do echo "akam_wrapper line $n"; done >"$LR/tmp/akam_wrapper.log"
 check "lockdown with huge logs: exits 0" run_lockdown "$LR"
-check "ssh log trimmed to at most 100 lines" bash -c '[ "$(wc -l <"$1")" -le 100 ]' _ "$LR/tmp/akam_ssh.log"
-check "ssh log keeps the newest lines" grep -q ":3000\$" "$LR/tmp/akam_ssh.log"
-check "ssh log trimmed in place (same inode: Dropbear keeps it open)" test "$(ls -i "$LR/tmp/akam_ssh.log" | cut -d' ' -f1)" = "$ino_before"
+check "relay log trimmed to at most 100 lines" bash -c '[ "$(wc -l <"$1")" -le 100 ]' _ "$LR/tmp/akam_relay.log"
+check "relay log keeps the newest lines" grep -q "attempt 3000\$" "$LR/tmp/akam_relay.log"
+check "relay log trimmed in place (same inode: a writer may keep it open)" test "$(ls -i "$LR/tmp/akam_relay.log" | cut -d' ' -f1)" = "$ino_before"
 check "a log over 64 KiB with few lines is trimmed too" bash -c '[ "$(wc -c <"$1")" -le 65536 ]' _ "$LR/tmp/akam_net.log"
 check "a small log is left alone" test "$(wc -l <"$LR/tmp/akam_wrapper.log" | tr -d ' ')" = 10
 check "no temporary file left" bash -c 'ls "$1"/*.tmp >/dev/null 2>&1 && exit 1 || exit 0' _ "$LR/tmp"

@@ -22,7 +22,7 @@ Status: this file is a list of gaps, not a promise or a schedule.
 |---|---|---|
 | P0 | No bootloader or U-Boot recovery path | Only APP is rewritten. A damaged bootloader, kernel or flash needs an external SPI programmer or UART work; nothing in Akam rebuilds or restores UBOOT, KERNEL, ROOTFS or DTB |
 | P0 | Restore to stock never rehearsed | `restore.sh`, `restore` and `update --stock` have never run on a camera |
-| P1 | Over-SSH flash can only be recovered by UART if interrupted half way | By design (`--i-understand-no-uart`); a UART adapter should be at hand for the first flash |
+| P1 | A flash from the running camera (network update or maintenance telnet) can only be recovered by UART if interrupted half way | By design; a UART adapter should be at hand for the first flash |
 | P1 | Go assistant flash paths never run on hardware | Update, restore, telnet backup and flash, first install, the SD writer (all OSes) |
 | P1 | Native image builder never flashed | `akam image --builder native` is opt-in; the hardware gate (a flash on a spare camera with UART) is open, and the QEMU boot check was not done |
 | P2 | SD firmware update is unsigned | With the maintenance flag on a card, any `*.bin` flashes the camera. Accepted as physical access; no in-camera signature check is planned |
@@ -45,7 +45,7 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 | P1 | Microphone off (`audio.mic_enable=0`) and the capture supervisor |
 | P1 | Video bitrate and GOP settings (frame rate is validated) |
 | P1 | MQTT end to end with a real broker and Home Assistant (host-tested only), and its RSS |
-| P1 | Per-camera SSH key change over SSH, and configs, on a real camera (host-tested only) |
+| P1 | Configs on a real camera (host-tested only) |
 | P1 | Stack-protector build boot test |
 | P2 | Idle wakeups, idle CPU, power draw (the measurement table is empty); Wi-Fi power save experiment |
 
@@ -58,7 +58,6 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 | P2 | Hardening flags | Stack protector only on network-facing objects; no PIE (`-static-pie` untried), no static analysis in the test script |
 | P2 | RTSP Digest uses MD5 without `qop` | Chosen for client compatibility (VLC/live555, go2rtc). Does not protect against an active attacker on the path |
 | P2 | Vendor daemons unaudited | Only `anyka_ipc` is removed from the APP; the stock APP's other binaries and libraries are kept. The process allow-list passed on one camera, but nothing proves the unused ones are inert |
-| P2 | Dropbear has no per-IP rate limit | Only 3 tries per connection |
 
 ## 5. Features not built
 
@@ -80,4 +79,4 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 | P1 | Windows and macOS (Go assistant): the full-screen interface, SD writer, UAC and `osascript` flows, flash. Linux arm64 untested |
 | P1 | Only camera model `3215672.3` is validated. The `3215672.2` boards are untested; any other camera is unsupported |
 | P2 | The bash wizard has no macOS support and no configs, per-camera key change or firmware chooser |
-| P2 | Dev-only code in the production daemon: `--grab-then-exit`, the SIGUSR1 frame grab to `/mnt`, the alternate AE (`aec_custom.c`) and Makefile dev variants; the kit ships only `ak_rtsp`, `dropbearmulti` and `flash_tool` |
+| P2 | Dev-only code in the production daemon: `--grab-then-exit`, the SIGUSR1 frame grab to `/mnt`, the alternate AE (`aec_custom.c`) and Makefile dev variants; the kit ships only `ak_rtsp`, `akam-verify`, `camera-relay` and `flash_tool` |

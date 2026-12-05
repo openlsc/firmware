@@ -7,13 +7,13 @@
 # The kit carries that file as supported_hardware.txt and the id as "model=ID" in MANIFEST.txt.
 #
 # The kit holds ONLY Akam's own files: ARM binaries built here (ak_rtsp,
-# dropbearmulti, flash_tool), the image overlay (wrapper, ini, akam_*.sh), the
+# camera-relay, flash_tool, akam-verify), the image overlay (wrapper, ini, akam_*.sh), the
 # service.sh patch, flash/hwcheck scripts and the licence texts. It never
 # contains anything from a camera dump or from the vendor firmware. The user
 # supplies their own APP dump and assembles the image locally (spec section 4).
 #
 # Steps: clean build -> strip copies -> time64 machine-code gate on ak_rtsp AND
-# dropbearmulti (blocking) -> normalised tree -> MANIFEST.txt + SHA256SUMS
+# camera-relay (blocking) -> normalised tree -> MANIFEST.txt + SHA256SUMS
 # inside the kit -> reproducible tarball -> SHA256SUMS next to the tarball.
 # Signing is a separate step (ssh-keygen -Y sign -n akam-release SHA256SUMS; verify_kit.sh --allowed-signers checks it).
 #
@@ -28,7 +28,7 @@
 #   AKAM_KIT_NO_BUILD=1   same as --no-build: use the prebuilt inputs below
 #   Any of these, or AKAM_KIT_CHECK_TIME32, marks the kit "kit_grade=test" in
 #   MANIFEST.txt; verify_kit.sh refuses such a kit unless --allow-test-kit is given.
-#   AK_RTSP_BIN, FLASH_TOOL_BIN, DROPBEAR_MULTI (+ LICENSE.dropbear next to it),
+#   AK_RTSP_BIN, FLASH_TOOL_BIN,
 #   CAMERA_RELAY_BIN (+ LICENSE.mbedtls next to it), AKAM_VERIFY_BIN
 #   SMOLRTSP_DIR, MUSL_COPYRIGHT, ZIG_LICENSE    licence sources (as build_firmware.sh)
 #   AKAM_KIT_CHECK_TIME32 alternative gate command (tests only)
@@ -104,10 +104,6 @@ if [ "$NO_BUILD" != 1 ]; then
     make -C "$ROOT/src/ak_rtsp" ak_rtsp flash_tool >/dev/null
     AK_RTSP_BIN="$ROOT/src/ak_rtsp/ak_rtsp"
     FLASH_TOOL_BIN="$ROOT/src/ak_rtsp/flash_tool"
-    log "building dropbearmulti"
-    rm -rf "$ROOT/dist/dropbear"
-    bash "$ROOT/tools/dropbear/build_dropbear.sh" >/dev/null
-    DROPBEAR_MULTI="$ROOT/dist/dropbear/dropbearmulti"
     log "building camera-relay"
     rm -rf "$ROOT/dist/camera-relay"
     bash "$ROOT/tools/camera_relay/build_camera_relay.sh" >/dev/null
@@ -119,14 +115,11 @@ if [ "$NO_BUILD" != 1 ]; then
 fi
 AK_RTSP_BIN="${AK_RTSP_BIN:-}"
 FLASH_TOOL_BIN="${FLASH_TOOL_BIN:-}"
-DROPBEAR_MULTI="${DROPBEAR_MULTI:-}"
 CAMERA_RELAY_BIN="${CAMERA_RELAY_BIN:-}"
 AKAM_VERIFY_BIN="${AKAM_VERIFY_BIN:-}"
-for v in AK_RTSP_BIN FLASH_TOOL_BIN DROPBEAR_MULTI CAMERA_RELAY_BIN AKAM_VERIFY_BIN; do
+for v in AK_RTSP_BIN FLASH_TOOL_BIN CAMERA_RELAY_BIN AKAM_VERIFY_BIN; do
     [ -f "${!v}" ] || die "$v is not a file (build first, or set it with --no-build)"
 done
-DROPBEAR_DIR="$(dirname "$DROPBEAR_MULTI")"
-DROPBEAR_LICENSE="$DROPBEAR_DIR/LICENSE.dropbear"
 CAMERA_RELAY_DIR="$(dirname "$CAMERA_RELAY_BIN")"
 SMOLRTSP_DIR="${SMOLRTSP_DIR:-$ROOT/src/smolrtsp}"
 MUSL_COPYRIGHT="${MUSL_COPYRIGHT:-$PINNED_ZIG_DIR/lib/libc/musl/COPYRIGHT}"
@@ -134,7 +127,6 @@ ZIG_LICENSE="${ZIG_LICENSE:-$PINNED_ZIG_DIR/LICENSE}"
 LICENSES=(
     "LICENSE.akam:$ROOT/LICENSE"
     "THIRD_PARTY_NOTICES.md:$ROOT/THIRD_PARTY_NOTICES.md"
-    "LICENSE.dropbear:$DROPBEAR_LICENSE"
     "LICENSE.mbedtls:$CAMERA_RELAY_DIR/LICENSE.mbedtls"
     "LICENSE.musl:$MUSL_COPYRIGHT"
     "LICENSE.zig:$ZIG_LICENSE"
@@ -177,15 +169,14 @@ strip_copy() {
     rm -f "$dst.tmp"
 }
 strip_copy "$AK_RTSP_BIN" "$KIT/bin/ak_rtsp"
-strip_copy "$DROPBEAR_MULTI" "$KIT/bin/dropbearmulti"
 strip_copy "$CAMERA_RELAY_BIN" "$KIT/bin/camera-relay"
 strip_copy "$FLASH_TOOL_BIN" "$KIT/bin/flash_tool"
 strip_copy "$AKAM_VERIFY_BIN" "$KIT/bin/akam-verify"
 
 # --- time64 gate (blocking), on the files that go into the kit ------------------------
 GATE_TOOL="${AKAM_KIT_CHECK_TIME32:-$ROOT/tools/build/check_time32.sh}"
-log "time64 gate on ak_rtsp, dropbearmulti and camera-relay"
-if ! bash "$GATE_TOOL" --require-263 "$KIT/bin/ak_rtsp" "$KIT/bin/dropbearmulti" "$KIT/bin/camera-relay"; then
+log "time64 gate on ak_rtsp and camera-relay"
+if ! bash "$GATE_TOOL" --require-263 "$KIT/bin/ak_rtsp" "$KIT/bin/camera-relay"; then
     die "time64 gate FAILED: the binaries would misbehave on the camera's kernel (docs/how-it-works.md). No kit written."
 fi
 GATE_DISASM="$(gdb --version 2>/dev/null | head -1 || true)"
@@ -230,17 +221,8 @@ done
     echo "The complete corresponding sources are the git tree at that commit."
     echo
     echo "# Pinned third-party inputs (tools/build/deps.lock)"
-    grep -E '^(ZIG|SMOLRTSP|SLICE99|METALANG99|DATATYPE99|INTERFACE99|DROPBEAR|MBEDTLS)_(VERSION|URL|COMMIT|TAG|SHA256)=' "$ROOT/tools/build/deps.lock"
+    grep -E '^(ZIG|SMOLRTSP|SLICE99|METALANG99|DATATYPE99|INTERFACE99|MBEDTLS)_(VERSION|URL|COMMIT|TAG|SHA256)=' "$ROOT/tools/build/deps.lock"
     echo
-    echo "# Dropbear patches applied (tools/dropbear/patches)"
-    for p in "$ROOT"/tools/dropbear/patches/*.patch; do
-        [ -f "$p" ] && echo "$(sha256sum "$p" | cut -d' ' -f1)  tools/dropbear/patches/$(basename "$p")"
-    done
-    if [ -f "$DROPBEAR_DIR/BUILDINFO.txt" ]; then
-        echo
-        echo "# Dropbear build info"
-        cat "$DROPBEAR_DIR/BUILDINFO.txt"
-    fi
     if [ -f "$CAMERA_RELAY_DIR/BUILDINFO.txt" ]; then
         echo
         echo "# Camera relay build info"
@@ -257,7 +239,7 @@ BAD="$( (grep -rIlE -e 'BEGIN [A-Z0-9 ]*PRIVATE KEY' "$KIT" 2>/dev/null || true
     grep -rl --binary-files=binary -e 'hsqs' "$KIT/scripts" "$KIT/overlay" "$KIT/patches" "$KIT/licenses" 2>/dev/null || true) | sort -u)"
 [ -z "$BAD" ] || die "forbidden content in the kit (key, image, vendor or toolkit file):
 $BAD"
-[ "$(find "$KIT/bin" -type f -printf "%f\n" | LC_ALL=C sort | tr "\n" " ")" = 'ak_rtsp akam-verify camera-relay dropbearmulti flash_tool ' ] || die "unexpected content in bin/"
+[ "$(find "$KIT/bin" -type f -printf "%f\n" | LC_ALL=C sort | tr "\n" " ")" = 'ak_rtsp akam-verify camera-relay flash_tool ' ] || die "unexpected content in bin/"
 
 # --- normalise ----------------------------------------------------------------------------
 find "$KIT" -type d -exec chmod 755 {} +

@@ -32,23 +32,10 @@ rest (`say`, go2rtc and Frigate set-ups) follows the same path; please report wh
 
 The native `akam` binary needs no external program for this on Linux and Windows: it decodes WAV, MP3, FLAC and Ogg
 Vorbis files itself and captures the microphone itself (PulseAudio / PipeWire on Linux, WASAPI on Windows; macOS still
-needs ffmpeg). The bash wizard (`./akam` without the binary) captures the microphone with `ffmpeg` (PulseAudio or PipeWire) or `arecord`, converts it to
-8 kHz mono and sends it with `akam-talk`, a small C program in [tools/akam-talk](../tools/akam-talk/)
-(it is built once from source with your C compiler or the pinned Zig, or taken from
-`tools/akam-talk/bin/<os>-<cpu>/`). The password is asked without echo (or read from
-`AKAM_RTSP_PASSWORD`) and reaches `akam-talk` through its environment only: never a command line, the
-state file or the log. `AKAM_TALK_CAPTURE_CMD` replaces the capture command (it must write raw 8 kHz mono
-signed 16-bit little-endian audio on its standard output).
+needs ffmpeg).
 
-`akam-talk` can also be run by hand, for scripts:
-
-```bash
-AKAM_RTSP_PASSWORD=... akam-talk --tone 2 rtsp://viewer@<camera-ip>:554/
-ffmpeg -i in.mp3 -ar 8000 -ac 1 -f s16le - | AKAM_RTSP_PASSWORD=... akam-talk --format s16le rtsp://viewer@<camera-ip>:554/
-```
-
-Exit codes: 0 done, 1 usage, 2 network, 3 the camera does not offer talk, 4 login refused, 5 protocol
-error, 6 the input held no audio.
+There is no separate talk program: any client that speaks the RTSP audio backchannel can talk to the speaker, for
+example go2rtc or Home Assistant's WebRTC card (through go2rtc), as below.
 
 ## From go2rtc, Frigate and Home Assistant
 
@@ -117,7 +104,7 @@ the camera while a client keeps the talk channel open and sends silence, as go2r
 the audio timestamps are not affected. A stream of silence also does not switch the amplifier on, so no
 hiss while nobody speaks.
 
-Settings (port 8091 from the camera itself, over SSH; saved in `/etc/config/akam/audio_out`):
+Settings (port 8091 from the camera itself, in a root shell on the UART console or the maintenance telnet; saved in `/etc/config/akam/audio_out`):
 
 | Key | Values | Meaning |
 |---|---|---|
@@ -126,8 +113,8 @@ Settings (port 8091 from the camera itself, over SSH; saved in `/etc/config/akam
 | `audio.out_volume`, `audio.out_gain`, `audio.out_amp` | see [speaker output](troubleshooting.md#speaker-output-test-the-camera-speaker-by-ear-step-a) | volume and amplifier |
 
 ```bash
-ssh root@<camera-ip> "printf 'SET audio.talk_duplex full\n' | nc -w 2 127.0.0.1 8091"
-ssh root@<camera-ip> "printf 'LIST\n' | nc -w 2 127.0.0.1 8091 | grep -E 'audio\.(talk|out)_'"
+printf 'SET audio.talk_duplex full\n' | nc -w 2 127.0.0.1 8091
+printf 'LIST\n' | nc -w 2 127.0.0.1 8091 | grep -E 'audio\.(talk|out)_'
 ```
 
 Read-only state and counters on the same port: `audio.talk_state` (`idle` or `active`), `audio.talk_codec`
@@ -137,11 +124,11 @@ arrived), `audio.talk_sessions`, `audio.talk_mic_muted`, and for the speaker buf
 
 ## When it does not work
 
-- **`./akam talk` says the camera does not offer talk (exit 3):** the video password is off (`./akam
+- **`./akam talk` says the camera does not offer talk:** the video password is off (`./akam
   rtsp-auth status`), or `audio.out_enable=0` / `audio.talk_enable=0`, or the speaker failed to start
   (`audio.out_state` should be `idle`).
-- **Login refused (exit 4):** the user or password is wrong; `./akam rtsp-auth set` chooses new ones.
-- **The camera does not answer (exit 2), or waits:** another client holds the camera, see above.
+- **Login refused:** the user or password is wrong; `./akam rtsp-auth set` chooses new ones.
+- **The camera does not answer, or waits:** another client holds the camera, see above.
 - **Silence, or only clicks:** check the speaker alone first with the beep (`./akam talk test` sends a
   tone; the beep test is in the [speaker output](troubleshooting.md#speaker-output-test-the-camera-speaker-by-ear-step-a)
   section). Then watch `audio.talk_packets` rise while you speak.
@@ -174,7 +161,7 @@ version flashed (`./akam update`), `./akam rtsp-auth set` done.
 ffprobe -rtsp_transport tcp rtsp://viewer:PASSWORD@<cam>:554/ 2>&1 | grep -E 'Stream|Audio|Video'
 
 # 2. Without the password: the camera refuses a talk request (551) and still serves video
-./akam rtsp-auth disable && ./akam talk test            # expect exit 3: "does not offer talk"
+./akam rtsp-auth disable && ./akam talk test            # expect: "does not offer talk"
 ./akam rtsp-auth set                                    # back on
 
 # 3. Tone, file, microphone (listen at the camera)
@@ -182,8 +169,8 @@ ffprobe -rtsp_transport tcp rtsp://viewer:PASSWORD@<cam>:554/ 2>&1 | grep -E 'St
 ./akam say hello.wav
 ./akam talk 20
 
-# 4. Counters during and after a 10 s talk (loopback port, over SSH)
-ssh root@<cam> "printf 'LIST\n' | nc -w 2 127.0.0.1 8091 | grep -E 'audio\.(talk|out)_'"
+# 4. Counters during and after a 10 s talk (loopback port, in a root shell on the camera)
+printf 'LIST\n' | nc -w 2 127.0.0.1 8091 | grep -E 'audio\.(talk|out)_'
 #    expect packets about 500 per 10 s, dropped 0, lost 0, underruns 0, state idle afterwards,
 #    and the amplifier off 2 s after the end (no hiss)
 

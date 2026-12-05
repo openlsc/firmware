@@ -47,7 +47,7 @@ An absent or invalid `mqtt` file, or `enabled=0`, means OFF. `MQTT reload` (cont
 files and starts, stops or restarts the thread; `MQTT test` makes one short-lived connection with client id
 `<id>-test`, waits for CONNACK and disconnects, and works while the service is off.
 
-`akam_mqtt.sh` (run over SSH): `set HOST PORT USER` (the password on stdin), `option NAME VALUE`, `disable`, `forget`
+`akam_mqtt.sh` (run as root on the camera): `set HOST PORT USER` (the password on stdin), `option NAME VALUE`, `disable`, `forget`
 (delete both files), `status`, `test`. Each change ends with `ak_rtsp ctl MQTT reload`.
 
 ## 3. Connection behaviour

@@ -12,15 +12,15 @@ anything you post. **Never attach a backup, a dump or an image.**
 |---|---|---|---|
 | 1 | Hardware reference confirmed (`3215672.3`, SI `D26228`) | Label; `/proc/mtd`; the wizard's hardware verdict ([backup guide](manual/backup-uart.md)) | [x]|
 | 2 | 8 partitions backed up with SHA-256 | `./akam backup`, or the [backup guide](manual/backup-uart.md) checklist | [x]|
-| 3 | Boots without a microSD | Remove the card after provisioning, power cycle, `ssh` in, `akam_hwcheck.sh` | [x]|
+| 3 | Boots without a microSD | Remove the card after provisioning, power cycle: the stream plays; `akam_hwcheck.sh` from the UART console | [x]|
 | 4 | Wi-Fi connects automatically | Camera appears on the network after power-on; `wpa_supplicant` and `udhcpc` PASS in `akam_hwcheck.sh` | [x]|
 | 5 | H.264 1080p stream | `ffprobe rtsp://<camera-ip>:554/` and a viewer, 1920x1080 | [x]|
 | 6 | Microphone audible (the L16 track exists; listening still to do) | Listen to the stream audio | [ ] |
 | 7 | Night mode works | Cover the lens / darken the room: IR-cut switches, image stays usable | [x]|
 | 8 | Port 8091 works (read-only from the network) | `akam_hwcheck.sh` LIST check and `debug:` line, `nc <camera-ip> 8091` `GET` from the PC works and `SET` is refused, `./akam led` still works, `./akam debug on` then a PC `SET` works and stops after `off` | [x]|
-| 9 | Dropbear starts by itself | `dropbear` PASS and port 22 PASS in `akam_hwcheck.sh`; `/tmp/akam_ssh.log` | [x]|
-| 10 | SSH root by key | `ssh -i ~/.ssh/akam root@<camera-ip>`; a password attempt must fail | [x]|
-| 11 | Persists after a power cut | Cut power, reconnect: same key accepted, same host fingerprint | [x]|
+| 9 | Port 22 closed, no SSH server process | Port 22 closed in `akam_hwcheck.sh` and from the PC (`nmap`); no SSH daemon in the process list | [ ] |
+| 10 | No remote shell | With no card, ports 21 to 24 closed from the PC; a root shell only on the UART console, or on telnet 24 with a card carrying `AKAM_MAINTENANCE` | [ ] |
+| 11 | Persists after a power cut | Cut power, reconnect: same settings, the stream comes back | [x]|
 | 12 | Telnet unreachable and never re-enabled (gone at boot ; the Wi-Fi reconnect case is still to check) | Ports 23 and 24 closed in `akam_hwcheck.sh` after boot, `--boot-window`, and again after a Wi-Fi reconnect; `nmap` from the PC | [ ] |
 | 13 | FTP off | Port 21 closed (same checks) | [x]|
 | 14 | No Internet dependency | Put the camera on a segment with no route out; everything above still works | [ ] |
@@ -53,24 +53,20 @@ Assistant with its Mosquitto add-on.
 `tools/hw_tests/akam_hwcheck.sh` is a read-only POSIX `sh` script. It never writes to flash or CONFIG,
 never kills or starts anything, and never prints key material. It prints `PASS`, `FAIL`, `WARN`,
 `UNKNOWN` and `INFO` lines, then facts, and exits 0 if there is no `FAIL`. It is **not** installed in
-the image, and it ran on the camera . Run it without copying anything:
+the image, and it ran on the camera . Copy it to the microSD card and run it from the UART console or the
+maintenance telnet (port 24, card carrying `AKAM_MAINTENANCE`):
 
-```bash
-ssh -i ~/.ssh/akam root@<camera-ip> 'sh -s' < tools/hw_tests/akam_hwcheck.sh | tee hwcheck-1.txt
+```sh
+sh /mnt/akam_hwcheck.sh | tee /mnt/hwcheck-1.txt
 ```
 
-or copy it to `/tmp` first with `ssh ... 'cat > /tmp/hwcheck.sh' < tools/hw_tests/akam_hwcheck.sh`, or
-from the UART console off the card: `sh /mnt/akam_hwcheck.sh`.
-
-It checks, in sections: listening sockets (22, 554 and 8091 expected; 21, 23, 24 must be closed; 80
-reported as WARN if open), processes (`ak_rtsp`, `dropbear`, `wpa_supplicant`, `udhcpc` present;
-`anyka_ipc`, `telnetd`, `tcpsvd`, `ftpd` absent), resident memory, mounts and `/proc/mtd`, Dropbear
-files and modes, whether root's shell is in `/etc/shells`, the maintenance flag, a `LIST` to port 8091,
+It checks, in sections: listening sockets (554 and 8091 expected; 21, 22, 23, 24 must be closed; 80
+reported as WARN if open), processes (`ak_rtsp`, `akam_lockdown`, `wpa_supplicant`, `udhcpc` present;
+`anyka_ipc`, `telnetd`, `utelnetd`, `tcpsvd`, `ftpd` absent), resident memory, mounts and `/proc/mtd`,
+the maintenance flag, a `LIST` to port 8091,
 the debug flag of 8091 (`debug:` info line, WARN while it is on), entropy, the Akam logs, and system facts.
 
-Details worth knowing: the Dropbear key path is judged from **root's HOME in `/etc/passwd` as seen at
-runtime** (`akam_ssh.sh` moves it to the private `/tmp/akam_home`), so `/` and `/etc` being 0775 is
-only `INFO`; a group/other-writable HOME or key file is a `FAIL`. The `ak_rtsp` CPU use is the delta of
+Details worth knowing: the `ak_rtsp` CPU use is the delta of
 `/proc/PID/stat` over ~2 s (no `top`). The night check reads `night.mode` and samples `night.state` four
 times over ~20 s through 8091 (each sample is a short connection; 8091 serves 4 clients at once, so
 no other client is disturbed) and WARNs if it changed more than once; `HWCHECK_NIGHT_SAMPLES=0` disables it.
@@ -200,7 +196,7 @@ Run once on each OS that passed its table. Windows and macOS use an externally b
 
 | # | Check | Expected result | Done | Notes |
 |---|---|---|---|---|
-| H4.1 | Stock camera to verified Akam with only the binary: card, backup, image (import), flash card, flash, manual power cycle, `verify` | the camera runs Akam; ports 22, 554, 8091 only by default | [ ] | |
+| H4.1 | Stock camera to verified Akam with only the binary: card, backup, image (import), flash card, flash, manual power cycle, `verify` | the camera runs Akam; ports 554, 8091 only by default | [ ] | |
 | H4.2 | Restore to stock from the stock backup made in H4.1 | the camera boots the original firmware; read-back md5 equal | [ ] | |
 | H4.3 | At no point did the program reboot or power-cycle the camera, and every yes/no default was No | yes | [ ] | |
 
@@ -240,7 +236,6 @@ and no stray characters (`?`, boxes, `[`...) appear.
 | Backup progress | "Back up / restore", then back up (a camera, or `--dry-run`) | Esc once while reading, `?`, resize the window | Steps listed with a spinner on the current one; a bar with size, elapsed time and time left; Esc says it stops after the current step and nothing on the camera changes; `?` shows the log and Esc closes it; the bar redraws cleanly after a resize |
 | Red box | "Prepare the backup microSD card" or "Update this camera" until the box (use a spare card; or `--dry-run`, where it must **not** open and only a `WOULD ask` line shows) | Enter, Esc, `q`, Ctrl-C, then run again and press `y` only on a card you can erase | The box is red (bold uppercase title in no-colour and ASCII), shows the command, and No is highlighted; Enter, Esc, `q` and Ctrl-C all mean No and nothing happens; waiting a minute changes nothing; only `y` (or Left then Enter) means yes |
 | Which firmware? | "Set up a new camera" (a card-less check: stop at the list) or "Update this camera" on an Akam camera, with and without a network | Up/Down, a digit, Enter, `/` (filter), Esc; pick an older release, then answer Enter (No) | Title with what the camera runs; `Akam X.Y.Z (latest)` first and selected, older versions marked `older`, then downloaded kits, "A kit file or folder...", "An image file you built (.squashfs)...", and in Update with a verified stock backup "Stock firmware (from your backup)  - never tested on a real camera"; no stock row in the first install; offline or rate-limited: a warning line, only the local rows and a "Try again to read the releases" row; with an image already built from your backup and no builder, that image is the first row; a release whose image cannot be built here is refused and nothing changes; an older release asks a downgrade yes/no with No as the default and nothing is downloaded on No; an image path shows its md5 and a "you take responsibility" question (No by default); Esc goes back and nothing changes |
-| SSH key | in "Camera options", Security group, look at the row `SSH key` (`shared (~/.ssh/akam)`, `this camera only (...)` or `custom (...)`), press `k` | `k`, Up/Down and Enter on the question, a passphrase (not shown), `y`/`n` | A read-only row; `k` asks "Which SSH key should open this camera from now on?", then a yes/no (default No) that says what changes, then the write (no stop offered while it runs), then "The new key works ..."; a last yes/no (default No) offers to remove the old key; Esc and No change nothing; no key or passphrase appears in the transcript |
 | Configs | "Configs" on the home (digit `9`), then "Edit the global config" (no camera needed) | Up/Down, Left/Right on a choice, type a number and Enter, `s` (passwords, Wi-Fi), `c` (copy from a camera), Esc | The Options-style form on the template: every row starts as "not set" or its saved value; a change is saved at once (no write to any camera); a bad number is refused and the row snaps back; `s` asks "Keep ... in the global config? They are stored on this computer in a private file; anyone with access to your account can read it." with default No, and a typed password is never shown; "Apply the global config to this camera" lists only the differences (passwords as `password: set` or `asked`), asks a yes/no (default No), the video restart is a separate question (default No), and no write is offered a stop while it runs; the Options title then reads `settings: local (from global)` |
 | Error screen | stop a camera (or type a wrong address in the chooser) and run "Update this camera" | `l`, Esc, `r`, `c` | Red title in words, what happened, what to do, a muted technical line; `l` opens the log tail, Esc closes only the log; `r` retries; `c` offers another camera; Esc goes back home; no password or key appears anywhere |
 | Write in progress (hardware plan only) | during a flash write | Esc, Ctrl-C, `q` | Nothing stops or quits; the footer says the write cannot be interrupted safely; the keys work again when it ends |

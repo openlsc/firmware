@@ -16,13 +16,13 @@ The kit (`akam-kit-<model>-<version>.tar.xz`) holds **only Akam's own files**:
 
 | Path | Content |
 |---|---|
-| `bin/ak_rtsp`, `bin/dropbearmulti`, `bin/flash_tool` | static ARM EABI5 soft-float binaries, stripped |
-| `overlay/` | files copied into the image: `ak_rtsp_wrapper.sh`, `akam_ssh.sh`, `akam_lockdown.sh`, `akam_hostname.sh`, `akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_onvif.sh, akam_net.sh, akam_ntp.sh, akam_mqtt.sh`, `_ht_process.ini`, `dropbear`/`dropbearkey` links |
+| `bin/ak_rtsp`, `bin/akam-verify`, `bin/camera-relay`, `bin/flash_tool` | static ARM EABI5 soft-float binaries, stripped |
+| `overlay/` | files copied into the image: `ak_rtsp_wrapper.sh`, `akam_lockdown.sh`, `akam_hostname.sh`, `akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_onvif.sh, akam_net.sh, akam_ntp.sh, akam_mqtt.sh`, `akam_relay.sh`, `akam_wifi_apply.sh`, `akam-ota`, the release public key, `_ht_process.ini` |
 | `patches/` | `patch_service_sh.sh` turns Telnet/FTP off in the stock `sbin/service.sh`; `patch_ethernet_hostname.sh` makes DHCP announce the camera's name |
 | `scripts/flash/`, `scripts/hwcheck/` | flash, restore and hardware check scripts |
-| `licenses/` | Akam (MIT), `THIRD_PARTY_NOTICES.md`, Dropbear, musl, Zig (compiler-rt), SmolRTSP and its four header-only dependencies |
+| `licenses/` | Akam (MIT), `THIRD_PARTY_NOTICES.md`, Mbed TLS, musl, Zig (compiler-rt), SmolRTSP and its four header-only dependencies |
 | `supported_hardware.txt` | which cameras and firmware Akam is validated for (see below) |
-| `SOURCES.txt` | source offer: commit, pinned upstream URLs and sha256, Dropbear patches |
+| `SOURCES.txt` | source offer: commit, pinned upstream URLs and sha256 |
 | `MANIFEST.txt`, `SHA256SUMS` | the checks described below |
 
 It contains **no firmware image, no dump and no vendor file** (Anyka/Tuya
@@ -47,7 +47,7 @@ script checks, in this order:
 2. the signature `SHA256SUMS.sig` (`ssh-keygen -Y verify`, identity and namespace
    `akam-release`) against the public key in `tools/release/allowed_signers`;
 3. the archive layout, checked **before** anything is extracted: regular files and
-   directories plus the two fixed `dropbear` symlinks; no hard link, device, fifo,
+   directories only (any symlink is refused); no hard link, device, fifo,
    absolute or `..` path, duplicate, odd character in a name, setuid mode or oversized
    content; then every file in `MANIFEST.txt` and the kit's inner `SHA256SUMS`:
    content, mode, nothing missing, nothing extra;
@@ -90,7 +90,7 @@ source: the model file `tools/release/models/<model>.txt`, one per camera model;
 What the words mean:
 
 - **validated**: an Akam image built for this exact fingerprint was flashed and run on a
-  real camera by the maintainer (boot, SSH, RTSP, low CPU, Telnet off); two units so far.
+  real camera by the maintainer (boot, RTSP, low CPU, Telnet off); two units so far.
 - **untested**: it may work or brick the camera. Akam promises nothing. The setup
   wizard warns and asks an explicit yes/no (red box, default No) before going on.
 - A different MTD layout is refused outright.
@@ -104,7 +104,7 @@ built with the same squashfs compression as your stock APP (xz or gzip).
 The camera's kernel acknowledges musl's 64-bit time syscalls without executing
 them, which would break every clock read ([the clock bug](../how-it-works.md#the-clock-bug-time64)).
 The maintainer's build refuses to produce a kit unless `ak_rtsp` and
-`dropbearmulti` pass `tools/build/check_time32.sh --require-263`; the verdict is
+`camera-relay` pass `tools/build/check_time32.sh --require-263`; the verdict is
 written in `MANIFEST.txt`. You do not need `gdb` to use the kit.
 
 ## Build the kit yourself

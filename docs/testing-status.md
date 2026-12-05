@@ -18,7 +18,8 @@ server pulling RTSP.
 - **Video:** 15 fps measured on both cameras (14.9 to 15 fps, 0 encoder errors); 25 fps measured in daylight on one
   (751 frames in 30 s, about 1.4 Mbit/s, 0 skipped frames); night mode correctly drops to 10 fps. A RAM test delivered
   exactly 15, 20, 25 and 30 fps (30 is not offered).
-- **Boot and ports:** clean boot after a power cycle; only ports 22, 554 and 8091 listen by default, no UDP listener;
+- **Boot and ports:** clean boot after a power cycle; only ports 554 and 8091 listen by default (plus SSH on 22, since removed
+  from the image), no UDP listener;
   settings survive a flash.
 - **ONVIF-compatible services:** `tools/hw_tests/onvif_check.py` 34 of 34 checks (including RTSP Digest `DESCRIBE`),
   WS-Discovery, WS-Security with the camera clock unset, imaging set and get with restore; ONVIF Device Manager on
@@ -49,13 +50,13 @@ server pulling RTSP.
 | MQTT client with Home Assistant discovery | codec (with fuzzing), discovery, fake broker tests | **Not yet.** No camera, no real broker | Off by default |
 | Opt-in NTP | `akam_ntp_test.sh` | Yes, both cameras | The clock starts in 1970 without it |
 | First install from a stock camera (bash wizard) | `wizard_camera_test.sh`, `build_from_kit_test.sh` | Yes, two cameras: backup, flash through the maintenance telnet, boots without the card | Linux bash wizard only |
-| Update Akam to Akam over SSH | `reflash_ssh_test.sh`, `flash_guard_test.sh` | Yes, two cameras: md5 read-back, then a power cycle | |
-| SSH key admin, Telnet and FTP off | `ssh_init_test.sh`, `lockdown_test.sh` | Yes, two cameras | Telnet staying off after a Wi-Fi reconnect: not yet |
-| Restore to stock (`./akam restore`) | `reflash_ssh_test.sh` | **Never rehearsed** | No guarantee |
+| Update Akam to Akam (signed network update, `akam-ota`) | `ota_test.sh`, `akam_ota_indoor_test.sh`, `flash_diff_test.sh`, `flash_guard_test.sh` | Not recorded here | The earlier update over SSH (removed) was validated on two cameras |
+| Telnet and FTP off | `lockdown_test.sh` | Yes, two cameras | Telnet staying off after a Wi-Fi reconnect: not yet |
+| Restore to stock (`./akam restore`) | `flash_guard_test.sh` | **Never rehearsed** | No guarantee |
 | Encoder-stall self-exit, Wi-Fi supervisor | `swdog_test.sh`, `akam_net_test.sh` | In the image; never triggered | |
 | Wrapper respawn backoff | `wrapper_backoff_test.sh` | Not yet | |
 | Kernel log filter | `klog_test.sh` | Yes | |
-| Configs, SSH key per camera (Go assistant) | `assistant_test.sh` | Not yet | Never run on a real camera |
+| Configs (Go assistant) | `assistant_test.sh` | Not yet | Never run on a real camera |
 | Go assistant, daily commands | `assistant_test.sh` (fake cameras) | Partly: Linux amd64 and an earlier Windows build | See the CHANGELOG |
 | Go assistant, update, restore, telnet backup and flash, SD writer, firmware chooser | `assistant_test.sh` | **Not yet** | Never run on a real camera or card |
 | Native image builder (`akam image --builder native`) | reader and writer round trips | Partly: same file tree as the bash builder from a real backup; the image was mounted read-only on a real camera and 117 files read back identical. **Never flashed** | Experimental, opt-in |

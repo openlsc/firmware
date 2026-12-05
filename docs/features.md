@@ -26,7 +26,7 @@ The evidence, test by test: [testing status](testing-status.md).
 | Picture settings (brightness, contrast, saturation, sharpness) | 0 | via 8091 | checked in RAM on one camera | Not yet checked on the final image |
 | Day/night switching with IR-cut filter and IR LEDs | automatic | | hardware-validated | Includes a night probe so the IR LEDs do not fool the exposure reading |
 | Status LED (front, blue) | on | | hardware-validated | `on`, `off`, or `auto` (blinks while starting or streaming) |
-| Motion detection on the camera, with a lead-in video buffer for a recorder that connects on motion | off | via 8091 (`md.*`) | checked on one camera | Turn on with `ak_rtsp ctl "SET md.enabled 1"` over SSH. State and counters only: nothing is recorded or sent by the camera ([keys](../specs/control-port.md#66-motion-detection)) |
+| Motion detection on the camera, with a lead-in video buffer for a recorder that connects on motion | off | via 8091 (`md.*`) | checked on one camera | Turn on with `ak_rtsp ctl "SET md.enabled 1"` in a root shell on the camera. State and counters only: nothing is recorded or sent by the camera ([keys](../specs/control-port.md#66-motion-detection)) |
 
 Not offered: other resolutions, a second (sub) stream, mirror or flip, snapshots, recording to microSD.
 
@@ -48,7 +48,6 @@ ONVIF. ONVIF is a trademark of ONVIF, Inc.
 
 | Feature | Default | Port | Status | Notes |
 |---|---|---|---|---|
-| SSH (Dropbear 2026.94) | on | TCP 22 | hardware-validated | Public-key login only, **ed25519 keys only**, no passwords, no SFTP, root only |
 | Telnet and FTP lockdown | closed | | hardware-validated | Patched at build time and double-checked by a helper script every minute |
 | NTP clock sync | off | outbound UDP 123 | hardware-validated | The camera has no clock chip and boots in the past. `./akam ntp set ntp.example.net` (no default server: you choose it, for example your router) |
 | DHCP host name | `akam-XXXX` | UDP 68 (client) | hardware-validated | `XXXX` = last 4 hex digits of the Wi-Fi MAC. Change with `./akam hostname` |
@@ -56,10 +55,9 @@ ONVIF. ONVIF is a trademark of ONVIF, Inc.
 | Encoder watchdog | on | | in the image, never triggered on hardware | The program exits and restarts if the encoder stalls for 30 s |
 | Hardware watchdog | on (stock) | | stock | Unchanged |
 | Kernel log filter | on | | hardware-validated | Drops noisy lines so logs stay small in RAM |
-| Update over SSH (Akam to Akam) | | | hardware-validated | `./akam update`, read-back verified |
 | Maintenance flag (microSD) | off | | hardware-validated (install) | A card marked `AKAM_MAINTENANCE` opens the maintenance shell: treat the card as physical access |
 
-Open ports after a normal boot: **22, 554, 8091** (TCP) and 68 (UDP client). Nothing else, unless you enable ONVIF
+Open ports after a normal boot: **554, 8091** (TCP) and 68 (UDP client). Nothing else, unless you enable ONVIF
 (80 and 3702) or MQTT (outbound only).
 
 ## What Akam removes or disables
@@ -69,7 +67,7 @@ Open ports after a normal boot: **22, 554, 8091** (TCP) and 68 (UDP client). Not
 | Tuya cloud application (`anyka_ipc`) | Removed from the APP partition. This is the program that talks to the Tuya cloud |
 | Cloud connection, telemetry | None. The camera contacts no server unless you enable NTP or MQTT |
 | Telnet (ports 23 and 24) and FTP (port 21) | Launch lines disabled in the patched start script; a helper closes them again if they ever start |
-| Password logins | None. SSH accepts keys only |
+| Remote logins | None: no SSH server, and Telnet and FTP are closed. A root shell is only on the UART console or the maintenance telnet |
 | Vendor over-the-air updates | Gone with the application |
 
 The stock firmware's own behaviour is not described here beyond these facts, which come from the firmware files
@@ -82,5 +80,4 @@ network scripts, the hardware watchdog and two local helper programs (`cmdserver
 |---|---|---|
 | `./akam` (bash wizard, Linux) | Install, update, restore, settings | the reference; used for real installs |
 | `akam` (Go program, six targets) | Same, plus talk, configs, camera options screen | partly tested |
-| `akam-talk` | Send a voice or a sound file to the camera speaker | hardware-validated |
-| `tools/hw_tests/akam_hwcheck.sh` | Read-only post-install check over SSH (`./akam verify`) | hardware-validated |
+| `tools/hw_tests/akam_hwcheck.sh` | Read-only post-install check, run on the camera (`./akam verify`) | hardware-validated |

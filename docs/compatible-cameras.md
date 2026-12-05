@@ -41,7 +41,7 @@ not expected to work.
 | Board | `IPC280KG2-GNA-MAIN-V1.0` (circular PCB) |
 | Flash | 8 MiB SPI NOR, 8 partitions ([flash map](how-it-works.md#flash-map)); only the APP partition (`mtd7`, 5 242 880 bytes) is rewritten |
 | Stock firmware fingerprint | Linux `4.4.302-cip94 #1 Fri Nov 14 19:06:55 CST 2025`, APP squashfs xz with 128 KiB blocks, BusyBox 1.30.1. The sha256 of the stock APP is in `tools/release/models/lsc-indoor-1080p-ak3918.txt` |
-| Tested | 2 units, on a recent image: RTSP, talk, day/night, NTP, SSH and more ([testing status](testing-status.md)) |
+| Tested | 2 units, on a recent image: RTSP, talk, day/night, NTP and more ([testing status](testing-status.md)) |
 
 ## What identifies a model
 
@@ -94,11 +94,12 @@ Several LSC cameras are planned; a new model needs real hardware, not only a new
 Whether it works or not, a report helps, especially for a camera that is not in the table. Open an issue with:
 
 - the article number and the code printed on the label (for example `3215672.3`, `SI D26228`);
-- the SoC, from the camera: `cat /proc/cpuinfo` (over SSH on an Akam camera, or on the maintenance shell);
+- the SoC, from the camera: `cat /proc/cpuinfo` (on the UART console or the maintenance shell);
 - the partition table: `cat /proc/mtd`, and the kernel line: `uname -a`;
 - the wizard's hardware verdict, shown by `./akam backup` and `./akam image`, and the output of `./akam status`;
 - on a camera that already runs Akam, the output of the read-only check script, which changes nothing:
-  `ssh -i ~/.ssh/akam root@<camera-ip> 'sh -s' < tools/hw_tests/akam_hwcheck.sh` (`./akam verify` runs it for you);
+  `sh /mnt/akam_hwcheck.sh` from the UART console or the maintenance shell, with `tools/hw_tests/akam_hwcheck.sh` copied
+  to the card (`./akam verify` runs it for you);
 - what you did, what you saw, and the end of the log in `~/.local/state/akam/` (redacted).
 
 **Never attach your backup, dumps, images or keys**, and remove Wi-Fi names, passwords, MAC addresses and IP addresses

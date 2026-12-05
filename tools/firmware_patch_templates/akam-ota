@@ -19,7 +19,7 @@
 # Progress: /tmp/ota.state (one line of at most 23 characters, published by ak_rtsp as ota.state: downloading,
 # verifying, writing I/K, rebooting, current, error: ...) and /tmp/akam_ota.log.
 #
-# Risk that remains (docs/manual/flash-and-restore.md, "Reflashing over SSH, without UART"): during step 4 the
+# Risk that remains (docs/manual/flash-and-restore.md, "Reflashing from the running camera, without UART"): during step 4 the
 # blocks being rewritten read back as erased or new data, and the stock /usr/bin/watchdog, which feeds the
 # hardware watchdog, runs from /usr. Its pages are touched every second and stay cached, which is why live flashes
 # have survived; a fault there would reset the camera mid-write, and a half-written APP needs UART. The diff write

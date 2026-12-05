@@ -6,11 +6,10 @@
 #     (telnet on 24, OFFLINE=1, wifi.conf, entrypoint lock, hack.sh hook, dump.done),
 #   - an empty AKAM_MAINTENANCE at the card root (keeps that telnet alive: the
 #     patched service.sh records it in /tmp/akam_maintenance),
-#   - akam/authorized_keys with your ed25519 public key (SSH on port 22),
 #   - NO *.bin at the card root (stock tf_update.sh would feed it to system_upgrade).
-# After SSH is validated, remove the card and reboot: no telnet.
+# After the first boot is validated, remove the card and reboot: no telnet.
 #
-# Usage: prepare_first_boot_sd.sh --device /dev/sdX --pubkey ~/.ssh/akam.pub
+# Usage: prepare_first_boot_sd.sh --device /dev/sdX
 #                                 [--toolkit DIR] [--dry-run --stage-dir DIR]
 #   --toolkit    clone of lsc-tuya-toolkit (default ~/akam-sdprep/toolkit; cloned
 #                if absent). Commit and sd_card tree hash are verified.
@@ -39,42 +38,25 @@ die() { echo "prepare_first_boot_sd: error: $*" >&2; exit 1; }
 log() { echo "prepare_first_boot_sd: $*"; }
 
 DEV=
-PUBKEY=
 TOOLKIT=$HOME/akam-sdprep/toolkit
 DRY=0
 STAGE=
 while [ $# -gt 0 ]; do
     case "$1" in
         --device) DEV=${2:-}; shift 2 ;;
-        --pubkey) PUBKEY=${2:-}; shift 2 ;;
         --toolkit) TOOLKIT=${2:-}; shift 2 ;;
         --stage-dir) STAGE=${2:-}; shift 2 ;;
         --dry-run) DRY=1; shift ;;
-        -h | --help) sed -n 2,22p "$0"; exit 0 ;;
+        -h | --help) sed -n 2,21p "$0"; exit 0 ;;
         *) die "unknown argument: $1" ;;
     esac
 done
 if [ "$TESTPIN" = 1 ] && [ "$DRY" = 0 ]; then die "AKAM_TEST_DRYRUN_ONLY is for --dry-run only"; fi
-[ -n "$PUBKEY" ] || die "--pubkey is required"
 if [ "$DRY" = 1 ]; then
     [ -n "$STAGE" ] || die "--dry-run needs --stage-dir DIR"
 else
     [ -n "$DEV" ] || die "--device is required (e.g. /dev/sdb)"
 fi
-
-# --- public key ------------------------------------------------------------------
-[ -f "$PUBKEY" ] || die "public key not found: $PUBKEY"
-[ "$(grep -c '' "$PUBKEY")" -le 1 ] || die "$PUBKEY must hold exactly one key line"
-KT=
-KB=
-read -r KT KB _ <"$PUBKEY" || true
-[ "$KT" = ssh-ed25519 ] || die "$PUBKEY is not an ssh-ed25519 public key"
-case "$KB" in
-    *[!A-Za-z0-9+/]*) die "$PUBKEY: key blob has unexpected characters" ;;
-    AAAAC3NzaC1lZDI1NTE5*) ;;
-    *) die "$PUBKEY does not look like an ed25519 public key" ;;
-esac
-[ "${#KB}" -eq 68 ] || die "$PUBKEY: an ed25519 key blob is 68 characters long (got ${#KB})"
 
 # --- device checks (real run only) ----------------------------------------------
 SUDO=
@@ -154,7 +136,7 @@ cleanup() {
 trap cleanup EXIT
 
 cp -a "$TOOLKIT/sd_card/." "$S/"
-mkdir -p "$S/custom/state" "$S/logs" "$S/akam"
+mkdir -p "$S/custom/state" "$S/logs"
 : >"$S/custom/state/dump.done"
 rm -f "$S/custom/state/shadow.done"
 CONF=$S/custom/configs/hack.conf
@@ -170,7 +152,6 @@ cat >>"$S/hack.sh" <<'EOF_HOOK'
 /bin/sh "${SCRIPTS_DIR}/entrypoint.sh" >/dev/null 2>&1 &
 EOF_HOOK
 : >"$S/AKAM_MAINTENANCE"
-cp "$PUBKEY" "$S/akam/authorized_keys"
 
 # Safety: nothing the stock tf_update.sh could treat as an update (top level *.bin).
 if find "$S" -maxdepth 1 -iname '*.bin' | grep -q .; then
@@ -224,10 +205,10 @@ $SUDO mount -o "uid=$(id -u),gid=$(id -g),umask=022" "$PART" "$MNT" || die "moun
 cp -r "$S/." "$MNT/" || die "copy to the card failed"
 sync
 # Re-check on the card itself.
-{ [ -f "$MNT/AKAM_MAINTENANCE" ] && [ -s "$MNT/akam/authorized_keys" ]; } || die "card verification failed"
+[ -f "$MNT/AKAM_MAINTENANCE" ] || die "card verification failed"
 if find "$MNT" -maxdepth 1 -iname '*.bin' | grep -q .; then die "a *.bin sits at the card root"; fi
 $SUDO umount "$MNT" || die "umount failed"
 rmdir "$MNT"
 MNT=
-log "done. Card ready: toolkit telnet 24 + SSH 22 on the first boot (AKAM_MAINTENANCE present)."
-log "After SSH works: remove the card and reboot; the telnet must be gone."
+log "done. Card ready: toolkit telnet 24 on the first boot (AKAM_MAINTENANCE present)."
+log "After the first boot is checked: remove the card and reboot; the telnet must be gone."

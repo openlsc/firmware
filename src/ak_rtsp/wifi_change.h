@@ -1,5 +1,5 @@
 #pragma once
-/* Wi-Fi change without SSH (indoor LSC 3215672). A management client sends, through the camera relay (so from loopback):
+/* Wi-Fi change without a shell (indoor LSC 3215672). A management client sends, through the camera relay (so from loopback):
  *     SET net.wifi_change RUNID SSIDHEX PSKHEX
  * RUNID: 1..32 of [A-Za-z0-9._-], chosen by the client to find its result again. SSIDHEX: the SSID as lowercase hex
  * (1..32 bytes; printable ASCII without " or \, as the quoted ssid= of wpa_supplicant.conf needs). PSKHEX: the

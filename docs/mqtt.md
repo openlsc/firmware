@@ -45,7 +45,7 @@ command line, a log or the saved state. Then it can run a connection test.
 In the assistant's **Camera options > Network** screen there is a "MQTT / Home Assistant" entry that does the same.
 
 Optional settings (base topic, client id, discovery on/off, discovery prefix, sensor interval) are changed on the camera
-with `akam_mqtt.sh option NAME VALUE` over SSH; the defaults suit Home Assistant and need no change.
+with `akam_mqtt.sh option NAME VALUE` in a root shell on the camera; the defaults suit Home Assistant and need no change.
 
 ### Files on the camera
 

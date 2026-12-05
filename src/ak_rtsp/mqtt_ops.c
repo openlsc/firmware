@@ -1,5 +1,5 @@
 /* The camera side of the MQTT module (mqtt_ha.h): reads and writes go through the same code as the 8091 control
- * port (control.c), so MQTT, 8091, ONVIF and the SSH helpers share the setters, their limits and their persistence. */
+ * port (control.c), so MQTT, 8091, ONVIF and the local helpers share the setters, their limits and their persistence. */
 #include "mqtt_ops.h"
 
 #include "control.h"

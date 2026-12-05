@@ -41,22 +41,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Dropbear SSH (MIT-style)
+## Licence texts in the image
 
-Source: https://matt.ucc.asn.au/dropbear/ (release DROPBEAR_2026.94)
-
-The Dropbear binary built by `tools/dropbear/build_dropbear.sh` is included in
-the firmware image. Its license (MIT-style, with notices for contributed code
-and bundled libtom* components) is copied unmodified to
-`dist/dropbear/LICENSE.dropbear` by the build script and must be kept with any
-redistributed binary.
-
-The image also carries, in `/usr/local/akam/`, the licence texts of the other
-code linked into `ak_rtsp` and `dropbearmulti`: `LICENSE.musl` (musl's
+The image carries, in `/usr/local/akam/`, the licence texts of the
+code linked into `ak_rtsp` and `camera-relay`: `LICENSE.musl` (musl's
 `COPYRIGHT`, from the pinned Zig tarball), `LICENSE.smolrtsp`, and
 `LICENSE.slice99`, `LICENSE.metalang99`, `LICENSE.datatype99`,
 `LICENSE.interface99` (their macros are expanded into `ak_rtsp`), `LICENSE.zig`
-(Zig's compiler-rt is linked into both binaries) and `LICENSE.akam` (the
+(Zig's compiler-rt is linked into every binary) and `LICENSE.akam` (the
 repository's own MIT licence, covering `ak_rtsp`), plus this file as
 `THIRD_PARTY_NOTICES.md` (it carries the flasher's MIT notice above). They are
 copied unmodified from the pinned sources by `build_firmware.sh`, which fails

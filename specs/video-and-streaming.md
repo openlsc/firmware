@@ -131,7 +131,7 @@ got 503 with the stream unaffected).
 
 ## 4. RTSP Digest authentication
 
-Optional, **off by default**, managed only over SSH.
+Optional, **off by default**, managed only from a root shell on the camera.
 
 ### File and states
 
@@ -184,7 +184,7 @@ USER:akam:HA1        HA1 = md5hex("USER:akam:PASSWORD"), 32 lowercase hex digits
 
 ### Camera command `akam_rtsp_auth.sh`
 
-Installed at `/usr/sbin/akam_rtsp_auth.sh`; run over SSH as root. POSIX sh for BusyBox 1.30.1.
+Installed at `/usr/sbin/akam_rtsp_auth.sh`; run as root on the camera. POSIX sh for BusyBox 1.30.1.
 
 | Command | Effect |
 |---|---|

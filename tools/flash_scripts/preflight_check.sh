@@ -197,7 +197,7 @@ fi
 if [ -s "$ROOT/etc/config/passwd" ]; then
     ok "/etc/config/passwd present"
 else
-    note "/etc/config/passwd missing or empty (akam_ssh.sh will create one)"
+    note "/etc/config/passwd missing or empty"
 fi
 
 if grep -q '"APP"' "$ROOT/proc/mtd" 2>/dev/null; then

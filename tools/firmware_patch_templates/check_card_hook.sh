@@ -5,7 +5,7 @@
 #
 # The route: with /mnt/AKAM_MAINTENANCE on the card, sbin/service.sh copies the card's _ht_ap_mode.conf and
 # /mnt/hostapd to /tmp, and wifi_driver.sh then starts the access point the card installer serves its page on.
-# It is how a camera running our firmware gets reinstalled (installer "Reinstall firmware") once SSH is gone, so
+# It is how a camera running our firmware gets reinstalled (installer "Reinstall firmware") without a remote shell, so
 # build_firmware.sh refuses an image without it. Wanted in sbin/service.sh, each on a live (not commented,
 # not AKAM-DISABLED) line guarded by /mnt/AKAM_MAINTENANCE:
 #   - a read of the card's AP config: /mnt/_ht_ap_mode.conf, or /mnt/$AP_MODE_FILE / /mnt/${AP_MODE_FILE}

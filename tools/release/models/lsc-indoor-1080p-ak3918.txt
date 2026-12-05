@@ -29,7 +29,7 @@
 #   busybox       BusyBox version on the camera
 #
 # validated : an Akam image built for this exact fingerprint was flashed and run
-#             on real hardware (boot, SSH, RTSP, Telnet off) by the maintainer.
+#             on real hardware (boot, RTSP, Telnet off) by the maintainer.
 # reported  : someone else reported it working; not reproduced by the maintainer.
 # untested  : may or may not work. Akam makes no promise. A tool that reads this
 #             file must warn and ask for an explicit confirmation.

@@ -58,7 +58,7 @@ TARGET_DIV0 = patch_div0
 BUILD_NUM_FILE := build_number.txt
 
 FORCE:
-.PHONY: FORCE all clean upload firmware
+.PHONY: FORCE all clean firmware
 
 # time32_shim.o replaces musl's clock_gettime()/timerfd_*(), which use time64
 # syscalls the camera's kernel acknowledges without executing. EVERY static
@@ -233,20 +233,3 @@ clean:
 # -----------------------------------------------------------------------
 firmware: $(TARGET)
 	bash build_firmware.sh
-
-# Upload the binaries + launch scripts to the camera over SSH into /tmp.
-# CAMERA_IP has no default: `make upload CAMERA_IP=<camera address>`.
-# Plain `ssh ... 'cat > file'` is used instead of scp because OpenSSH >= 9
-# scp speaks SFTP, which Dropbear does not provide.
-FLASH_SCRIPTS = ../../tools/flash_scripts
-upload: $(TARGET) $(TARGET_DBG) $(TARGET_HOOK) $(TARGET_TOOL) $(TARGET_DIV0)
-	@test -n "$(CAMERA_IP)" || { echo "usage: make upload CAMERA_IP=<camera address>" >&2; exit 1; }
-	@set -e; \
-	for f in $(TARGET) $(TARGET_DBG) $(TARGET_HOOK) $(TARGET_TOOL) $(TARGET_DIV0) \
-	         $(FLASH_SCRIPTS)/start_rtsp.sh \
-	         $(FLASH_SCRIPTS)/flash_guard.sh \
-	         $(FLASH_SCRIPTS)/install_with_flash_tool.sh; do \
-	    b=$$(basename "$$f"); \
-	    echo "upload $$b"; \
-	    ssh "root@$(CAMERA_IP)" "cat > /tmp/$$b && chmod +x /tmp/$$b" < "$$f"; \
-	done

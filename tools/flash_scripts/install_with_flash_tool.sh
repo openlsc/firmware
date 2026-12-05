@@ -9,16 +9,16 @@
 # device (not page-cached) and retries any mismatched chunk. This has been
 # confirmed safe running live over Telnet with WiFi/camera/ISP all active —
 # on STOCK firmware only. On an Akam image the APP partition is mounted on /usr
-# and holds dropbear/watchdog, so flash from the UART init=/bin/sh shell with
-# this script and flash_tool on the SD card, never over SSH (flash_guard.sh
-# refuses; override AKAM_FLASH_I_KNOW=1). See docs/manual/flash-and-restore.md.
+# and holds ak_rtsp and its helpers, so flash from the UART init=/bin/sh shell
+# with this script and flash_tool on the SD card (flash_guard.sh refuses a
+# script or tool under /usr; override AKAM_FLASH_I_KNOW=1). See docs/manual/flash-and-restore.md.
 #
 # Run: sh /mnt/install_with_flash_tool.sh
 
 DEV=/dev/mtd7
 TOOL=/mnt/flash_tool
 
-# Refuse to write APP from a context that depends on it (SSH, running from /usr).
+# Refuse to write APP from a context that depends on it (an SSH session, running from /usr).
 # No dirname: the bare UART init=/bin/sh rootfs has no dirname (it lives in the APP).
 case "$0" in */*) _g="${0%/*}/flash_guard.sh" ;; *) _g="./flash_guard.sh" ;; esac
 if [ -r "$_g" ]; then

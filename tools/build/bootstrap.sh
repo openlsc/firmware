@@ -3,7 +3,6 @@
 #   - Zig toolchain          -> tools/.toolchain/zig-<ver>-<arch>-linux/  (arch: x86_64, aarch64)
 #   - SmolRTSP checkout      -> src/smolrtsp
 #   - its 4 header-only deps -> src/smolrtsp/build/_deps/<name>-src
-#   - Dropbear archive       -> tools/.cache/ (verified; built by tools/dropbear/)
 #   - Mbed TLS archive       -> tools/.cache/ (verified; built into tools/camera_relay/)
 #   - static BusyBox (tests) -> tools/.toolchain/busybox-<ver>-x86_64/busybox (x86_64 hosts only)
 # Idempotent. Every download is sha256-checked; a mismatch aborts.
@@ -87,7 +86,6 @@ if [ "$plan" = 1 ]; then
         sha_v="${up}_SHA256"
         echo "  $name:  ${!tag_v} (cache $(cache_state "$name-${!tag_v}.tar.gz" "${!sha_v}"))"
     done
-    echo "  dropbear:   $DROPBEAR_VERSION (cache $(cache_state "$(basename "$DROPBEAR_URL")" "$DROPBEAR_SHA256"))"
     echo "  mbedtls:    $MBEDTLS_VERSION (cache $(cache_state "$(basename "$MBEDTLS_URL")" "$MBEDTLS_SHA256"))"
     if [ "$arch" = x86_64 ]; then
         bstate="to fetch"
@@ -223,10 +221,6 @@ for name in slice99 metalang99 datatype99 interface99; do
     echo "$tag $sha" > "$dest/.akam-dep"
     log "$name $tag extracted"
 done
-
-# --- Dropbear source archive (built by tools/dropbear/build_dropbear.sh) -----
-download "$DROPBEAR_URL" "$DROPBEAR_SHA256" "$cache/$(basename "$DROPBEAR_URL")"
-log "dropbear $DROPBEAR_VERSION archive verified"
 
 # --- Mbed TLS source archive (built by tools/camera_relay/build_camera_relay.sh) -----
 download "$MBEDTLS_URL" "$MBEDTLS_SHA256" "$cache/$(basename "$MBEDTLS_URL")"

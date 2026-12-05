@@ -49,7 +49,7 @@ to remove the card before), so this mostly happens after a manual install or whe
 password the wizard cannot copy (it contains a `"`, a `\` or a line break, or is not 8 to 63 characters).
 
 Fix: put the card back, power-cycle, wait two minutes, and either run `./akam step verify` again, or on
-the camera (telnet 24, or SSH) run the same script the wizard uses:
+the camera (telnet 24) run the same script the wizard uses:
 
 ```sh
 sh /tmp/sd/preflight_check.sh --ensure-wifi     # or /mnt/preflight_check.sh; prints WIFI=CREATED or the reason
@@ -142,7 +142,7 @@ configuration examples are in [two-way audio](two_way_audio.md).
 - Allowed values: bitrate 500 to 3000 kbit/s (it is a ceiling for the variable-bitrate encoder, not a fixed rate: a still scene stays well under it), fps 10, 15, 20 or 25 (the frame rates for which the sensor timing was checked on a real camera: it delivered exactly that rate over RTSP with no encoder error; 30 was tested too and is refused because the picture came out dark, grainy and nearly grey), key frame interval 1 to 4 seconds (shorter = quicker start of a viewer and faster recovery after a lost packet, bigger stream). A bad line in the file is ignored with a line in the log and that value stays at its default.
 - What a higher frame rate costs (20 or 25 fps): the longest exposure is one frame time, so it gets shorter (25 fps: 40 ms instead of 66 ms at 15 fps). In daylight the picture is the same as at 15 fps, but in dim light it gets darker and grainier, and night mode starts earlier. With a bitrate cap, each frame gets fewer bits at the same cap: raise the cap (`./akam video bitrate N`) if the Wi-Fi allows it, or the picture gets softer. Night mode always runs at 10 fps, whatever is configured. If dim scenes look worse than before, go back to `./akam video fps 15`.
 - Resolution (always 1920x1080) and flip/mirror (ceiling mount) cannot be changed in this version; ONVIF clients are told the configured bitrate, frame rate and GOP length (the key frame interval).
-- If the picture is wrong after a change (no video, a reboot loop): remove the file over SSH (`rm /etc/config/akam/video`) and restart `ak_rtsp`, or run `./akam video bitrate 1536 fps 15 gop 2`.
+- If the picture is wrong after a change (no video, a reboot loop): remove the file from a root shell on the camera (`rm /etc/config/akam/video`) and restart `ak_rtsp`, or run `./akam video bitrate 1536 fps 15 gop 2`.
 
 ## VLC cannot open the stream, or hardware decoding fails
 
@@ -174,8 +174,8 @@ login. Check it:
   (`./akam rtsp-auth set`). The user name takes letters, digits and `. _ @ + -`.
 - **Several wrong tries in a row:** the camera slows the answers down (up to 2 seconds) and closes the
   connection after 5 failures; wait a minute, then try again with the right password.
-- **Forgot the password:** the wizard cannot show it (root can read `/etc/config/akam/credentials` over
-  SSH, but do not rely on it). `./akam rtsp-auth disable` removes it (and the stored copy),
+- **Forgot the password:** the wizard cannot show it (root can read `/etc/config/akam/credentials` from a
+  root shell on the camera, but do not rely on it). `./akam rtsp-auth disable` removes it (and the stored copy),
   `./akam rtsp-auth set` sets a new one.
 - **`not ONVIF-ready` in `status`:** the camera has the RTSP login but not the clear-text copy that ONVIF needs
   (set by an older image or by hand); run `./akam rtsp-auth set` again.
@@ -201,7 +201,7 @@ fails, the dumps are on the card: copy them by hand and pass the folder with `--
 When driving the maintenance Telnet by hand (`nc <camera-ip> 24`), `nc` does not exit by itself: it
 waits for the camera to close the connection. That is normal. Press `Ctrl+C` once you have the
 output you wanted. Telnet is only open while a maintenance card is in the camera
-([maintenance flag](manual/ssh-and-lockdown.md#7-maintenance-flag)); with no card it is closed on
+([maintenance flag](manual/lockdown.md#2-maintenance-flag)); with no card it is closed on
 purpose.
 
 ## GitHub error 5xx while downloading (bootstrap or `get-kit`)
@@ -271,27 +271,8 @@ A call that now and then takes about 1 s while most take 25 to 75 ms is Wi-Fi ro
 The camera announces its name (`akam-XXXX`, or the one set with `akam_hostname.sh set NAME`) only when
 it asks the router for an address, and it is deliberately not restarted live. After a change, power-cycle
 the camera; the router lists the new name after its next DHCP lease (some routers cache the old name
-until the lease expires: release it in the router, or wait). `ssh root@<camera-ip> akam_hostname.sh
-status` shows the effective, configured and kernel names.
-
-## SSH says "REMOTE HOST IDENTIFICATION HAS CHANGED"
-
-The camera keeps its SSH host key in the CONFIG partition. If CONFIG was erased (factory reset, a
-restore), the camera made a new key. If you know why, remove the old entry:
-
-```bash
-ssh-keygen -R <camera-ip>
-```
-
-A CONFIG wipe also removes your key from the camera, so you need the first-boot card again. Details:
-[host key change after a CONFIG wipe](manual/ssh-and-lockdown.md#host-key-change-after-a-config-wipe).
-
-## OpenSSH warns "not using a post-quantum key exchange algorithm"
-
-Newer OpenSSH versions print this when the server (Dropbear on the camera) does not offer a
-post-quantum key exchange. The connection still works and is still encrypted. It is harmless on a
-LAN; ignore it. The wizard hides it (`ssh -o LogLevel=ERROR`, real errors are still shown); to hide it in
-your own ssh commands add `-o LogLevel=ERROR`.
+until the lease expires: release it in the router, or wait). `akam_hostname.sh status` in a root shell on
+the camera (UART or maintenance telnet) shows the effective, configured and kernel names.
 
 ## Speaker output: test the camera speaker by ear (step A)
 
@@ -316,11 +297,11 @@ lines from the camera itself, as `./akam led` does). No confirmation is asked:
 ```
 
 The hardware gain, the route (source), the amplifier mode and the volume sweeps below are developer
-experiments with no wizard command. Run them over SSH on the camera (`ssh root@<cam>`), where port 8091
+experiments with no wizard command. Run them in a root shell on the camera (UART or maintenance telnet), where port 8091
 accepts writes; reads (`GET`, `LIST`) also work from the PC with `nc`. The answer starts with `OK` or `ERR`.
 
 ```bash
-# On the camera, in an SSH session:
+# On the camera, in a root shell:
 printf 'LIST\n' | nc -w 2 127.0.0.1 8091 | grep audio.out_
 
 # Silence or a click only? Check the [audio_out] log lines for "failed", raise the gain, then replay.
@@ -345,7 +326,7 @@ To see what the camera did, read the log lines on port 8091 (`nc <cam> 8091` fro
 need no permission) or the serial console: lines starting with `[audio_out]` show the device calls and every error.
 
 - **`audio.out_state=disabled_crash`:** the previous start crashed while opening the speaker, so audio out
-  stays off to avoid a reboot loop. Over SSH: `rm /etc/config/akam/audio_out.trying`, then restart `ak_rtsp`
+  stays off to avoid a reboot loop. In a root shell on the camera: `rm /etc/config/akam/audio_out.trying`, then restart `ak_rtsp`
   (or reboot) to try again. Send the log lines to the project if it happens twice.
 - **A `SET_SPEAKER(0)` line in the log:** the stock firmware never switches the speaker off, only the route
   (`SET_SOURCES 0`), so a refused `SET_SPEAKER(0)` is logged once and is harmless; the muted route is
@@ -397,7 +378,7 @@ Wi-Fi name and MAC address on 8091 are visible to the network too.
 
 ## The camera restarted itself, or the stream came back after a gap
 
-Over SSH (`ssh root@<camera>`):
+In a root shell on the camera (UART, or the maintenance telnet on port 24):
 
 ```sh
 cat /tmp/akam_respawn        # count=<short runs in a row> total=<exits since boot> last_rc=<code> last_run=<s>

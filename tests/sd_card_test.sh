@@ -286,16 +286,14 @@ check "verify prints VERIFY: OK" has "VERIFY: OK"
 check "verify without toolkit passes (hash step skipped)" sd verify --mode backup --stage-dir "$B"
 
 # ------------------------------------------------------------ first-boot card
-check "first-boot dry-run on mmcblk0" sd prepare --mode first-boot --device /dev/mmcblk0 --pubkey "$KEY" --dry-run --stage-dir "$WORK/f" --toolkit "$TK"
+check "first-boot dry-run on mmcblk0" sd prepare --mode first-boot --device /dev/mmcblk0 --dry-run --stage-dir "$WORK/f" --toolkit "$TK"
 F=$WORK/f
 check "first-boot: AKAM_MAINTENANCE empty" bash -c "test -f '$F/AKAM_MAINTENANCE' -a ! -s '$F/AKAM_MAINTENANCE'"
-check "first-boot: authorized_keys copied" cmp -s "$KEY" "$F/akam/authorized_keys"
+check "first-boot: no SSH key on the card" test ! -e "$F/akam/authorized_keys"
 check "first-boot verify passes" sd verify --mode first-boot --stage-dir "$F" --toolkit "$TK"
 check "backup verify rejects a first-boot tree" refused sd verify --mode backup --stage-dir "$F"
 check "first-boot verify rejects a backup tree" refused sd verify --mode first-boot --stage-dir "$B"
-check "first-boot needs --pubkey" refused sd prepare --mode first-boot --dry-run --stage-dir "$WORK/f2" --toolkit "$TK"
-printf 'ssh-rsa AAAAB3NzaC1yc2ESYNTHETIC x\n' >"$WORK/rsa.pub"
-check "RSA key refused" refused sd prepare --mode first-boot --pubkey "$WORK/rsa.pub" --dry-run --stage-dir "$WORK/f3" --toolkit "$TK"
+check "--pubkey is no longer accepted" refused sd prepare --mode first-boot --pubkey "$KEY" --dry-run --stage-dir "$WORK/f2" --toolkit "$TK"
 check "wrong tree hash refused" refused bash -c "AKAM_TEST_DRYRUN_ONLY=1 AKAM_TEST_PIN_TREE_SHA=deadbeef '$SCRIPT' prepare --mode backup --dry-run --stage-dir '$WORK/h' --toolkit '$TK' >/dev/null 2>&1"
 check "non-empty stage dir refused" refused sd prepare --mode backup --dry-run --stage-dir "$B" --toolkit "$TK"
 

@@ -5,7 +5,7 @@
 #   tools/build/check_host.sh [--profile kit|build|all] [--json] [--quiet]
 #
 # Profiles (each one includes the previous):
-#   kit    tools to use a prebuilt kit: curl, tar, xz, squashfs-tools, ssh, SD-card tools
+#   kit    tools to use a prebuilt kit: curl, tar, xz, squashfs-tools, SD-card tools
 #   build  + tools to build from sources: make, git, bzip2, file, binutils, an ARM-capable gdb
 #   all    + shellcheck (default; what tools/ci/local_check.sh needs)
 # Distributions: Arch (pacman), Debian and Ubuntu (apt-get). Others: tools are still checked,
@@ -61,8 +61,7 @@ xz|kit|req|xz|xz-utils
 sha256sum|kit|req|coreutils|coreutils
 mksquashfs|kit|req|squashfs-tools|squashfs-tools
 unsquashfs|kit|req|squashfs-tools|squashfs-tools
-ssh|kit|req|openssh|openssh-client
-ssh-keygen|kit|req|openssh|openssh-client
+ssh-keygen|kit|opt|openssh|openssh-client
 lsblk|kit|req|util-linux|util-linux
 wipefs|kit|req|util-linux|util-linux
 sfdisk|kit|req|util-linux|fdisk

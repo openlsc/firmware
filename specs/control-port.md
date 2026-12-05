@@ -2,7 +2,7 @@
 
 Port 8091 is a plain-text debug, metrics and tuning port served by `ak_rtsp` (`control.c`, `ctl_gate.c`, `ctl_sys.c`).
 Reads are open to the LAN. Writes are refused from the network unless a timed, RAM-only debug flag is on; commands sent
-from the camera itself (SSH helpers) always work. There is no password and no encryption on this port.
+from the camera itself (helper scripts) always work. There is no password and no encryption on this port.
 
 Status: **hardware-validated**: metrics and reads from the network, `SET` refused remotely, loopback `SET`. **Not yet
 hardware checked**: strict `SET` ranges, debug-mode expiry on the final image.
@@ -51,7 +51,7 @@ Remote use of `DEBUG`, `ONVIF` or `MQTT` answers an `ERR` that says it is allowe
 A command that changes state (`SET`, `SAVE`, `RESET`) is allowed only when the peer is loopback or the debug flag is on;
 otherwise the answer is `ERR read-only mode, see akam_debug.sh` and nothing changes.
 
-- **Loopback** means a peer in `127.0.0.0/8` (also `::1` and IPv4-mapped 127/8). The SSH helper scripts reach it through
+- **Loopback** means a peer in `127.0.0.0/8` (also `::1` and IPv4-mapped 127/8). The helper scripts reach it through
   `ak_rtsp ctl <line>` or the camera's `nc`.
 - **Debug flag**: RAM only, off at every start of `ak_rtsp` and at reboot, off by itself after its delay (monotonic
   clock). Switched on only from loopback (`DEBUG on [MINUTES]`, wrapped by `akam_debug.sh on [MINUTES]`). While it is

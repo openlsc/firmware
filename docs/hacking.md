@@ -14,12 +14,10 @@ For developers and tinkerers. To just install Akam, see the [README](../README.m
 │   └── common/                   # code shared by the camera binaries (time32 shim)
 ├── tests/                        # host tests (shell and C, fake cameras, synthetic fixtures)
 └── tools/
-    ├── akam-talk/                # host client that sends sound to the speaker
     ├── build/                    # bootstrap.sh (pinned toolchain), check_host.sh, env.sh, deps.lock
     ├── ci/                       # local_check.sh, distro_check.sh
-    ├── dropbear/                 # Dropbear SSH build and options
     ├── firmware_patch_templates/ # camera-side scripts and build-time patches
-    ├── flash_scripts/            # flash, restore, reflash over SSH, start_rtsp.sh
+    ├── flash_scripts/            # flash, restore, start_rtsp.sh
     ├── hw_tests/                 # akam_hwcheck.sh, ONVIF check, stock capture tools
     ├── image/                    # assemble the image from the kit
     ├── release/                  # kit build and verification, image signing
@@ -29,8 +27,7 @@ For developers and tinkerers. To just install Akam, see the [README](../README.m
 | Component | What it does | Where |
 |---|---|---|
 | `ak_rtsp` | RTSP/RTP H.264 and audio server, control port 8091, ONVIF, MQTT | `src/ak_rtsp/` |
-| Dropbear 2026.94 | Static SSH server, ed25519 keys only | `tools/dropbear/` |
-| Camera scripts | SSH start, lockdown, hostname, password, debug, ONVIF, NTP, MQTT, Wi-Fi supervisor | `tools/firmware_patch_templates/` |
+| Camera scripts | Lockdown, hostname, password, debug, ONVIF, NTP, MQTT, Wi-Fi supervisor | `tools/firmware_patch_templates/` |
 | Image builder | Patches **your own** APP dump, repacks, pads to 5 242 880 bytes | `src/ak_rtsp/build_firmware.sh`, `tools/image/` |
 | Release kit | Prebuilt Akam binaries and scripts, signed | `tools/release/` ([kit](manual/kit.md)) |
 
@@ -44,7 +41,6 @@ bash tools/build/check_host.sh      # checks your PC, prints the exact install c
 bash tools/build/bootstrap.sh       # once: pinned Zig, SmolRTSP, BusyBox
 . tools/build/env.sh
 make -C src/ak_rtsp ak_rtsp flash_tool
-bash tools/dropbear/build_dropbear.sh
 ```
 
 The result is a static ARM binary (`arm-linux-musleabi`, `-mcpu=arm926ej_s`). To build a flashable image from your own
@@ -54,13 +50,14 @@ APP dump: [build guide](manual/build.md).
 
 You can test a new `ak_rtsp` without flashing anything. A power cycle brings back what was flashed.
 
-1. Get SSH access (an Akam camera) or the maintenance shell, with a microSD card in the camera (mounted on `/mnt`).
-2. Build, then upload the binaries and scripts to `/tmp` over SSH: `make -C src/ak_rtsp upload CAMERA_IP=<camera-ip>`.
-3. Copy `ak_rtsp` to the card as `/mnt/ak_rtsp` (`cp /tmp/ak_rtsp /mnt/`): `tools/flash_scripts/start_rtsp.sh`
-   starts the binary from `/mnt`, and writes its log and a live `dmesg` copy there too.
-4. On the camera run `sh /tmp/start_rtsp.sh`. It stops the stock watchdog, the running `ak_rtsp` (or `anyka_ipc` on a
+1. Get a root shell on the UART console or the maintenance telnet, with a microSD card in the camera (mounted on
+   `/mnt`).
+2. Build, then copy `src/ak_rtsp/ak_rtsp` and `tools/flash_scripts/start_rtsp.sh` to the card (on the PC, or pushed
+   with `nc` as in the [flash guide](manual/flash-and-restore.md#reflashing-over-the-maintenance-telnet-validated-on-hardware)).
+   `start_rtsp.sh` starts the binary from `/mnt/ak_rtsp`, and writes its log and a live `dmesg` copy there too.
+3. On the camera run `sh /mnt/start_rtsp.sh`. It stops the stock watchdog, the running `ak_rtsp` (or `anyka_ipc` on a
    stock camera), reloads the encoder modules and starts the new binary.
-5. Watch the stream with `ffplay -rtsp_transport tcp rtsp://<camera-ip>:554/`, and the log on the UART or the card.
+4. Watch the stream with `ffplay -rtsp_transport tcp rtsp://<camera-ip>:554/`, and the log on the UART or the card.
 
 Because the stock watchdog is stopped, the hardware watchdog may reboot the camera after a while: that is expected.
 
@@ -165,9 +162,9 @@ Do them in this order.
 
 1. Back up the camera: [by UART](manual/backup-uart.md) or [by microSD root shell, no UART](manual/backup-sd.md).
 2. [Build the image from your dump](manual/build.md).
-3. [Flash, reflash over SSH, and restore](manual/flash-and-restore.md).
+3. [Flash and restore](manual/flash-and-restore.md).
 
-Other references: [SSH keys, lockdown, maintenance flag](manual/ssh-and-lockdown.md), [the release kit](manual/kit.md).
+Other references: [Telnet/FTP lockdown, maintenance flag](manual/lockdown.md), [the release kit](manual/kit.md).
 
 ## Contributing
 

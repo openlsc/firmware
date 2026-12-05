@@ -1,7 +1,7 @@
 #!/bin/sh
 # akam_ntp.sh -- opt-in time sync for a camera that has no clock (no RTC: it boots in the past) (G08).
 #
-# Installed as /usr/sbin/akam_ntp.sh (mode 755). Run it over SSH, as root:
+# Installed as /usr/sbin/akam_ntp.sh (mode 755). Run it in a shell on the camera, as root:
 #   akam_ntp.sh set SERVER [SERVER [SERVER]]   save 1 to 3 NTP servers (host names or IPv4 addresses) and start
 #   akam_ntp.sh off                            remove the setting and stop the helper
 #   akam_ntp.sh status                         servers, the camera clock, whether the helper runs, last log line

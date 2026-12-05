@@ -360,7 +360,7 @@ verify_stock() {
     need_cmds awk pidof grep || return 1
     if [ ! -x "$ROOT$IPC" ]; then fail "$IPC missing: not the stock firmware"; return 1; fi
     ok "$IPC present"
-    if [ -n "$(first_pid ak_rtsp)" ] || [ -e "$ROOT/usr/bin/ak_rtsp" ] || [ -e "$ROOT/usr/sbin/akam_ssh.sh" ]; then
+    if [ -n "$(first_pid ak_rtsp)" ] || [ -e "$ROOT/usr/bin/ak_rtsp" ] || [ -e "$ROOT/usr/sbin/akam_lockdown.sh" ]; then
         fail "ak_rtsp / Akam files found: this is not a stock camera"; return 1
     fi
     ok "no ak_rtsp, no Akam helper"

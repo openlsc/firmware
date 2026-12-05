@@ -169,7 +169,6 @@ for n in slice99 metalang99 datatype99 interface99; do
     echo "$n" >"$WORK/art/$n-1/README"
     tar -czf "$FAKE/files/$n.tar.gz" -C "$WORK/art" "$n-1"
 done
-echo dropbear >"$FAKE/files/dropbear.tar.bz2"
 echo mbedtls >"$FAKE/files/mbedtls.tar.bz2"
 printf '#!/bin/sh\necho busybox\n' >"$FAKE/files/busybox"
 sha() { sha256sum "$1" | cut -d' ' -f1; }
@@ -199,9 +198,6 @@ DATATYPE99_SHA256=$(sha "$FAKE/files/datatype99.tar.gz")
 INTERFACE99_TAG=v1
 INTERFACE99_URL=https://fake.invalid/interface99.tar.gz
 INTERFACE99_SHA256=$(sha "$FAKE/files/interface99.tar.gz")
-DROPBEAR_VERSION=1
-DROPBEAR_URL=https://fake.invalid/dropbear.tar.bz2
-DROPBEAR_SHA256=$(sha "$FAKE/files/dropbear.tar.bz2")
 MBEDTLS_VERSION=1
 MBEDTLS_URL=https://fake.invalid/mbedtls.tar.bz2
 MBEDTLS_SHA256=$(sha "$FAKE/files/mbedtls.tar.bz2")

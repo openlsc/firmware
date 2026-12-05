@@ -11,7 +11,7 @@ AK3918AV130 chip). It removes the Tuya cloud application and puts a small progra
 your own network**: no cloud, no account, no phone app, no telemetry.
 
 It is for people who want to plug a cheap camera into their own setup: a video player, an NVR (network video
-recorder), Home Assistant or any tool that speaks standard protocols (RTSP, ONVIF, MQTT, SSH). The goals are a light
+recorder), Home Assistant or any tool that speaks standard protocols (RTSP, ONVIF, MQTT). The goals are a light
 firmware, standard protocols, easy home-automation integration, and features that are off until you turn them on.
 
 A guided installer (`./akam`) does the whole job from your PC: back up the camera, build the image from your own
@@ -40,7 +40,7 @@ The codes are on the back of the camera body, under the LSC logo. Details, how t
 - **ONVIF-compatible services** (off by default, not certified) and WS-Discovery for NVRs and apps.
 - **MQTT with Home Assistant discovery** (off by default, host-tested only).
 - **Camera controls:** day/night with infrared LEDs, status LED, picture settings, frame rate, bitrate.
-- **Safe by default:** SSH with a key only, Telnet and FTP closed, optional clock sync (NTP).
+- **Safe by default:** no remote shell, Telnet and FTP closed, optional clock sync (NTP).
 - **Not provided:** the Tuya/Smart Life app, cloud and remote viewing, push notifications,
   recording to microSD, vendor updates. Use a VPN into your home network, an NVR or Home Assistant instead.
 
@@ -163,7 +163,6 @@ author's.
   ([MIT](THIRD_PARTY_NOTICES.md)), from [4ddict/Action-Smart-Connect-Flasher](https://github.com/4ddict/Action-Smart-Connect-Flasher).
 - **lsc-tuya-toolkit (tasarren):** the microSD toolkit that opens the maintenance shell for the backup,
   [tasarren/lsc-tuya-toolkit](https://github.com/tasarren/lsc-tuya-toolkit).
-- **Dropbear (Matt Johnston):** the SSH server, [mkj/dropbear](https://github.com/mkj/dropbear).
 - **Zig:** the cross-compiler, downloaded by the bootstrap and not redistributed.
 
 ## Support

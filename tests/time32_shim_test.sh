@@ -7,7 +7,7 @@
 #   - without it, stock musl does call clock_gettime64 (control: the test
 #     would notice if the shim stopped being necessary or stopped working);
 #   - no forbidden time64 syscall number is loaded into r7 anywhere in the
-#     machine code of the probe, ak_rtsp, flash_tool and dropbearmulti
+#     machine code of the probe, ak_rtsp and flash_tool
 #     (gdb disassembly; skipped when gdb is missing);
 #   - the probe's verdict logic reports NOOP when the time64 syscalls are
 #     simulated as "success without effect" and WORKS otherwise.
@@ -117,11 +117,6 @@ EOF
         check "ak_rtsp: no forbidden time64 syscall, clock_gettime32 present" "$CHECK" --require-263 "$REPO/src/ak_rtsp/ak_rtsp"
     else
         echo "  skip - src/ak_rtsp/ak_rtsp not built"
-    fi
-    if [ -f "$REPO/dist/dropbear/dropbearmulti" ]; then
-        check "dropbearmulti: no forbidden time64 syscall, clock_gettime32 present" "$CHECK" --require-263 "$REPO/dist/dropbear/dropbearmulti"
-    else
-        echo "  skip - dist/dropbear/dropbearmulti not built"
     fi
 else
     echo "  skip - gdb not installed"

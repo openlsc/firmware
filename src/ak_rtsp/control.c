@@ -48,9 +48,9 @@ static pthread_t       g_log_tid;
 static int             g_server_fd = -1;
 
 /* Up to CTL_MAX_CLIENTS concurrent clients, one small thread each (a remote
- * metrics reader must not kick the SSH helper that runs a command on the
+ * metrics reader must not kick the local helper that runs a command on the
  * loopback). One slot is reserved for loopback peers (remote peers get at most
- * CTL_MAX_REMOTE) so idle LAN connections cannot lock out the SSH helpers. A
+ * CTL_MAX_REMOTE) so idle LAN connections cannot lock out the local helpers. A
  * client that finds no slot for it gets "ERR busy" and is closed. g_slot_lock
  * protects the table and the fds in it. */
 #define CTL_STACK_BYTES 65536
@@ -114,7 +114,7 @@ static int g_isp_sharpness  = 0;
  * next start through control_apply_saved_isp()). Fills " (not saved: ...)" on failure, else "". All four at 0
  * removes the file: that is the default. Only for a local SET (loopback);
  * a network SET changes the picture in RAM only. Called with g_set_lock held. */
-static int g_persist_isp;  /* set by do_set() under g_set_lock: only a local (SSH) SET writes flash */
+static int g_persist_isp;  /* set by do_set() under g_set_lock: only a local (loopback) SET writes flash */
 
 static const char *isp_persist_note(char *note, size_t cap)
 {
@@ -279,7 +279,7 @@ static void audio_list_emit(void *arg, const char *line)
 typedef struct { char buf[2048]; size_t len; int hide; } metric_buf_t;
 
 /* G05: identity data (Wi-Fi name, MAC) is not given to remote peers unless DEBUG is on; net.ip stays (a
- * remote reader already knows it). Loopback readers (the wizard over SSH) see everything. */
+ * remote reader already knows it). Loopback readers (scripts on the camera) see everything. */
 static int ident_hidden(const cli_t *c, const char *key)
 {
     if (c->loopback || (strcmp(key, "net.ssid") && strcmp(key, "net.mac"))) return 0;

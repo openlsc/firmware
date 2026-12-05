@@ -38,22 +38,20 @@ for t in cat head tail sed strings paste cut grep wc ls rm cp mkdir uname sh; do
 done
 
 # --- fake root --------------------------------------------------------------
-# mkroot DIR [tcp-lines...]: a healthy camera, listening on 22/554/8091.
+# mkroot DIR [tcp-lines...]: a healthy camera, listening on 554/8091.
 tcp_line() { printf '   0: %s:%04X 00000000:0000 %s 00000000:00000000 00:00000000 00000000     0        0 1 1 0\n' "$1" "$2" "${3:-0A}"; }
 mkroot() {
     r=$1
-    mkdir -p "$r"/proc/net "$r"/proc/sys/kernel/random "$r"/etc/config/dropbear "$r"/mnt "$r"/tmp
+    mkdir -p "$r"/proc/net "$r"/proc/sys/kernel/random "$r"/etc/config "$r"/mnt "$r"/tmp
     mkdir -p "$r"/proc/self
     : > "$r/proc/self/exe"
     {
         echo "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"
-        tcp_line 00000000 22
         tcp_line 00000000 554
         tcp_line 0100007F 8091
         tcp_line 0100A8C0 5555 01
     } > "$r/proc/net/tcp"
     mkproc "$r" 101 ak_rtsp 4321
-    mkproc "$r" 102 dropbear 1234
     mkproc "$r" 103 "sh /usr/sbin/akam_lockdown.sh" 600
     mkproc "$r" 104 wpa_supplicant 800
     mkproc "$r" 105 udhcpc 300
@@ -64,14 +62,10 @@ mkroot() {
     echo "root:x:0:0:root:/root:/bin/sh" > "$r/etc/passwd"
     printf '/bin/sh\n/bin/ash\n' > "$r/etc/shells"
     chmod 755 "$r" "$r/etc" "$r/etc/config"
-    chmod 700 "$r/etc/config/dropbear"
-    echo "ssh-ed25519 AAAAFAKE test" > "$r/etc/config/dropbear/authorized_keys"
-    chmod 600 "$r/etc/config/dropbear/authorized_keys"
     echo "mtd7 /usr squashfs ro 0 0" > "$r/proc/mounts"
     printf 'Processor\t: ARM926EJ-S rev 5 (v5l)\nHardware\t: AK3918\n' > "$r/proc/cpuinfo"
     printf 'MemTotal: 60000 kB\nMemFree: 12000 kB\nCached: 9000 kB\n' > "$r/proc/meminfo"
     printf 'dev: size erasesize name\nmtd7: 00500000 00010000 "APP"\n' > "$r/proc/mtd"
-    echo "step one ok" > "$r/tmp/akam_ssh.log"
     echo "lockdown round" > "$r/tmp/akam_lockdown.log"
 }
 # mkproc ROOT PID CMDLINE-with-spaces VMRSS
@@ -109,21 +103,19 @@ R1=$WORK/r1; mkroot "$R1"
 S1=$WORK/s1
 stub "$S1" netstat 'echo "Active Internet connections (only servers)"
 echo "Proto Recv-Q Send-Q Local Address           Foreign Address         State"
-echo "tcp        0      0 0.0.0.0:22              0.0.0.0:*               LISTEN"
 echo "tcp        0      0 0.0.0.0:554             0.0.0.0:*               LISTEN"
 echo "tcp        0      0 192.0.2.9:8091        0.0.0.0:*               LISTEN"'
 stub "$S1" nc 'cat >/dev/null; echo "PARAM_A 1"; echo "PARAM_B 2"'
 stub "$S1" free 'echo "free stub"'
 run t1 "$R1" "$S1"
 has "netstat: source reported" 'source: netstat' "$WORK/t1.out"
-has "netstat: port 22 pass" '^PASS +port 22 listening' "$WORK/t1.out"
+has "netstat: port 22 closed" '^PASS +port 22 closed' "$WORK/t1.out"
 has "netstat: 8091 address info" '8091 listen address: 192.0.2.9' "$WORK/t1.out"
 has "netstat: port 23 closed" '^PASS +port 23 closed' "$WORK/t1.out"
 has "processes: ak_rtsp running" '^PASS +ak_rtsp running \(pid 101\)' "$WORK/t1.out"
 has "processes: lockdown matched via argv1" '^PASS +akam_lockdown running \(pid 103\)' "$WORK/t1.out"
 has "processes: telnetd absent" '^PASS +telnetd absent' "$WORK/t1.out"
 has "rss: ak_rtsp" 'ak_rtsp pid 101 VmRSS 4321 kB' "$WORK/t1.out"
-has "rss: dropbear" 'dropbear pid 102 VmRSS 1234 kB' "$WORK/t1.out"
 has "8091 LIST answered" '^PASS +8091 answered LIST' "$WORK/t1.out"
 # hostname section: script absent, then present with a stored name
 has "hostname: helper absent reported" 'akam_hostname.sh not installed' "$WORK/t1.out"
@@ -140,12 +132,8 @@ has "hostname: configured name reported" 'effective cam-salon, configured cam-sa
 has "hostname: kernel/effective mismatch warns" '^WARN +hostname: kernel name .akam-1234. differs' "$WORK/t1h2.out"
 rm -f "$R1/etc/config/akam/hostname" "$R1/usr/sbin/akam_hostname.sh"
 has "maintenance flag absent" '^PASS +maintenance mode off' "$WORK/t1.out"
-has "authorized_keys counted, not shown" 'holds 1 key line' "$WORK/t1.out"
-hasnt "no key material printed" 'AAAAFAKE' "$WORK/t1.out"
-has "root shell in /etc/shells" '^PASS +root shell is listed' "$WORK/t1.out"
 has "entropy pass" '^PASS +entropy_avail=300' "$WORK/t1.out"
-has "/proc/self/exe pass" '^PASS +/proc/self/exe' "$WORK/t1.out"
-has "akam log tail shown" 'step one ok' "$WORK/t1.out"
+has "akam log tail shown" 'lockdown round' "$WORK/t1.out"
 has "cpuinfo fact" 'ARM926EJ-S' "$WORK/t1.out"
 has "mtd fact" 'mtd7: 00500000' "$WORK/t1.out"
 if [ "$RC" -eq 0 ]; then ok "healthy: exit 0"; else ko "healthy: exit $RC"; grep -E '^FAIL' "$WORK/t1.out"; fi
@@ -177,7 +165,7 @@ tcp_line 00000000 80 >> "$R2/proc/net/tcp"      # HTTP
 run t2 "$R2" "$WORK/s2"
 has "proc: source /proc/net/tcp" 'source: /proc/net/tcp' "$WORK/t2.out"
 has "proc: 8091 on 127.0.0.1" '8091 listen address: 127\.0\.0\.1' "$WORK/t2.out"
-has "proc: port 22 on 0.0.0.0" '^PASS +port 22 listening \(0\.0\.0\.0\)' "$WORK/t2.out"
+has "proc: port 554 on 0.0.0.0" '^PASS +port 554 listening \(0\.0\.0\.0\)' "$WORK/t2.out"
 has "proc: ESTABLISHED socket ignored" '^PASS +port 24 closed' "$WORK/t2.out"
 hasnt "proc: state 01 socket not listed" '^ +192\.168\.0\.1 5555' "$WORK/t2.out"
 has "proc: telnet 23 is FAIL" '^FAIL +port 23 listening' "$WORK/t2.out"
@@ -191,7 +179,6 @@ if [ "$RC" -eq 1 ]; then ok "forbidden port: exit 1"; else ko "forbidden port: e
 R3=$WORK/r3; mkroot "$R3"
 S3=$WORK/s3
 stub "$S3" ss 'echo "State  Recv-Q Send-Q Local Address:Port Peer Address:Port"
-echo "LISTEN 0      128    0.0.0.0:22   0.0.0.0:*"
 echo "LISTEN 0      128    [::]:554   [::]:*"
 echo "LISTEN 0      128    127.0.0.1:8091   0.0.0.0:*"'
 stub "$S3" netstat 'echo netstat should not be used; exit 1'
@@ -205,18 +192,15 @@ stub "$S4" netstat 'exit 1'
 run t4 "$R1" "$S4"
 has "empty netstat: fallback" 'source: /proc/net/tcp' "$WORK/t4.out"
 
-# 5. failures: no dropbear, telnetd running, maintenance flag, bad modes ---------
+# 5. failures: no lockdown, telnetd running, SSH port open, maintenance flag ---------
 R5=$WORK/r5; mkroot "$R5"
-rm -rf "$R5/proc/102" "$R5/proc/103"
+rm -rf "$R5/proc/103"
 mkproc "$R5" 110 "telnetd -p 24 -l /bin/sh" 200
-chmod 777 "$R5/etc/config"
-echo "root:x:0:0:root:/root:/bin/zsh" > "$R5/etc/passwd"
+tcp_line 00000000 22 >> "$R5/proc/net/tcp"
 run t5 "$R5" "$WORK/s5"
-has "dropbear missing is FAIL" '^FAIL +dropbear not running' "$WORK/t5.out"
 has "lockdown missing is FAIL" '^FAIL +akam_lockdown not running' "$WORK/t5.out"
 has "telnetd running is FAIL" '^FAIL +telnetd running \(pid 110\)' "$WORK/t5.out"
-has "writable /etc/config is FAIL" '^FAIL +/etc/config mode (777|drwxrwxrwx)' "$WORK/t5.out"
-has "shell not in /etc/shells is FAIL" '^FAIL +root shell /bin/zsh' "$WORK/t5.out"
+has "port 22 listening is FAIL" '^FAIL +port 22 listening' "$WORK/t5.out"
 R6=$WORK/r6; mkroot "$R6"
 rm -rf "$R6/proc/103"
 mkproc "$R6" 110 "telnetd -p 24 -l /bin/sh" 200
@@ -277,9 +261,9 @@ echo "10.00 0.00" > "$R8/proc/uptime"
 rm -f "$WORK/tick"
 run t8 "$R8" "$S8" --boot-window 5
 if [ "$RC" -eq 0 ]; then ok "boot-window: exit 0"; else ko "boot-window: exit $RC"; fi
-has "boot-window: first sample" '^t=\+0s u=10\.00 listening: 22 554 8091' "$WORK/t8.out"
-has "boot-window: telnet visible" '^t=\+2s u=12\.00 listening: 22 554 8091 23' "$WORK/t8.out"
-has "boot-window: telnet gone" '^t=\+4s u=14\.00 listening: 22 554 8091$' "$WORK/t8.out"
+has "boot-window: first sample" '^t=\+0s u=10\.00 listening: 554 8091' "$WORK/t8.out"
+has "boot-window: telnet visible" '^t=\+2s u=12\.00 listening: 554 8091 23' "$WORK/t8.out"
+has "boot-window: telnet gone" '^t=\+4s u=14\.00 listening: 554 8091$' "$WORK/t8.out"
 has "boot-window: summary port 23" 'port 23: first u=12\.00 last u=13\.00' "$WORK/t8.out"
 has "boot-window: summary never seen" 'port 21: never seen' "$WORK/t8.out"
 
@@ -290,35 +274,6 @@ run t10 "$R1" "$S1" --boot-window abc
 if [ "$RC" -eq 2 ]; then ok "bad duration: exit 2"; else ko "bad duration: exit $RC"; fi
 run t11 "$R1" "$S1" --help
 has "help prints usage" 'Usage:' "$WORK/t11.out"
-
-# 12. HOME moved to a private tmpfs dir: "/" and "/etc" at 775 are INFO only ----
-R12=$WORK/r12; mkroot "$R12"
-mkdir -p "$R12/tmp/akam_home"
-chmod 700 "$R12/tmp/akam_home"
-echo "ssh-ed25519 AAAAFAKE test" > "$R12/tmp/akam_home/authorized_keys"
-chmod 600 "$R12/tmp/akam_home/authorized_keys"
-echo "root:x:0:0:root:/tmp/akam_home:/bin/sh" > "$R12/etc/passwd"
-chmod 775 "$R12" "$R12/etc"
-run t12 "$R12" "$WORK/s12"
-has "HOME: reported" "root HOME in passwd: '/tmp/akam_home'" "$WORK/t12.out"
-has "HOME: / is INFO" '^INFO +/ mode (775|drwxrwxr-x)' "$WORK/t12.out"
-has "HOME: /etc is INFO" '^INFO +/etc mode (775|drwxrwxr-x)' "$WORK/t12.out"
-hasnt "HOME: no FAIL on / or /etc" '^FAIL +/(etc)? ' "$WORK/t12.out"
-has "HOME: key path pass" '^PASS +key path \(/tmp/akam_home\) is not group/other writable' "$WORK/t12.out"
-has "HOME: keys counted there" '^PASS +/tmp/akam_home/authorized_keys holds 1 key' "$WORK/t12.out"
-if [ "$RC" -eq 0 ]; then ok "HOME moved, / and /etc 775: exit 0"; else ko "HOME moved: exit $RC"; grep -E '^FAIL' "$WORK/t12.out"; fi
-chmod 775 "$R12/tmp/akam_home"
-run t13 "$R12" "$WORK/s13"
-has "HOME writable by group: FAIL" '^FAIL +/tmp/akam_home mode (775|drwxrwxr-x)' "$WORK/t13.out"
-chmod 700 "$R12/tmp/akam_home"; chmod 660 "$R12/tmp/akam_home/authorized_keys"
-run t13b "$R12" "$WORK/s13b"
-has "HOME key file writable by group: FAIL" '^FAIL +/tmp/akam_home/authorized_keys mode (660|-rw-rw----)' "$WORK/t13b.out"
-# HOME without keys: the persistent path is walked, so / at 775 is a real FAIL.
-R14=$WORK/r14; mkroot "$R14"
-chmod 775 "$R14"
-run t14 "$R14" "$WORK/s14"
-has "no keys in HOME: WARN" "^WARN +root HOME '/root' holds no authorized_keys" "$WORK/t14.out"
-has "no keys in HOME: / on the path is FAIL" '^FAIL +/ is group/other writable and on the key path' "$WORK/t14.out"
 
 # 15. ak_rtsp CPU from /proc deltas: +50 jiffies of 200 total = 25.0% -----------
 R15=$WORK/r15; mkroot "$R15"

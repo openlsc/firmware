@@ -9,14 +9,13 @@ how to watch the stream, how to update, and the security notes. Not installed ye
 The complete list of features, ports, defaults and test status is on the [features](features.md) page. In short: RTSP
 video and microphone on port 554 (one client at a time), two-way audio, day/night and LED settings, a read-only
 control port on 8091, optional ONVIF-compatible services (not certified), optional MQTT with Home Assistant
-discovery, opt-in NTP, SSH with a key only. For several viewers, put
+discovery, opt-in NTP, and no remote shell. For several viewers, put
 [go2rtc](https://github.com/AlexxIT/go2rtc) or MediaMTX in front of the camera.
 
 ## Open ports
 
 | Port | Service | When |
 |---|---|---|
-| 22/tcp | SSH (Dropbear, public key only) | always |
 | 554/tcp | RTSP video, audio and the talk backchannel | always |
 | 8091/tcp | metrics and control, read-only from the network | always |
 | 80/tcp (or the port you chose) | ONVIF device, media and imaging services | only after `./akam onvif enable` |
@@ -43,7 +42,6 @@ hand, or by an earlier version) is recorded without redoing anything:
 A **config** is a copy of the settings of a camera, kept on **this computer**, that you can use again on another camera. It holds:
 
 - the **settings** of the Options screen that the camera keeps across a reboot: video (bitrate, frame rate, key frame interval), picture, LED and IR, audio, ONVIF on or off and its port, time sync (NTP), MQTT (broker, port, user, topic and options), the video password on or off and its user name;
-- the **SSH key choice**: shared (`~/.ssh/akam`), a key of its own for the camera (`~/.ssh/akam-<name>`), or a custom key file;
 - optionally, in a separate private file: the **video password**, the **MQTT password**, and the **Wi-Fi** name and password (to prepare the card of a new camera without typing them again).
 
 It never holds the camera's host name (that is the camera's identity) nor `night.mode` and the white balance (they go back to their default at every reboot), and nothing is ever synchronised: a config is applied only when you ask, and a camera keeps its own settings.
@@ -87,8 +85,8 @@ The Wi-Fi is only ever used to prepare the card of a new camera. It is never app
 `config apply` reads the camera, shows only what would change (passwords masked), asks one yes/no (default No), then sends the changes the way the Options screens do and tells for each one whether it was applied, failed, or needs a video restart (asked separately, default No). Details:
 
 - A password cannot be read back from a camera, so it is sent only together with the setting that needs it (turning the video password on, changing its user, a new MQTT broker); `--include-secrets` sends the saved ones again. A password that the config does not hold is asked.
-- Taking the video password off, and changing the SSH key, each ask their own question (default No). The key change is the same flow as `./akam key use ...`: the new key is added, proven with a second login, and only then remembered.
-- `--only` takes `video,picture,led,audio,onvif,ntp,mqtt,auth,key`.
+- Taking the video password off asks its own question (default No).
+- `--only` takes `video,picture,led,audio,onvif,ntp,mqtt,auth`.
 - A failed item does not stop the others; the exit status is 1 if any failed. What the camera could not be read for (an older image, a helper that did not answer) is listed and left out of the comparison, never treated as "off"; when the control port says nothing at all, nothing is compared, saved or recorded (and a source camera is then replaced by its last saved config, with a warning).
 - The result is recorded as the camera's local config **before** the video restart question (the port is down for a moment after a restart), and a read that got nothing never overwrites the record.
 - Copying from another camera reads it over SSH with its own key and its remembered host key; a changed host key, a host name that is not the one this computer knows, or an unknown host key stop the live read (it says why and uses the last saved config).
@@ -97,7 +95,7 @@ In the full-screen assistant, **Configs** on the home screen (key `9`) does all 
 
 ### A new camera
 
-When you set up a new camera and you have saved configs, the assistant asks once, before the card step: **Use a config for this camera?** (the global config, a copy from another camera, or keep the camera's defaults). The Wi-Fi and the SSH key of that config are then offered for the card (each one a yes/no, default No), and its settings are applied after the verify step, with the differences shown and a yes/no like any apply. A `no` leaves it pending: `./akam config apply --global` later.
+When you set up a new camera and you have saved configs, the assistant asks once, before the card step: **Use a config for this camera?** (the global config, a copy from another camera, or keep the camera's defaults). The Wi-Fi of that config is then offered for the card (a yes/no, default No), and its settings are applied after the verify step, with the differences shown and a yes/no like any apply. A `no` leaves it pending: `./akam config apply --global` later.
 
 ## Command reference
 
@@ -122,7 +120,6 @@ When you set up a new camera and you have saved configs, the assistant asks once
 | `mqtt [set \| test \| status \| disable \| forget]` | publish the camera to an MQTT broker and Home Assistant, off by default ([MQTT](mqtt.md)) |
 | `ntp [status \| set SERVER... \| off]` | time synchronisation, off by default |
 | `debug [on [MINUTES] \| off \| status]` | let the network change settings on port 8091 for a while |
-| `key [show \| use-shared \| use-new \| use FILE.pub]` | which SSH key opens this camera, and change it over SSH: the shared key `~/.ssh/akam`, a key for this camera only `~/.ssh/akam-<name>`, or any ed25519 key. Assistant only; adds the new key, checks it with a second login, saves it for this camera, then asks (default No) whether to remove the old one ([details](manual/ssh-and-lockdown.md#change-the-key-over-ssh)) |
 | `config [show \| save-global \| save-local \| apply \| edit-global \| forget-secrets]` | the settings of a camera saved on this computer: a global template, a local config per camera, copy from another camera; passwords and Wi-Fi only if you say yes. Assistant only; see [Configs](#configs-global-local-copy) |
 | `talk [SECONDS \| test]`, `say FILE` | speak or play a sound through the camera speaker |
 
@@ -176,9 +173,9 @@ examples and the one-client limit).
 
 Port 8091 (`LIST`, `GET`: exposure, day/night, image, LEDs, state, system and stream metrics) is a plain text
 protocol with no password. It accepts up to **4 clients at once**, one of them reserved for the camera itself (so
-the SSH helpers always get in; a LAN peer can use 3 and is dropped after 2 minutes of silence), and is
+the camera's own helpers always get in; a LAN peer can use 3 and is dropped after 2 minutes of silence), and is
 **read-only from the network**: anyone on your LAN can read the state, nobody can change it. Changes
-(`SET`) are accepted from the camera itself (over SSH, as `./akam led` does) or, for a limited time, after
+(`SET`) are accepted from the camera itself (loopback, as `./akam led` does) or, for a limited time, after
 `./akam debug on`, which the PC tuning tool needs. Raw changes are lost at the next boot; the settings made with `./akam led`, `audio`, `picture` (its four numbers) and `video` are saved on
 the camera ([details](../specs/control-port.md)).
 
@@ -194,7 +191,7 @@ the camera ([details](../specs/control-port.md)).
   only to the camera itself or while `akam_debug.sh` debug mode is on, and the Wi-Fi name and MAC address read
   as `hidden` for other machines (the IP address stays readable).
 - A card with a file named `AKAM_MAINTENANCE` is root access to the camera
-  ([details](manual/ssh-and-lockdown.md#7-maintenance-flag)). Never publish your backup, images or keys.
+  ([details](manual/lockdown.md#2-maintenance-flag)). Never publish your backup, images or keys.
 - **Firmware updates from a card are not signed.** With the `AKAM_MAINTENANCE` flag on the card, the stock
   `tf_update.sh` flashes any `*.bin` it finds, with no signature or hash check; without the flag it never runs
   (checked by `tests/lockdown_test.sh`). There is no network update. Treat the flag as physical access.
@@ -207,15 +204,14 @@ the camera ([details](../specs/control-port.md)).
 
 - **No port forwarding** from your router to the camera, for any port. Reach it remotely, if you must, through a VPN
   into your LAN.
-- **DHCP reservation** so that the camera keeps its address for your recorder and your SSH configuration.
+- **DHCP reservation** so that the camera keeps its address for your recorder.
 - **IoT VLAN or isolated Wi-Fi network** if your equipment supports it: let your recorder or viewer reach 554, your
-  admin PC reach 22 and 8091, and nothing else.
+  admin PC reach 8091, and nothing else.
 - **Block outbound traffic** from the camera at the router. It needs only DHCP, and NTP (UDP 123 to your server) if you
   enabled it. It has no cloud code and should not talk to any cloud.
-- Keep the private key `~/.ssh/akam` private, use a passphrase, and consider one key per camera.
 
 ## Licences
 
 Akam is MIT ([LICENSE](../LICENSE), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)). The image carries the
-Dropbear licence text. Your built images contain your camera's stock files, so they are **not distributable**: never
+licence texts of the third-party code it contains. Your built images contain your camera's stock files, so they are **not distributable**: never
 publish them, your backups or any key. See [legal](legal.md).

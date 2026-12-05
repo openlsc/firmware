@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end test of src/ak_rtsp/build_firmware.sh on the synthetic fixture,
-# with stub ak_rtsp / dropbearmulti binaries. Nothing here touches hardware,
+# with stub ak_rtsp / camera-relay binaries. Nothing here touches hardware,
 # the repository tree, or a real APP dump. Sizes in the reports are fixture
 # sizes, NOT representative of the real free space.
 set -euo pipefail
@@ -37,15 +37,13 @@ check() {
 # Stub binaries (text, so nothing binary is stored in the repository).
 mkdir -p "$WORK/stub"
 printf '#!/bin/sh\necho stub ak_rtsp\n' >"$WORK/stub/ak_rtsp"
-printf '#!/bin/sh\necho stub dropbearmulti\n' >"$WORK/stub/dropbearmulti"
-printf 'Dropbear stub licence\n' >"$WORK/stub/LICENSE.dropbear"
 mkdir -p "$WORK/stub/relay"
 printf '#!/bin/sh\necho stub camera-relay\n' >"$WORK/stub/relay/camera-relay"
 printf '#!/bin/sh\necho stub flash_tool\n' >"$WORK/stub/flash_tool"
 printf '#!/bin/sh\necho stub akam-verify\n' >"$WORK/stub/akam-verify"
 chmod 755 "$WORK/stub/flash_tool" "$WORK/stub/akam-verify"
 printf 'Mbed TLS stub licence\n' >"$WORK/stub/relay/LICENSE.mbedtls"
-chmod 755 "$WORK/stub/ak_rtsp" "$WORK/stub/dropbearmulti" "$WORK/stub/relay/camera-relay"
+chmod 755 "$WORK/stub/ak_rtsp" "$WORK/stub/relay/camera-relay"
 # Stub licence sources (the real build copies the pinned ones).
 mkdir -p "$WORK/stub/smol/build/_deps"
 printf 'smolrtsp stub licence\n' >"$WORK/stub/smol/LICENSE"
@@ -55,7 +53,7 @@ for d in slice99 metalang99 datatype99 interface99; do
 done
 printf 'musl stub copyright\n' >"$WORK/stub/COPYRIGHT"
 printf 'zig stub licence\n' >"$WORK/stub/ZIGLICENSE"
-export AK_RTSP_BIN=$WORK/stub/ak_rtsp DROPBEAR_MULTI=$WORK/stub/dropbearmulti CAMERA_RELAY_BIN=$WORK/stub/relay/camera-relay FLASH_TOOL_BIN=$WORK/stub/flash_tool AKAM_VERIFY_BIN=$WORK/stub/akam-verify
+export AK_RTSP_BIN=$WORK/stub/ak_rtsp CAMERA_RELAY_BIN=$WORK/stub/relay/camera-relay FLASH_TOOL_BIN=$WORK/stub/flash_tool AKAM_VERIFY_BIN=$WORK/stub/akam-verify
 # The stubs are not ARM ELF files: skip the time64 machine code gate (section 5b tests it).
 export AKAM_ALLOW_UNCHECKED_TIME64=1
 export SMOLRTSP_DIR=$WORK/stub/smol MUSL_COPYRIGHT=$WORK/stub/COPYRIGHT ZIG_LICENSE=$WORK/stub/ZIGLICENSE
@@ -90,10 +88,6 @@ unsquashfs -no-xattrs -d "$WORK/x1" "$IMG" >/dev/null 2>&1 || true
 X=$WORK/x1
 check "bin/anyka_ipc removed" test ! -e "$X/bin/anyka_ipc"
 check "bin/ak_rtsp present, 755" test "$(stat -c %a "$X/bin/ak_rtsp")" = 755
-check "bin/dropbearmulti present, 755" test "$(stat -c %a "$X/bin/dropbearmulti")" = 755
-check "bin/dropbear -> dropbearmulti" test "$(readlink "$X/bin/dropbear")" = dropbearmulti
-check "bin/dropbearkey -> dropbearmulti" test "$(readlink "$X/bin/dropbearkey")" = dropbearmulti
-check "sbin/akam_ssh.sh 755" test "$(stat -c %a "$X/sbin/akam_ssh.sh")" = 755
 check "sbin/akam_lockdown.sh 755" test "$(stat -c %a "$X/sbin/akam_lockdown.sh")" = 755
 check "sbin/akam_rtsp_auth.sh 755" test "$(stat -c %a "$X/sbin/akam_rtsp_auth.sh")" = 755
 check "sbin/akam_hostname.sh 755" test "$(stat -c %a "$X/sbin/akam_hostname.sh")" = 755
@@ -114,7 +108,6 @@ check "drop_caches.sh slowed to 60 s, still valid, mode kept" bash -c "grep -q '
 check "main.sh runs the kernel log filter with klogd as fallback, still valid, mode kept" bash -c "grep -q '^{ _k=0; while .*/usr/bin/ak_rtsp klog; .*-ge 128.*klogd -n; } & #' '$X/sbin/main.sh' && ! grep -q '^klogd -n &' '$X/sbin/main.sh' && grep -q '^syslogd ' '$X/sbin/main.sh' && sh -n '$X/sbin/main.sh' && test \"\$(stat -c %a '$X/sbin/main.sh')\" = 755"
 check "ethernet.sh: DHCP hostname patched, valid shell" bash -c "grep -q 'akam_hostname.sh show' '$X/sbin/ethernet.sh' && ! grep -q IPCamera '$X/sbin/ethernet.sh' && sh -n '$X/sbin/ethernet.sh'"
 check "sbin/ak_rtsp_wrapper.sh 755" test "$(stat -c %a "$X/sbin/ak_rtsp_wrapper.sh")" = 755
-check "LICENSE.dropbear shipped" test -s "$X/local/akam/LICENSE.dropbear"
 for l in mbedtls musl smolrtsp slice99 metalang99 datatype99 interface99; do
     check "LICENSE.$l shipped, 644, listed in MANIFEST" bash -c "[ -s '$X/local/akam/LICENSE.$l' ] && [ \$(stat -c %a '$X/local/akam/LICENSE.$l') = 644 ] && grep -q '^licence: LICENSE.$l ' '$X/local/akam/MANIFEST.txt'"
 done
@@ -136,7 +129,7 @@ check "report: card hook" grep -q '^card hook: *intact' "$O/build_report.txt"
 check "report: unsigned" grep -q '^signature: *none' "$O/build_report.txt"
 check "signature trailer area is erased" bash -c "[ \"\$(tail -c 4096 '$IMG' | LC_ALL=C tr -d '\\377' | wc -c)\" -eq 0 ]"
 check "no private key / host key in image" bash -c "! grep -rlE 'PRIVATE KEY' '$X' && [ -z \"\$(find '$X' -name '*_host_key*' -o -name 'authorized_keys*')\" ]"
-check "fixture tree not modified" test ! -e "$FIXTURE/sbin/akam_ssh.sh"
+check "fixture tree not modified" test ! -e "$FIXTURE/sbin/akam_lockdown.sh"
 check "no temp dirs left in /tmp by the build" bash -c "! ls /tmp/rt_check >/dev/null 2>&1"
 
 echo "== 2. reproducible content"
@@ -186,13 +179,13 @@ check "gate: clear message" grep -q 'time64 check failed on the installed binari
 check "override: stub build accepted" with_app "$FIXTURE" "$WORK/o5f"
 check "override warning recorded" grep -q 'time64 machine code check SKIPPED' "$WORK/o5f/build_report.txt"
 RA=$REPO/src/ak_rtsp/ak_rtsp
-RD=$REPO/dist/dropbear/dropbearmulti
+RD=$REPO/dist/camera-relay/camera-relay
 if host_arm_gdb >/dev/null 2>&1 && [ -f "$RA" ] && [ -f "$RD" ]; then
-    check "real ak_rtsp + dropbearmulti pass the gate" \
-        with_app "$FIXTURE" "$WORK/o5g" AK_RTSP_BIN="$RA" DROPBEAR_MULTI="$RD" AKAM_ALLOW_UNCHECKED_TIME64=0
-    check "gate ran on the installed files" grep -q 'check_time32: .*bin/dropbearmulti: ok' "$WORK/o5g.log"
+    check "real ak_rtsp + camera-relay pass the gate" \
+        with_app "$FIXTURE" "$WORK/o5g" AK_RTSP_BIN="$RA" CAMERA_RELAY_BIN="$RD" AKAM_ALLOW_UNCHECKED_TIME64=0
+    check "gate ran on the installed files" grep -q 'check_time32: .*bin/camera-relay: ok' "$WORK/o5g.log"
 else
-    echo "  skip - needs gdb, src/ak_rtsp/ak_rtsp and dist/dropbear/dropbearmulti"
+    echo "  skip - needs gdb, src/ak_rtsp/ak_rtsp and dist/camera-relay/camera-relay"
 fi
 
 echo "== 6. service.sh without telnet/ftp lines"

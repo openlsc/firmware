@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Reproduce the Debian 12 / Ubuntu 24.04 container test: install exactly what check_host.sh asks
-# for, then bootstrap -> make -> build_dropbear -> check_time32 -> local_check.
+# for, then bootstrap -> make -> check_time32 -> local_check.
 # Usage: tools/ci/distro_check.sh [--engine docker|podman] [image ...]
 #        default images: debian:12 ubuntu:24.04
 # The committed state of HEAD is cloned into a temp dir and mounted read-only; the containers
@@ -54,9 +54,8 @@ echo "== bootstrap"; tools/build/bootstrap.sh >/tmp/bs.log 2>&1 && echo OK || { 
 . tools/build/env.sh || true
 echo "== make"
 (cd src/ak_rtsp && make >/tmp/make.log 2>&1 && echo "OK warnings=$(grep -c 'warning:' /tmp/make.log)" || { echo FAIL; tail -5 /tmp/make.log; })
-echo "== dropbear"; tools/dropbear/build_dropbear.sh >/tmp/db.log 2>&1 && echo OK || { echo FAIL; tail -5 /tmp/db.log; }
 echo "== time32 gate"
-tools/build/check_time32.sh --require-263 src/ak_rtsp/ak_rtsp dist/dropbear/dropbearmulti 2>&1 | sed 's/(.*//'
+tools/build/check_time32.sh --require-263 src/ak_rtsp/ak_rtsp 2>&1 | sed 's/(.*//'
 echo "== local_check"; tools/ci/local_check.sh >/tmp/lc.log 2>&1; grep -E 'FAIL|SKIP' /tmp/lc.log | head -10; tail -1 /tmp/lc.log
 INNER
 

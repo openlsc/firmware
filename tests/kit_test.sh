@@ -47,11 +47,9 @@ rc_is() {
 
 # --- stubs ----------------------------------------------------------------------------
 S=$WORK/stub
-mkdir -p "$S/smol/build/_deps" "$S/db"
+mkdir -p "$S/smol/build/_deps"
 printf '#!/bin/sh\necho stub ak_rtsp\n' >"$S/ak_rtsp"
 printf '#!/bin/sh\necho stub flash_tool\n' >"$S/flash_tool"
-printf '#!/bin/sh\necho stub dropbearmulti\n' >"$S/db/dropbearmulti"
-printf 'Dropbear stub licence\n' >"$S/db/LICENSE.dropbear"
 mkdir -p "$S/relay"
 printf '#!/bin/sh\necho stub camera-relay\n' >"$S/relay/camera-relay"
 printf '#!/bin/sh\necho stub akam-verify\n' >"$S/akam-verify"; chmod 755 "$S/akam-verify"
@@ -65,11 +63,11 @@ printf 'musl stub\n' >"$S/COPYRIGHT"
 printf 'zig stub\n' >"$S/ZIGLICENSE"
 printf '#!/bin/sh\nexit 0\n' >"$S/gate_ok"
 printf '#!/bin/sh\necho "forbidden syscall 403" >&2\nexit 1\n' >"$S/gate_bad"
-chmod 755 "$S"/ak_rtsp "$S"/flash_tool "$S/db/dropbearmulti" "$S/relay/camera-relay" "$S"/gate_ok "$S"/gate_bad
+chmod 755 "$S"/ak_rtsp "$S"/flash_tool "$S/relay/camera-relay" "$S"/gate_ok "$S"/gate_bad
 
 MODEL=lsc-indoor-1080p-ak3918
 export AKAM_KIT_NO_BUILD=1 AKAM_KIT_ALLOW_DIRTY=1 AKAM_KIT_VERSION=test1
-export AK_RTSP_BIN=$S/ak_rtsp FLASH_TOOL_BIN=$S/flash_tool DROPBEAR_MULTI=$S/db/dropbearmulti CAMERA_RELAY_BIN=$S/relay/camera-relay AKAM_VERIFY_BIN=$S/akam-verify
+export AK_RTSP_BIN=$S/ak_rtsp FLASH_TOOL_BIN=$S/flash_tool CAMERA_RELAY_BIN=$S/relay/camera-relay AKAM_VERIFY_BIN=$S/akam-verify
 export SMOLRTSP_DIR=$S/smol MUSL_COPYRIGHT=$S/COPYRIGHT ZIG_LICENSE=$S/ZIGLICENSE
 export AKAM_KIT_CHECK_TIME32=$S/gate_ok
 export SOURCE_DATE_EPOCH=1700000000
@@ -90,16 +88,16 @@ K=$WORK/x/akam-kit-$MODEL-test1
 check "MANIFEST has kit_format, version, gate and date" bash -c "
     grep -qx kit_format=1 '$K/MANIFEST.txt' && grep -qx akam_version=test1 '$K/MANIFEST.txt' &&
     grep -qx time64_gate=pass '$K/MANIFEST.txt' && grep -qx 'built_utc=2023-11-14T22:13:20Z' '$K/MANIFEST.txt'"
-check "MANIFEST lists flash_tool, ak_rtsp and dropbearmulti with modes" bash -c "
+check "MANIFEST lists flash_tool and ak_rtsp with modes, no symlink" bash -c "
     grep -qE '^file [0-9a-f]{64} 755 bin/flash_tool\$' '$K/MANIFEST.txt' &&
     grep -qE '^file [0-9a-f]{64} 755 bin/ak_rtsp\$' '$K/MANIFEST.txt' &&
     grep -qE '^file [0-9a-f]{64} 644 overlay/local/_ht_process.ini\$' '$K/MANIFEST.txt' &&
-    grep -qx 'link dropbearmulti 777 overlay/bin/dropbear' '$K/MANIFEST.txt'"
+    ! grep -q '^link ' '$K/MANIFEST.txt'"
 check "kit holds only our top-level directories" bash -c "
     [ \"\$(LC_ALL=C ls '$K' | tr '\n' ' ')\" = 'MANIFEST.txt SHA256SUMS SOURCES.txt bin licenses overlay patches scripts supported_hardware.txt ' ]"
 check "no image, squashfs or dump in the kit" bash -c "! find '$K' -iname '*.squashfs' -o -iname '*.img' -o -iname 'app_*' | grep -q ."
 check "wrapper, akam_*.sh, hwcheck and flash scripts present" bash -c "
-    cd '$K' && test -x overlay/sbin/ak_rtsp_wrapper.sh && test -x overlay/sbin/akam_ssh.sh &&
+    cd '$K' && test -x overlay/sbin/ak_rtsp_wrapper.sh &&
     test -x overlay/sbin/akam_lockdown.sh && test -x overlay/sbin/akam_rtsp_auth.sh && test -x overlay/sbin/akam_hostname.sh && test -x overlay/sbin/akam_debug.sh && test -x overlay/sbin/akam_onvif.sh && test -x overlay/sbin/akam_net.sh && test -x overlay/sbin/akam_ntp.sh && test -x overlay/sbin/akam_mqtt.sh && test -x scripts/hwcheck/akam_hwcheck.sh &&
     test -x scripts/flash/flash_guard.sh && test -x patches/patch_service_sh.sh"
 
@@ -179,8 +177,8 @@ tamper extra bash -c "echo hi >extra.txt"
 check "extra file: fail" vt extra
 tamper missing bash -c "rm licenses/LICENSE.zig"
 check "missing file: fail" vt missing
-tamper link bash -c "ln -sf ../../bin/ak_rtsp overlay/bin/dropbear"
-check "symlink retargeted: fail" vt link
+tamper link bash -c "mkdir -p overlay/bin && ln -sf ../../bin/ak_rtsp overlay/bin/extra"
+check "symlink added: fail" vt link
 tamper fmt bash -c "sed -i 's/^kit_format=1/kit_format=2/' MANIFEST.txt && sha256sum \$(find . -type f ! -name SHA256SUMS | sort | sed 's|^\./||') >SHA256SUMS"
 check "unsupported kit_format: fail" vt fmt
 check "  ... says so" grep -q 'kit_format 2 is not supported' "$WORK/last.out"
@@ -339,7 +337,7 @@ drift_check() {
         esac
     done <"$REPO/tools/release/image_files.txt"
     # binaries and licences: built from variables, compared by name
-    for f in bin/ak_rtsp bin/dropbearmulti bin/camera-relay bin/flash_tool bin/akam-verify; do
+    for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify; do
         echo "$f" >>"$want"
         { cmp -s "$P/$f" "$K/$f" && [ "$(stat -c %a "$P/$f")" = "$(stat -c %a "$K/$f")" ]; } || { echo "$f differs between image and kit"; rc=1; }
     done

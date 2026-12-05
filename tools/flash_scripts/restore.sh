@@ -11,7 +11,7 @@
 # WiFi/camera/ISP drivers are active corrupts the write via DMA contention
 # with the SPI-NOR controller.
 
-# Refuse to write APP from a context that depends on it (SSH, running from /usr).
+# Refuse to write APP from a context that depends on it (an SSH session, running from /usr).
 # No dirname: the bare UART init=/bin/sh rootfs has no dirname (it lives in the APP).
 case "$0" in */*) _g="${0%/*}/flash_guard.sh" ;; *) _g="./flash_guard.sh" ;; esac
 if [ -r "$_g" ]; then

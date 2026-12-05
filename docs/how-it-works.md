@@ -55,7 +55,7 @@ The installer compares the camera's whole partition table with this one and refu
 | `cmdserver`, `msgserver` | **Kept.** Local helpers, not cloud programs; removing them stalls the boot |
 | Kernel, drivers (`ak_isp`, `sensor_gc20c3`, `ak_pcm`, Wi-Fi), hardware watchdog | Stock, untouched |
 
-Akam adds to the image: `ak_rtsp` (about 130 KB), Dropbear SSH (about 210 KB) and a handful of small shell scripts.
+Akam adds to the image: `ak_rtsp` (about 130 KB) plus a handful of small shell scripts, plus the `camera-relay` client.
 The vendor files in the image come from **your own backup** at build time.
 
 ## Boot sequence
@@ -64,7 +64,7 @@ The vendor files in the image come from **your own backup** at build time.
 2. Stock scripts mount `APP` on `/usr` and `CONFIG` on `/etc/config`, load the sensor, ISP, encoder and audio
    drivers, and run the (patched) `service.sh`.
 3. The stock `watchdog` reads `_ht_process.ini`, starts `ak_rtsp_wrapper.sh` and feeds the hardware watchdog.
-4. The wrapper sets the host name, starts the helpers in the background (SSH, Telnet/FTP lockdown, Wi-Fi supervisor,
+4. The wrapper sets the host name, starts the helpers in the background (Telnet/FTP lockdown, Wi-Fi supervisor,
    optional NTP), brings up Wi-Fi and DHCP, then runs `ak_rtsp`. A crash is restarted with a growing delay.
 5. `ak_rtsp` starts the ISP, video encoder, audio, optional ONVIF and MQTT, and the RTSP server on port 554. A failure
    of audio, ONVIF or MQTT never stops the video.
@@ -117,23 +117,24 @@ dynamic tuning (white balance is a fixed, hand-calibrated set of gains). Improve
 
 All Akam settings live in `/etc/config/akam/` (directory mode 0700, files mode 0600, atomic writes). A missing file
 means the built-in default, so a fresh camera has no settings files. The table of files is in
-[architecture, section 9](../specs/architecture.md#9-persistent-configuration). SSH keys are in
-`/etc/config/dropbear/`, Wi-Fi in `/etc/config/wpa_supplicant.conf`.
+[architecture, section 9](../specs/architecture.md#9-persistent-configuration). Wi-Fi is in
+`/etc/config/wpa_supplicant.conf`.
 
 A backup of `CONFIG` therefore contains your Wi-Fi password and the video password: keep backups private.
 
 ## Security model
 
-- **SSH:** key only (ed25519), no passwords, root only. No key is ever put in the image: keys come from the microSD
-  card at the first boot or from a later change over SSH. [Procedures](manual/ssh-and-lockdown.md).
+- **No remote shell:** the image ships no SSH server, and Telnet and FTP are closed. A root shell is only on the UART
+  console or on the maintenance telnet (port 24, while a card carrying `AKAM_MAINTENANCE` is in the camera).
+  [Procedures](manual/lockdown.md).
 - **Telnet and FTP:** disabled twice, at build time and by a helper that closes them if anything starts them.
 - **Control port 8091:** has no login, so it is read-only from the network. Writes are accepted from the camera itself
-  (loopback, used by the SSH helper scripts). **Debug mode** (`./akam debug on`, 60 minutes by default, RAM only)
+  (loopback, used by the helper scripts). **Debug mode** (`./akam debug on`, 60 minutes by default, RAM only)
   temporarily lets the network write.
 - **RTSP and ONVIF:** one optional user and password (Digest). Talk needs it.
 - **Maintenance flag:** a microSD card holding `AKAM_MAINTENANCE` can run code as root at boot. Treat the card slot as
   physical access.
-- **Network:** never expose ports 22, 554 or 8091 to the Internet. Use a VPN. [Advice](using_akam.md#security-notes).
+- **Network:** never expose ports 554 or 8091 to the Internet. Use a VPN. [Advice](using_akam.md#security-notes).
 
 ## The clock bug (time64)
 
@@ -151,7 +152,9 @@ image. The software `reboot` is unreliable on this hardware, so you unplug and r
 
 ## Updates and restore
 
-- **Update (Akam to Akam):** `./akam update` flashes the new APP image over SSH from RAM, with read-back verification.
+- **Update (Akam to Akam):** the signed network update (`akam-ota`) writes the new APP image from RAM, only the blocks
+  that differ, with read-back verification; or a flash from the UART or maintenance telnet shell with
+  `install_with_flash_tool.sh`. [Details](manual/flash-and-restore.md#reflashing-from-the-running-camera-without-uart).
 - **Restore to stock:** from your own backup, `./akam restore` writes the stock APP back. It has never been rehearsed on
   a camera, so treat it as likely but not guaranteed.
 - **Recovery** if the camera does not boot or has no network: the maintenance microSD card, then the UART shell, then

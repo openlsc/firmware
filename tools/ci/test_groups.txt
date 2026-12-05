@@ -3,7 +3,6 @@
 # new test must be classified here (native = compiles and runs C code of src/ or tests/native/ with the host
 # compiler or the pinned Zig; shell = everything else, including camera-side ash and kit scripts).
 native ae_log_test.sh
-shell akam_authkeys_test.sh
 shell akam_debug_test.sh
 shell akam_mqtt_test.sh
 shell akam_net_test.sh
@@ -15,7 +14,6 @@ native akam_fetch_test.sh
 native wifi_change_test.sh
 shell akam_wifi_apply_test.sh
 shell akam_onvif_test.sh
-native akam_talk_test.sh
 native audio_out_test.sh
 native audio_sup_test.sh
 native audio_vad_test.sh
@@ -26,7 +24,6 @@ shell build_from_kit_test.sh
 native control_test.sh
 native cred_test.sh
 native ctl_sys_test.sh
-shell dropbear_patch_test.sh
 shell first_boot_sd_test.sh
 shell flash_guard_test.sh
 native g711_test.sh
@@ -60,7 +57,6 @@ native pace_compose_test.sh
 shell preflight_test.sh
 native preroll_test.sh
 lint readme_links_test.sh
-shell reflash_ssh_test.sh
 native rtp_clock_test.sh
 native rtp_in_test.sh
 shell rtsp_auth_cmd_test.sh
@@ -73,7 +69,6 @@ native rtsp_sdp_test.sh
 shell sd_card_test.sh
 native sha1_test.sh
 native soap_test.sh
-shell ssh_init_test.sh
 shell stock_capture_pack_test.sh
 shell stock_capture_parse_test.sh
 shell stock_capture_script_test.sh
@@ -82,7 +77,6 @@ native swdog_test.sh
 native talk_test.sh
 native time32_shim_test.sh
 native tx_pace_test.sh
-shell upgrade_from_camyn_test.sh
 native verify_test.sh
 native video_apply_test.sh
 native video_cfg_test.sh

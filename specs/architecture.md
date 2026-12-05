@@ -67,15 +67,14 @@ Files added to the image (the single list is `tools/release/image_files.txt`):
 | Image path | Mode | Source |
 |---|---|---|
 | `bin/ak_rtsp` | 755 | `src/ak_rtsp` (stripped) |
-| `bin/dropbearmulti`, links `bin/dropbear`, `bin/dropbearkey` | 755 | `tools/dropbear` (Dropbear 2026.94) |
 | `sbin/ak_rtsp_wrapper.sh` | 755 | `tools/firmware_patch_templates/` |
-| `sbin/akam_ssh.sh`, `akam_lockdown.sh`, `akam_net.sh`, `akam_ntp.sh`, `akam_hostname.sh` | 755 | same |
+| `sbin/akam_lockdown.sh`, `akam_net.sh`, `akam_ntp.sh`, `akam_hostname.sh` | 755 | same |
 | `sbin/akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_onvif.sh`, `akam_mqtt.sh` | 755 | same |
 | `local/_ht_process.ini` | 644 | same |
 | `local/akam/LICENSE.*`, `MANIFEST.txt` | 644 | licence texts and build record |
 
-No key of any kind is put in the image. SSH keys come from the microSD card or from a later change over SSH
-([network-time-security.md](network-time-security.md)).
+No private key of any kind is put in the image, and it ships no SSH server: a root shell is only on the UART console or
+the maintenance telnet ([network-time-security.md](network-time-security.md)).
 
 ## 4. Boot chain and service start
 
@@ -98,8 +97,8 @@ onvif = 0
    1. Respawn backoff (section 6).
    2. `akam_hostname.sh apply` (kernel host name), then reads the effective name for DHCP (`akam` when the helper
       fails).
-   3. Background helpers, each detached with output discarded and its exit status ignored: `akam_ssh.sh start`,
-      `akam_lockdown.sh`, `akam_net.sh start`, and `akam_ntp.sh run` only when `/etc/config/akam/ntp` exists.
+   3. Background helpers, each detached with output discarded and its exit status ignored:
+      `akam_lockdown.sh`, `akam_net.sh start`, `akam_relay.sh start`, and `akam_ntp.sh run` only when `/etc/config/akam/ntp` exists.
       A helper can never delay or break `ak_rtsp`; each has an anti-duplicate guard (lock directory in `/tmp`).
    4. Wi-Fi bring-up when `/etc/config/wpa_supplicant.conf` exists and no `wpa_supplicant` runs:
       `wpa_supplicant -Dnl80211 -i wlan0 -c /etc/config/wpa_supplicant.conf -B`, then
@@ -118,7 +117,6 @@ onvif = 0
 | `ak_rtsp klog` | Filtered kernel log forwarder (replaces `klogd`) |
 | `watchdog` (`/usr/bin/watchdog`) | Stock. Feeds the hardware watchdog and respawns the wrapper. Akam never touches it |
 | `ak_rtsp_wrapper.sh` / `ak_rtsp` | Video, audio, control, optional ONVIF and MQTT |
-| `dropbear` | SSH on port 22 |
 | `wpa_supplicant`, `udhcpc` | Wi-Fi and DHCP |
 | `akam_lockdown.sh`, `akam_net.sh`, optional `akam_ntp.sh` | Background helpers |
 | `cmdserver`, `msgserver` | Stock local IPC (no network listener) |
@@ -179,7 +177,7 @@ Status: stall exit is in the flashed image; no real stall was ever seen. Host-te
   garbage. `src/common/time32_shim.c` redefines `clock_gettime`, `__clock_gettime`, `timerfd_settime/gettime` and
   `timerfd_create` with the 32-bit syscalls (263 for `clock_gettime`). It is linked into every binary Akam ships.
   `tools/build/check_time32.sh` disassembles the `.text` section and fails the build if any of syscalls
-  403, 405, 408, 409, 410, 411 or 417 is issued. Dropbear carries a patch that takes monotonic time from kernel ticks.
+  403, 405, 408, 409, 410, 411 or 417 is issued.
 - ONVIF WS-Security freshness (5 minutes) is only enforced when the wall clock is 2024 or later.
 
 ## 9. Persistent configuration
@@ -210,8 +208,6 @@ Other persistent paths:
 | Path | Content |
 |---|---|
 | `/etc/config/wpa_supplicant.conf` | Wi-Fi credentials (stock location, shared with the vendor scripts) |
-| `/etc/config/dropbear/dropbear_ed25519_host_key`, `authorized_keys` | SSH host key and client keys (0600, directory 0700) |
-| `/etc/config/dropbear/.card_keys_hash` | MD5 of the last imported card key list |
 
 A CONFIG backup therefore contains the Wi-Fi password, the RTSP HA1 and the clear-text ONVIF password. Backups MUST be
 kept private.
@@ -221,12 +217,9 @@ kept private.
 | Path | Content | Cap |
 |---|---|---|
 | `/tmp/akam_respawn`, `/tmp/akam_wrapper.log` | Respawn state, wrapper log | 100 lines, trimmed to 50 |
-| `/tmp/akam_ssh.log` | SSH helper and Dropbear (`-E`) log | 100 lines or 64 KiB, trimmed to 50 |
 | `/tmp/akam_net.log`, `/tmp/akam_ntp.log` | Wi-Fi supervisor, NTP helper | 100 lines, trimmed to 50 |
 | `/tmp/akam_image` | RAM-only image-quality switches | hand edited |
-| `/tmp/akam_home` | Private root HOME that holds a copy of `authorized_keys` | tiny |
 | `/tmp/akam_maintenance` | Marker: the maintenance flag was seen at boot | empty |
-| `/tmp/akam_reflash/` | Work directory of an over-SSH flash | image plus tools, about 6 MB |
 | `/tmp/isp_live/isp_blocks.bin` | ISP dump from `img.dump` | about 110 KiB |
 | `/tmp/sensor_isp.conf` | Sensor ISP tuning file, copied at boot | 282 KB |
 
@@ -241,7 +234,7 @@ history).
 - The tee never blocks any thread. The pipe write end is non-blocking; the console is written through a private
   non-blocking file description, or a zero-timeout `poll` guard. A line that cannot be written is dropped and counted
   (`log.dropped`).
-- Logs never contain passwords, HA1 values, SSH key material, `Authorization` headers or user names typed by clients.
+- Logs never contain passwords, HA1 values, private key material, `Authorization` headers or user names typed by clients.
   Request URIs have any `user:pass@` replaced by `***@`.
 - Kernel log filter (`ak_rtsp klog`): drops known noise (the vendor LED driver prints a line per brightness write),
   collapses a message repeated within 60 s into one summary line ("message repeated N times"), compares messages after

@@ -20,15 +20,13 @@
 #     pauses the killing, removing it (or deleting the file) resumes it at the
 #     next round, so telnet/ftp cannot outlive the card.
 #     Mount point: the flag sits at the ROOT of the microSD, which the stock
-#     firmware mounts on /mnt. akam_ssh.sh reads its provisioning files from
-#     the akam/ subdirectory of the same card (AKAM_SD_DIR, /mnt/akam): both
-#     assume the same /mnt mount point, to be confirmed together on hardware.
+#     firmware mounts on /mnt.
 #   - otherwise, each round: take one `ps` snapshot and SIGTERM (then SIGKILL on
 #     the next round if the pid is still there) every process whose command
 #     line has a token whose basename is telnetd, utelnetd, ftpd, bftpd,
 #     vsftpd, or one of the SD-hook respawn scripts (telnet.sh, hack.sh).
 #     The respawn scripts are killed first so they cannot restart a daemon.
-#   - NEVER touches ak_rtsp, dropbear, wpa_supplicant, cmdserver, msgserver,
+#   - NEVER touches ak_rtsp, wpa_supplicant, cmdserver, msgserver,
 #     akam_* (exclusion list checked before anything else), nor itself.
 #   - no pkill/killall (not guaranteed on the target BusyBox); only ps + kill.
 #   - never opens or listens on a network socket.
@@ -41,9 +39,6 @@
 #     a restart after a network reconnect is always caught. The loop only ends
 #     when the maintenance flag appears or the process is signalled.
 #     AKAM_SLOW_ROUNDS>=0 bounds it (used by the tests only).
-#   - Dropbear respawn: every slow round, akam_ssh.sh start is launched fully
-#     detached (it has its own anti-duplicate guard and is a no-op when dropbear
-#     runs), so a dead dropbear comes back within ~60 s. Never waited for.
 #   Cost: one sleeping sh plus one `ps` fork per round (~0.2 per second in the
 #     fast phase, ~0.017 per second after). RAM cost to be measured on hardware.
 #
@@ -53,7 +48,6 @@
 
 AKAM_ROOT=${AKAM_ROOT:-}
 TMP_DIR=${AKAM_TMP_DIR:-$AKAM_ROOT/tmp}
-SSH_HELPER=${AKAM_SSH_HELPER:-$AKAM_ROOT/usr/sbin/akam_ssh.sh}
 FLAG=${AKAM_MAINT_FLAG:-$AKAM_ROOT/mnt/AKAM_MAINTENANCE}
 # Deprecated alias (former name of the flag), honoured for one release only.
 LEGACY_FLAG=${AKAM_MAINT_FLAG_LEGACY-$AKAM_ROOT/mnt/CAMYN_MAINTENANCE}
@@ -67,8 +61,8 @@ LOCKDIR=$TMP_DIR/akam_lockdown.lock
 TERMED=' '
 
 # RAM logs must not grow (G09): /tmp is RAM on this camera. cap_log FILE trims a log IN PLACE to its last 50 lines when it
-# passes 100 lines or 64 KiB (the inode stays: Dropbear keeps /tmp/akam_ssh.log open with O_APPEND). Run on our own log
-# at every line, and on every /tmp/akam_*.log once a round, so the SSH log that Dropbear fills by itself is kept in check too.
+# passes 100 lines or 64 KiB (the inode stays: a writer may keep the log open with O_APPEND). Run on our own log
+# at every line, and on every /tmp/akam_*.log once a round, so logs that other helpers fill are kept in check too.
 LOG_MAX_LINES=100
 LOG_MAX_BYTES=65536
 LOG_KEEP_LINES=50
@@ -101,7 +95,7 @@ classify() {
     for _tok in $1; do
         _b=${_tok##*/}
         case "$_b" in
-            ak_rtsp* | dropbear* | wpa_supplicant* | cmdserver | msgserver | akam_*)
+            ak_rtsp* | wpa_supplicant* | cmdserver | msgserver | akam_*)
                 echo protect
                 return 0
                 ;;
@@ -144,12 +138,6 @@ EOF
 # the SD flag itself is still honoured while the card is mounted.
 maintenance() {
     [ -e "$MARK" ] || [ -e "$FLAG" ] || { [ -n "$LEGACY_FLAG" ] && [ -e "$LEGACY_FLAG" ]; }
-}
-
-# Detached, output discarded, never waited for: cannot block the loop.
-respawn_ssh() {
-    [ -x "$SSH_HELPER" ] || return 0
-    ( "$SSH_HELPER" start </dev/null >/dev/null 2>&1 & )
 }
 
 round() {
@@ -216,7 +204,6 @@ main() {
     _i=0
     while [ "$SLOW_ROUNDS" -lt 0 ] || [ "$_i" -lt "$SLOW_ROUNDS" ]; do
         guarded_round
-        respawn_ssh
         cap_all_logs
         _i=$((_i + 1))
         sleep "$SLOW_PERIOD"

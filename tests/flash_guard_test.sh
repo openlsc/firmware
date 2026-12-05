@@ -2,7 +2,7 @@
 # Host-side tests for tools/flash_scripts/flash_guard.sh (and its wiring in the
 # flash scripts). Runs under $SH_UNDER_TEST (default: "$AKAM_BUSYBOX sh", else
 # tools/.toolchain/busybox-1.35.0-x86_64/busybox sh if built, else "sh") with a
-# fake /proc/mounts and fake /proc/PID/stat. Nothing here writes any device.
+# fake /proc/mounts. Nothing here writes any device.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -29,15 +29,9 @@ printf 'rootfs / squashfs ro 0 0\n/dev/mtdblock7 /usr squashfs ro,relatime 0 0\n
 printf 'rootfs / squashfs ro 0 0\n/dev/mmcblk0p1 /mnt vfat rw 0 0\n' >"$WORK/mounts_stock"
 printf '/dev/mtdblock6 /usr squashfs ro 0 0\n' >"$WORK/mounts_other"
 
-# Driver: optional fake ancestor chain, then guard on $1 (script) $2 (tool).
+# Driver: guard on $1 (script) $2 (tool).
 cat >"$WORK/driver.sh" <<'DRV'
 . "$FS/flash_guard.sh"
-if [ -n "${FAKE_ANCESTOR:-}" ]; then
-    mkdir -p "$AKAM_PROC_DIR/$$" "$AKAM_PROC_DIR/900" "$AKAM_PROC_DIR/800"
-    echo "$$ (sh) S 800 1 1 0" >"$AKAM_PROC_DIR/$$/stat"
-    echo "800 (my shell) S 900 1 1 0" >"$AKAM_PROC_DIR/800/stat"
-    echo "900 ($FAKE_ANCESTOR) S 1 1 1 0" >"$AKAM_PROC_DIR/900/stat"
-fi
 akam_flash_guard "$1" "${2:-}"
 DRV
 
@@ -45,10 +39,8 @@ DRV
 run() {
     local name=$1 want=$2 mounts=$3 script=$4 tool=$5
     shift 5
-    rm -rf "$WORK/proc"
-    mkdir -p "$WORK/proc"
     env -u SSH_CONNECTION -u SSH_CLIENT -u AKAM_FLASH_I_KNOW -u CAMYN_FLASH_I_KNOW \
-        FS="$FS" AKAM_PROC_MOUNTS="$WORK/$mounts" AKAM_PROC_DIR="$WORK/proc" "$@" \
+        FS="$FS" AKAM_PROC_MOUNTS="$WORK/$mounts" "$@" \
         "${SHCMD[@]}" "$WORK/driver.sh" "$script" "$tool" >"$WORK/out" 2>&1
     local rc=$?
     if [ "$want" = 0 ] && [ $rc -eq 0 ]; then ok "$name"
@@ -64,10 +56,8 @@ run "symlink on SD pointing into /usr, stock mounts: allowed" 0 mounts_stock "$W
 run "stock, SD script: allowed" 0 mounts_stock /mnt/x.sh /mnt/flash_tool
 run "APP on /usr, SD script+tool (UART shell): allowed" 0 mounts_app /mnt/x.sh /mnt/flash_tool
 run "SSH_CONNECTION: refused" 1 mounts_stock /mnt/x.sh /mnt/flash_tool SSH_CONNECTION="1.2.3.4 5 6.7.8.9 22"
-outhas "refusal points to the doc" "never over an SSH session"
+outhas "refusal points to the doc" "flash-and-restore.md"
 run "SSH_CLIENT: refused" 1 mounts_stock /mnt/x.sh "" SSH_CLIENT="1.2.3.4 5 22"
-run "dropbear ancestor: refused" 1 mounts_stock /mnt/x.sh /mnt/flash_tool FAKE_ANCESTOR=dropbear
-run "other ancestor: allowed" 0 mounts_stock /mnt/x.sh /mnt/flash_tool FAKE_ANCESTOR=telnetd
 run "APP on /usr, script under /usr: refused" 1 mounts_app /usr/bin/x.sh /mnt/flash_tool
 run "APP on /usr, tool under /usr: refused" 1 mounts_app /mnt/x.sh /usr/bin/flash_tool
 run "other mtd on /usr, script under /usr: allowed" 0 mounts_other /usr/bin/x.sh ""
@@ -87,7 +77,7 @@ for s in install_with_flash_tool restore restore_full_firmware; do
     d=$WORK/sd_$s
     mkdir -p "$d"
     cp "$FS/$s.sh" "$FS/flash_guard.sh" "$d/"
-    SSH_CONNECTION=x AKAM_PROC_MOUNTS="$WORK/mounts_stock" AKAM_PROC_DIR="$WORK/proc" \
+    SSH_CONNECTION=x AKAM_PROC_MOUNTS="$WORK/mounts_stock" \
         "${SHCMD[@]}" "$d/$s.sh" >"$WORK/out" 2>&1
     rc=$?
     if [ $rc -ne 0 ] && grep -q "refusing to write the APP" "$WORK/out"; then ok "$s.sh guarded"
@@ -113,7 +103,7 @@ if [ "${#SHCMD[@]}" -gt 1 ]; then
         d=$WORK/sd_$s
         cp "$FS/flash_guard.sh" "$d/"
         (cd "$d" && env -i PATH="$RB" SSH_CONNECTION=x AKAM_PROC_MOUNTS="$WORK/mounts_stock" \
-            AKAM_PROC_DIR="$WORK/proc" "${SHCMD[0]}" sh "./$s.sh" >"$WORK/out" 2>&1)
+            "${SHCMD[0]}" sh "./$s.sh" >"$WORK/out" 2>&1)
         rc=$?
         if [ $rc -ne 0 ] && grep -q "refusing to write the APP" "$WORK/out"; then ok "$s.sh: guard loads without dirname (rootfs applets only)"
         else ko "$s.sh: guard loads without dirname (rc=$rc)"; sed 's/^/      | /' "$WORK/out"; fi

@@ -1,7 +1,7 @@
 #!/bin/sh
 # akam_debug.sh -- allow writes (SET) on the control port 8091 from the network, for a while.
 #
-# Installed as /usr/sbin/akam_debug.sh (mode 755). Run it over SSH, as root:
+# Installed as /usr/sbin/akam_debug.sh (mode 755). Run it in a shell on the camera, as root:
 #   akam_debug.sh on [MINUTES]    remote writes allowed; default 60 minutes, 1 to 1440
 #   akam_debug.sh off             read-only again, at once
 #   akam_debug.sh status          "debug on, N s left" or "debug off"
@@ -9,7 +9,7 @@
 #
 # Port 8091 is read-only for every client that is not on the camera itself: LIST, GET and the
 # metrics work for everyone, SET/SAVE/RESET from the network answer "ERR read-only mode, see
-# akam_debug.sh". Commands sent from the camera (127.0.0.1: SSH helpers such as ./akam led) always
+# akam_debug.sh". Commands sent from the camera (127.0.0.1: local helpers such as akam_mqtt.sh) always
 # work. This script turns on a RAM-only flag in ak_rtsp (never saved, off at every start of ak_rtsp
 # and at reboot, off by itself after the delay, measured with a monotonic clock) that lets the
 # network write too: for example the PC tuning tool. It talks to ak_rtsp with its own multi-call

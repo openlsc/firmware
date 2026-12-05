@@ -21,14 +21,14 @@ the firmware version, plain semver, without a prefix; `get-kit` depends on that 
 
 | Path in the kit | Content |
 |---|---|
-| `bin/ak_rtsp`, `bin/dropbearmulti`, `bin/flash_tool` | Stripped ARM binaries (static musl, built with the pinned Zig). Exactly these three |
-| `overlay/` | Files copied into the APP tree: `sbin/ak_rtsp_wrapper.sh`, `sbin/akam_*.sh`, `local/_ht_process.ini`, links `bin/dropbear`, `bin/dropbearkey` |
+| `bin/ak_rtsp`, `bin/akam-verify`, `bin/camera-relay`, `bin/flash_tool` | Stripped ARM binaries (static musl, built with the pinned Zig). Exactly these four |
+| `overlay/` | Files copied into the APP tree: `sbin/ak_rtsp_wrapper.sh`, `sbin/akam_*.sh`, `local/_ht_process.ini`, `bin/akam-ota`, `local/akam/keys/release.pub` (no links) |
 | `patches/` | `patch_service_sh.sh`, `patch_ethernet_hostname.sh` (host tools run at image build time) |
 | `scripts/flash/` | The tracked scripts of `tools/flash_scripts/` (flash and restore helpers) |
 | `scripts/hwcheck/akam_hwcheck.sh` | The read-only hardware check |
-| `licenses/` | `LICENSE.akam`, `THIRD_PARTY_NOTICES.md`, Dropbear, musl, Zig, SmolRTSP and its four dependencies |
+| `licenses/` | `LICENSE.akam`, `THIRD_PARTY_NOTICES.md`, Mbed TLS, musl, Zig, SmolRTSP and its four dependencies |
 | `supported_hardware.txt` | The registry entry of the kit's model (`tools/release/models/<model>.txt`): validated, reported and untested stock firmware fingerprints |
-| `SOURCES.txt` | Source offer: repository, source commit, pinned third-party inputs and Dropbear patches with hashes |
+| `SOURCES.txt` | Source offer: repository, source commit, pinned third-party inputs with hashes |
 | `MANIFEST.txt` | Build record (below) |
 | `SHA256SUMS` | Inner list: every file except `MANIFEST.txt` |
 
@@ -55,8 +55,9 @@ installer and a kit; the model decides which camera a kit is for.
 
 ### Build gates
 
-- `ak_rtsp`, `flash_tool` are rebuilt from clean; `dropbearmulti` is rebuilt with `tools/dropbear/build_dropbear.sh`.
-- **time64 gate** (blocking): `tools/build/check_time32.sh --require-263` on `ak_rtsp` and `dropbearmulti`. If it fails no
+- `ak_rtsp`, `flash_tool` and `akam-verify` are rebuilt from clean; `camera-relay` is rebuilt with
+  `tools/camera_relay/build_camera_relay.sh`.
+- **time64 gate** (blocking): `tools/build/check_time32.sh --require-263` on `ak_rtsp` and `camera-relay`. If it fails no
   kit is written. See [architecture.md](architecture.md) section 8.
 - The tree MUST be clean (no uncommitted and no untracked file) and on the commit to release. Anything else
   (`AKAM_KIT_ALLOW_DIRTY`, `--no-build`, a gate override) yields `kit_grade=test`.
@@ -88,7 +89,7 @@ camera's recorded model (or `--model`); without `--version` the newest firmware 
 1. The tarball's sha256 matches its line in `SHA256SUMS`.
 2. `SHA256SUMS.sig` verifies against `allowed_signers`. An **invalid** signature always fails. No signature fails too unless
    `--allow-unsigned` is given (a loud warning is printed either way).
-3. The archive is listed first (only regular files, directories and the two Dropbear links; names limited to
+3. The archive is listed first (only regular files and directories, no symlinks at all; names limited to
    `A-Z a-z 0-9 . _ + - /`; no absolute or `..` paths; no duplicates; sane modes and total size), then extracted into a
    private temporary directory, and checked as in directory mode. The tarball is copied there first, so what is hashed,
    listed and extracted is one and the same file.
@@ -125,7 +126,7 @@ A model file has header lines `key=value` (`supported_hardware_format=1`, `model
 
 | Status | Meaning |
 |---|---|
-| `validated` | An image built for this exact fingerprint was flashed and ran on real hardware (boot, SSH, RTSP, Telnet off) |
+| `validated` | An image built for this exact fingerprint was flashed and ran on real hardware (boot, RTSP, Telnet off) |
 | `reported` | Someone else reported it working; not reproduced |
 | `untested` | May or may not work; the tool warns and asks for an explicit yes |
 
@@ -187,8 +188,8 @@ A published release is never modified: a problem means a new version. Never atta
 ### Pinned toolchain
 
 `tools/build/deps.lock` pins, with URL and SHA-256: Zig 0.14.1 (linux x86-64 and aarch64), SmolRTSP (commit
-`8ae3b5115f7a`) and its four dependencies (Slice99, Metalang99, Datatype99, Interface99), Dropbear 2026.94 (tag commit
-`28216cd9af82`), BusyBox for host-side camera-script tests, and the exact Go release `GO_VERSION` (1.27.4) used for the
+`8ae3b5115f7a`) and its four dependencies (Slice99, Metalang99, Datatype99, Interface99), Mbed TLS 3.6.8 (for the
+camera relay client), BusyBox for host-side camera-script tests, and the exact Go release `GO_VERSION` (1.27.4) used for the
 assistant. `tools/build/bootstrap.sh` installs them into `tools/.toolchain/` (git-ignored). Release builds refuse any other
 Go version.
 
@@ -220,5 +221,5 @@ not used.
 ## 7. Tests
 
 `tests/kit_test.sh`, `release_test.sh`, `publish_test.sh` (a fake `gh`), `build_from_kit_test.sh`, `build_firmware_test.sh`, `bootstrap_test.sh`,
-`dropbear_patch_test.sh`, `time32_shim_test.sh`, `assistant_test.sh` (six targets, size, reproducibility on two targets),
+`time32_shim_test.sh`, `assistant_test.sh` (six targets, size, reproducibility on two targets),
 `readme_links_test.sh`.

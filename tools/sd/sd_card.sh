@@ -9,7 +9,7 @@
 #       mounts = comma list of partition:mountpoint (empty when nothing is mounted).
 #   prepare --mode backup|first-boot|flash-files --device /dev/sdX [options]
 #       backup       toolkit payload (telnet 24, OFFLINE=1, wifi.conf, entrypoint lock, hack.sh hook, dump.done)
-#       first-boot   backup payload + AKAM_MAINTENANCE + akam/authorized_keys   (needs --pubkey FILE)
+#       first-boot   backup payload + AKAM_MAINTENANCE (keeps the toolkit telnet on the first Akam boot)
 #       flash-files  ADDS the flash files to a card already prepared (no wipe, no ERASE prompt):
 #                    custom_firmware/<image>, flash_tool, install_with_flash_tool.sh, flash_guard.sh,
 #                    preflight_check.sh, restore.sh, akam_hwcheck.sh, original_firmware/mtdblock7.bin
@@ -79,20 +79,6 @@ tree_hash() { # DIR: sha256 over the C-locale sorted file list
     (cd "$1" && find . -type f | LC_ALL=C sort | LC_ALL=C xargs sha256sum | sha256sum) | cut -d' ' -f1
 }
 
-check_pubkey() { # FILE: one ed25519 public key line
-    local f=$1 kt="" kb=""
-    [ -f "$f" ] || die "public key not found: $f"
-    [ "$(grep -c '' "$f")" -le 1 ] || die "$f must hold exactly one key line"
-    read -r kt kb _ <"$f" || true
-    [ "$kt" = ssh-ed25519 ] || die "$f is not an ssh-ed25519 public key"
-    case "$kb" in
-        *[!A-Za-z0-9+/]*) die "$f: key blob has unexpected characters" ;;
-        AAAAC3NzaC1lZDI1NTE5*) ;;
-        *) die "$f does not look like an ed25519 public key" ;;
-    esac
-    [ "${#kb}" -eq 68 ] || die "$f: an ed25519 key blob is 68 characters long (got ${#kb})"
-}
-
 ensure_toolkit() { # DIR: pinned commit + tree hash
     local t=$1 got
     if [ ! -d "$t" ]; then
@@ -142,8 +128,8 @@ no_root_bin() { # DIR
     ! find "$1" -maxdepth 1 -iname '*.bin' | grep -q .
 }
 
-build_payload() { # STAGE MODE TOOLKIT PUBKEY
-    local s=$1 mode=$2 t=$3 pub=$4 conf
+build_payload() { # STAGE MODE TOOLKIT
+    local s=$1 mode=$2 t=$3 conf
     cp -a "$t/sd_card/." "$s/"
     chmod 700 "$s" # cp -a copied the mode of the toolkit dir; the tree will hold the Wi-Fi password
     mkdir -p "$s/custom/state" "$s/logs"
@@ -163,9 +149,7 @@ build_payload() { # STAGE MODE TOOLKIT PUBKEY
 /bin/sh "${SCRIPTS_DIR}/entrypoint.sh" >/dev/null 2>&1 &
 EOF_HOOK
     if [ "$mode" = first-boot ]; then
-        mkdir -p "$s/akam"
         : >"$s/AKAM_MAINTENANCE"
-        cp "$pub" "$s/akam/authorized_keys"
     fi
     no_root_bin "$s" || die "a *.bin sits at the card root: refusing (stock tf_update.sh would run system_upgrade on it)"
 }
@@ -228,8 +212,6 @@ verify_payload() { # DIR MODE TOOLKIT(optional)
         "w='$d/custom/configs/wifi.conf'; grep -qx 'MODE=sta' \"\$w\" && grep -q '^SSID=.' \"\$w\" && grep -q '^PASS=.' \"\$w\" && grep -qx 'SECURITY=3' \"\$w\" && grep -qx 'DHCP=1' \"\$w\""
     if [ "$mode" = first-boot ]; then
         vchk "AKAM_MAINTENANCE present" test -f "$d/AKAM_MAINTENANCE"
-        vchk "akam/authorized_keys is one ed25519 key" bash -c \
-            "[ \"\$(grep -c '' '$d/akam/authorized_keys')\" -eq 1 ] && grep -q '^ssh-ed25519 ' '$d/akam/authorized_keys'"
     else
         vchk "AKAM_MAINTENANCE absent (backup card)" test ! -e "$d/AKAM_MAINTENANCE"
     fi
@@ -283,7 +265,6 @@ verify_dir() { # DIR MODE TOOLKIT
 # ------------------------------------------------------------------- commands
 MODE=
 DEV=
-PUBKEY=
 IMAGE=
 FLASHTOOL=
 BACKUPDIR=
@@ -300,14 +281,13 @@ DEV_GIVEN=
 parse_args() {
     while [ $# -gt 0 ]; do
         case "$1" in
-            --mode | --device | --pubkey | --image | --flash-tool | --backup-dir | --toolkit | --stage-dir | --mount | --yes-i-confirmed)
+            --mode | --device | --image | --flash-tool | --backup-dir | --toolkit | --stage-dir | --mount | --yes-i-confirmed)
                 [ $# -ge 2 ] || usage_die "$1 needs a value" ;;
         esac
         case "$1" in
             --mode) MODE=$2; shift 2 ;;
             --device) DEV=$2; DEV_GIVEN=$2; shift 2 ;;
             --yes-i-confirmed) YES_DEV=$2; shift 2 ;;
-            --pubkey) PUBKEY=$2; shift 2 ;;
             --image) IMAGE=$2; shift 2 ;;
             --flash-tool) FLASHTOOL=$2; shift 2 ;;
             --backup-dir) BACKUPDIR=$2; shift 2 ;;
@@ -422,10 +402,6 @@ cmd_prepare() {
         backup | first-boot | flash-files) ;;
         *) usage_die "--mode must be backup, first-boot or flash-files" ;;
     esac
-    if [ "$MODE" = first-boot ]; then
-        [ -n "$PUBKEY" ] || usage_die "--pubkey is required for first-boot"
-        check_pubkey "$PUBKEY"
-    fi
     if [ "$MODE" = flash-files ]; then
         if [ -z "$IMAGE" ] || [ -z "$FLASHTOOL" ] || [ -z "$BACKUPDIR" ]; then
             usage_die "flash-files needs --image, --flash-tool and --backup-dir"
@@ -460,7 +436,7 @@ cmd_prepare() {
     ensure_toolkit "$TOOLKIT"
     get_wifi
     make_stage
-    build_payload "$S" "$MODE" "$TOOLKIT" "$PUBKEY"
+    build_payload "$S" "$MODE" "$TOOLKIT"
     unset SSID PASS
     verify_dir "$S" "$MODE" "$TOOLKIT" >/dev/null || die "internal check failed on the staged tree"
     if [ "$DRY" = 1 ]; then

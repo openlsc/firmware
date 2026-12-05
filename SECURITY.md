@@ -13,7 +13,7 @@ Akam is a personal, non-commercial project. I answer when I can and have no fixe
 In scope: the camera firmware (`ak_rtsp` and the camera scripts), the host build and flashing tools, and the
 verification of the release kit.
 
-Out of scope: the stock firmware and its vendors, Dropbear, SmolRTSP and other upstream projects (report to them),
+Out of scope: the stock firmware and its vendors, SmolRTSP and other upstream projects (report to them),
 attacks that need physical access to the camera (the microSD maintenance flag and UART are root access by design),
 and exposing the camera to the Internet, which the documentation says never to do.
 

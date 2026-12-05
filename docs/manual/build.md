@@ -38,8 +38,8 @@ there too, since the scripts run them through `sudo`. macOS is not supported yet
 
 Tested in clean Docker containers (`debian:12`, `ubuntu:24.04`, mawk as `awk`,
 shellcheck 0.9.x): the packages `check_host.sh` asks for, then `bootstrap.sh`, `make` in
-`src/ak_rtsp`, `tools/dropbear/build_dropbear.sh`, `tools/build/check_time32.sh --require-263` on
-`ak_rtsp` and `dropbearmulti`, and `tools/ci/local_check.sh` (ends with `LOCAL CHECK: OK`).
+`src/ak_rtsp`, `tools/build/check_time32.sh --require-263` on `ak_rtsp`, and
+`tools/ci/local_check.sh` (ends with `LOCAL CHECK: OK`).
 Maintainers can repeat it with `tools/ci/distro_check.sh` (docker or podman, no sudo, read-only
 source mount, `--rm`). Host scripts use POSIX awk only, so mawk and busybox awk work.
 
@@ -56,7 +56,6 @@ Reads `tools/build/deps.lock` and downloads, with a SHA-256 check on every downl
 | Zig | 0.14.1 (linux x86_64; aarch64 also pinned) | `tools/.toolchain/` (git-ignored) |
 | SmolRTSP | commit `8ae3b5115f7a77c383080b51cb7fdba1046f862f` | `src/smolrtsp` |
 | slice99 / metalang99 / datatype99 / interface99 | v0.7.8 / v1.13.5 / v1.6.5 / v1.0.2 | `src/smolrtsp/build/_deps/` |
-| Dropbear archive | 2026.94 | `tools/.cache/` |
 | static BusyBox | 1.35.0 (host-side tests only) | `tools/.toolchain/` |
 
 The script is idempotent and refuses to overwrite a locally modified `src/smolrtsp`.
@@ -78,20 +77,6 @@ default is `zig cc -target arm-linux-musleabi -mcpu=arm926ej_s` and `make CC=...
 `ak_rtsp` is built with `-g`; `build_firmware.sh` installs a **stripped copy** (the build output is
 not modified).
 
-## 4. Build Dropbear
-
-```bash
-bash tools/dropbear/build_dropbear.sh
-```
-
-Output (git-ignored): `dist/dropbear/dropbearmulti`, `dist/dropbear/BUILDINFO.txt`,
-`dist/dropbear/LICENSE.dropbear`. The multi-call binary contains `dropbear` and `dropbearkey` only;
-`scp` and SFTP are intentionally absent (see the
-[SSH guide](ssh-and-lockdown.md#5-file-transfer-without-scp)). Options
-are fixed in `tools/dropbear/localoptions.h` (no password authentication, no forwarding, ed25519 only).
-Set `DROPBEAR_PROGRAMS` to change the program list. If you skip this step, `build_firmware.sh` runs it
-for you when `dist/dropbear/dropbearmulti` is missing.
-
 ## 5. Extract your APP partition
 
 ```bash
@@ -109,7 +94,7 @@ audit helper `audit_remote_services.sh` is **not in the tree yet** (`build_firmw
 absent), so do it by hand:
 
 ```bash
-grep -rnE 'telnetd|utelnetd|ftpd|tcpsvd|bftpd|vsftpd|dropbear|sshd|httpd|lighttpd' ~/akam-work/app_extracted/sbin ~/akam-work/app_extracted/local
+grep -rnE 'telnetd|utelnetd|ftpd|tcpsvd|bftpd|vsftpd|sshd|httpd|lighttpd' ~/akam-work/app_extracted/sbin ~/akam-work/app_extracted/local
 ```
 
 The lockdown patch assumes the daemons are started from `sbin/service.sh` in the APP. That holds on the
@@ -151,7 +136,6 @@ Environment variables (all optional), from the script header:
 | `FW_DIR` | Output directory (default `src/ak_rtsp`) |
 | `AK_RTSP_BIN` | `ak_rtsp` binary (default `src/ak_rtsp/ak_rtsp`) |
 | `ZIG_LICENSE`, `MUSL_COPYRIGHT` | Licence texts shipped in the image (default: from the pinned Zig tarball) |
-| `DROPBEAR_MULTI` | Prebuilt `dropbearmulti` (default `dist/dropbear/dropbearmulti`) |
 | `AKAM_SQUASHFS_COMP` | `xz` (default) or `gzip` |
 | `AKAM_ALLOW_UNPATCHED_SERVICE=1` | Build even if `service.sh` could not be patched (Telnet/FTP may then still be launched; read the warning) |
 | `AKAM_ALLOW_UNSTRIPPED=1` | Install ELF binaries unstripped when no strip tool is found (default: fatal; the pinned `zig` from `tools/.toolchain/` is found automatically) |
@@ -160,15 +144,15 @@ Environment variables (all optional), from the script header:
 | `SOURCE_DATE_EPOCH` | Fixed timestamp for the SquashFS (default: now) |
 
 What the script does, in order: copies the tree to `$FW_DIR/app_patched/`; removes `bin/anyka_ipc`;
-installs the wrapper and the single-entry `_ht_process.ini`, the stripped `ak_rtsp`, the stripped
-`dropbearmulti` (plus `dropbear` / `dropbearkey` symlinks), `akam_ssh.sh`, `akam_lockdown.sh`,
-the licence texts under `/usr/local/akam/` (`LICENSE.dropbear`, `.musl`, `.zig`, `.smolrtsp`, its four dependencies, `.akam`, `THIRD_PARTY_NOTICES.md`) and a `MANIFEST.txt`; patches `sbin/service.sh`
-([lockdown guide](ssh-and-lockdown.md#6-telnet-and-ftp-lockdown)); checks modes and refuses any
+installs the wrapper and the single-entry `_ht_process.ini`, the stripped `ak_rtsp`, `camera-relay`,
+`flash_tool`, `akam-verify`, `akam-ota` and the release public key, `akam_lockdown.sh` and the other
+`akam_*.sh` helpers, the licence texts under `/usr/local/akam/` (`LICENSE.akam`, `.mbedtls`, `.musl`, `.zig`, `.smolrtsp`, its four dependencies, `THIRD_PARTY_NOTICES.md`) and a `MANIFEST.txt`; patches `sbin/service.sh`
+([lockdown guide](lockdown.md#1-telnet-and-ftp-lockdown)); checks modes and refuses any
 private-key material in the tree; runs `mksquashfs -b 131072 -all-root -noappend`; unpacks the result
 and compares type, mode, symlink target and SHA-256 of every entry with the source tree; applies the
 size guard; pads with `0xFF` to the partition size; verifies the padding.
 
-**No SSH key of any kind is placed in the image.** Keys come from the microSD at boot.
+**No private key of any kind is placed in the image** (only the public release key the OTA path checks).
 
 ### Size guard
 
@@ -180,7 +164,7 @@ The APP partition is 5 242 880 bytes. The check runs on the SquashFS **before** 
 The padded image is then checked to be exactly 5 242 880 bytes, to start with the SquashFS bytes and to
 contain nothing but `0xFF` afterwards. The free space on a real APP is **unknown until you build from
 your dump** (the stock `anyka_ipc`, about 5.9 MB uncompressed, is removed; `ak_rtsp` stripped is about
-129 KB and `dropbearmulti` about 213 KB, see the [resource report](../hardware-test-checklists.md)).
+129 KB, see the [resource report](../hardware-test-checklists.md)).
 
 ### Outputs in `FW_DIR`
 
@@ -214,4 +198,4 @@ Copy the SHA-256 somewhere safe (it is checked again before flashing). Also keep
 `md5sum` the flashing script prints (see [flash guide](flash-and-restore.md)). The image
 embeds your stock APP tree: **do not publish it.**
 
-Next: [SSH provisioning and Telnet/FTP lockdown](ssh-and-lockdown.md).
+Next: [Telnet/FTP lockdown](lockdown.md).

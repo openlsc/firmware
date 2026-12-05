@@ -62,7 +62,7 @@ typedef struct {
 } ctl_slots_t;
 
 /* Slot index, or -1 when none is available to this peer: a remote peer may hold at most
- * CTL_MAX_REMOTE slots, so one stays free for loopback (the SSH helpers). */
+ * CTL_MAX_REMOTE slots, so one stays free for loopback (the local helpers). */
 int ctl_slots_acquire(ctl_slots_t *s, int is_loopback);
 void ctl_slots_release(ctl_slots_t *s, int idx);
 int ctl_slots_count(const ctl_slots_t *s);

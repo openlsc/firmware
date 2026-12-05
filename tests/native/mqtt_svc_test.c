@@ -698,7 +698,7 @@ static void test_session(void)
     CHECK(WAIT_FOR(BGET(pubacks) == 1, 10000));
     CHECK(WAIT_FOR(!strcmp(g_set_key, "isp.brightness"), 10000));
 
-    /* a change made elsewhere (SSH, ONVIF, the shell) is published within a few ticks, retained */
+    /* a change made elsewhere (8091, ONVIF, the shell) is published within a few ticks, retained */
     base = BGET(npub);
     kv_set("led.status", "off");
     CHECK(WAIT_FOR(pub_find(base, "akam/akam-0f0f/status_led/state", v, sizeof(v), &retain) >= 0, 10000));

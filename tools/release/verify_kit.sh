@@ -11,8 +11,8 @@
 #      signature without --allowed-signers cannot be checked and fails);
 #      an INVALID signature always fails; no signature fails too unless
 #      --allow-unsigned is given (a loud warning is printed either way);
-#   3. the archive is listed first (only regular files, directories and the two
-#      dropbear symlinks; names limited to A-Z a-z 0-9 . _ + - /, no absolute or
+#   3. the archive is listed first (only regular files and directories, no
+#      symlinks; names limited to A-Z a-z 0-9 . _ + - /, no absolute or
 #      '..' paths, no duplicates, sane modes and total size), then extracted to a
 #      private temporary directory and checked as in directory mode.
 #   The tarball is copied to the private directory first: what is hashed, listed
@@ -162,8 +162,8 @@ list_and_extract() {
     awk -v top="$top" '{ n = $0; sub(/\/$/, "", n); if (n != top && substr(n, 1, length(top) + 1) != top "/") bad = 1 } END { exit bad }' "$names" \
         || die "archive has entries outside $top/"
     if [ "$(sed 's|/$||' "$names" | sort | uniq -d | wc -l | tr -d ' ')" != 0 ]; then die "archive has duplicate entries"; fi
-    # Entry types: '-' file, 'd' directory, 'l' symlink only for overlay/bin/dropbear{,key}
-    # pointing at dropbearmulti. Hard links, devices, fifos, sparse/volume entries: refused.
+    # Entry types: '-' file, 'd' directory. Symlinks, hard links, devices, fifos, sparse/volume
+    # entries: refused.
     # Modes: files 644/755 without setuid/setgid/sticky, directories 755. Total size capped.
     awk -v top="$top" '
         { t = substr($1, 1, 1); m = substr($1, 2, 9) }
@@ -174,10 +174,6 @@ list_and_extract() {
         t == "d" {
             if (m != "rwxr-xr-x") { print "unexpected directory mode in archive: " $0; exit 1 }
             next
-        }
-        t == "l" {
-            # fields: mode owner size date time name -> target (names have no spaces)
-            if (NF == 8 && $7 == "->" && $8 == "dropbearmulti" && ($6 == top "/overlay/bin/dropbear" || $6 == top "/overlay/bin/dropbearkey")) next
         }
         { print "unexpected archive entry: " $0; exit 1 }
         END { if (total > 209715200) { print "archive content larger than 200 MiB"; exit 1 } }' "$listing" >"$TMP/awk.out" \
@@ -257,9 +253,7 @@ verify_dir() {
                 echo "$path" >>"$TMP/man.files"
                 ;;
             link)
-                case "$path:$a" in overlay/bin/dropbear:dropbearmulti | overlay/bin/dropbearkey:dropbearmulti) ;; *) die "MANIFEST lists an unexpected symlink $path -> $a" ;; esac
-                [ -L "$d/$path" ] || die "MANIFEST lists $path as a link but it is not"
-                [ "$(readlink "$d/$path")" = "$a" ] || die "link target mismatch for $path"
+                die "MANIFEST lists an unexpected symlink $path -> $a"
                 ;;
             *) die "MANIFEST has an unknown entry type '$type'" ;;
         esac
@@ -273,7 +267,7 @@ verify_dir() {
     [ "$find_links" = "$(grep -c '^link ' "$m" || true)" ] || die "symlinks in the kit are not all listed in MANIFEST.txt"
 
     # 3. the payload we promise.
-    for path in bin/ak_rtsp bin/dropbearmulti bin/camera-relay bin/flash_tool bin/akam-verify patches/patch_service_sh.sh supported_hardware.txt licenses/LICENSE.akam licenses/THIRD_PARTY_NOTICES.md licenses/LICENSE.dropbear licenses/LICENSE.mbedtls; do
+    for path in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify patches/patch_service_sh.sh supported_hardware.txt licenses/LICENSE.akam licenses/THIRD_PARTY_NOTICES.md licenses/LICENSE.mbedtls; do
         grep -qx "$path" "$TMP/man.sorted" || die "required file $path is not in the kit"
     done
     want="$(sed -n 's/^supported_hardware_sha256=//p' "$m")"

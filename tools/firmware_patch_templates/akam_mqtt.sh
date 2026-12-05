@@ -1,7 +1,7 @@
 #!/bin/sh
 # akam_mqtt.sh -- switch the optional MQTT client of ak_rtsp (Home Assistant discovery) on or off.
 #
-# Installed as /usr/sbin/akam_mqtt.sh (mode 755). Run it over SSH, as root:
+# Installed as /usr/sbin/akam_mqtt.sh (mode 755). Run it in a shell on the camera, as root:
 #   akam_mqtt.sh set HOST PORT USER   save the broker and turn MQTT on. HOST: a host name or IPv4 address; PORT 1 to
 #                                     65535 (plain TCP, usually 1883); USER: the broker user name, or - for none.
 #                                     The password is ONE line on standard input (empty line = none), never an

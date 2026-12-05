@@ -13,8 +13,7 @@
 >
 > Status: `flash_tool` and `install_with_flash_tool.sh` were run on real cameras through the stock
 > telnet and the Akam maintenance telnet, with no chunk retries and a matching read-back md5 each time.
-> The reflash over SSH from RAM (`reflash_over_ssh.sh`, no card) was also validated
-> on hardware, through `./akam update`. **Restoring has not been rehearsed on a camera.**
+> **Restoring has not been rehearsed on a camera.**
 
 ---
 
@@ -24,14 +23,13 @@ The [Action-Smart-Connect-Flasher](https://github.com/4ddict/Action-Smart-Connec
 a good tool, but Akam does **not** use it:
 
 - Its repository and commit constants (`FIRMWARE_REPO`, `FIRMWARE_COMMIT`) are hard-coded to the upstream
-  project. It builds upstream's `ak_rtsp`, not this tree, and knows nothing about Dropbear, the SSH
-  boot script, or the lockdown patch.
+  project. It builds upstream's `ak_rtsp`, not this tree, and knows nothing about Akam's boot
+  scripts or the lockdown patch.
 - It patches `ak_rtsp` sources on the fly. Its fourth patch (the `night.c` day/night override) is
   expected to **fail on this source tree**, where the flasher's fixes are already integrated
   (see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)).
 - It talks to the camera through an unauthenticated Telnet shell on port 24, opened by an SD-card hook,
   which is exactly what Akam closes. A card left over from the flasher keeps that hook.
-- The flasher's own post-flash check does not look at SSH.
 
 Akam's procedure is: backup, `build_firmware.sh`, then `install_with_flash_tool.sh` below. The
 flasher stays a reference. The image builder still honours the flasher's interface (`APP_EXTRACTED`, `FW_DIR`, output name,
@@ -41,7 +39,7 @@ exact size).
 
 - Only `/dev/mtd7` (APP, 5 242 880 bytes at `0x300000`) is written by the install script.
 - **UBOOT, ENV, ENVBK, DTB, KERNEL and ROOTFS are never written by Akam.** CONFIG is only written
-  by the camera itself at runtime (Dropbear keys).
+  by the camera itself at runtime (its settings, Wi-Fi).
 - Do not use `dd` to write `/dev/mtdblock7` on a running system: upstream documents silent corruption
   from SPI-NOR DMA contention ([details](../how-it-works.md#flash-writing-why-flash_tool-exists)).
   `flash_tool` writes 4 KiB blocks to the raw `/dev/mtd7` and reads each back, retrying on mismatch.
@@ -56,7 +54,7 @@ sha256sum -c ak_rtsp_firmware_*.squashfs.sha256
 md5sum ak_rtsp_firmware_*.squashfs          # note it; the camera prints md5sum too
 
 SD=/run/media/$USER/CARD                    # adapt
-mkdir -p "$SD/custom_firmware" "$SD/akam" "$SD/original_firmware"
+mkdir -p "$SD/custom_firmware" "$SD/original_firmware"
 cp ak_rtsp_firmware_*.squashfs "$SD/custom_firmware/"
 cp ~/akam-backup/mtdblock*.bin "$SD/original_firmware/"          # for restore
 REPO=~/akam-fw                                                   # your checkout of the repository
@@ -64,7 +62,6 @@ cp "$REPO/src/ak_rtsp/flash_tool" "$SD/"
 cp "$REPO/tools/flash_scripts/install_with_flash_tool.sh" \
    "$REPO/tools/flash_scripts/restore.sh" \
    "$REPO/tools/flash_scripts/flash_guard.sh" "$SD/"           # flash_guard.sh is mandatory
-cp ~/.ssh/akam.pub "$SD/akam/authorized_keys"
 touch "$SD/AKAM_MAINTENANCE"               # UART route only; the other routes use the first-boot card (see below)
 sync
 ```
@@ -94,7 +91,7 @@ Three routes, from the least to the most hardware:
 | Route | Needs | Used by | Status |
 |---|---|---|---|
 | [Maintenance telnet](#first-flash-without-uart-from-the-stock-firmware) on a stock camera (first install), then [from the Akam maintenance telnet](#reflashing-over-the-maintenance-telnet-validated-on-hardware) | the flash card, no UART | `./akam flash` | validated on hardware |
-| [SSH from RAM](#reflashing-over-ssh-without-uart-ram-only-residual-risk) | a camera already running Akam, no card | `./akam update`, `./akam flash` | validated on hardware, residual risk |
+| [Network update](#reflashing-from-the-running-camera-without-uart) (`akam-ota`, signed image) | a camera already running Akam, on the network, no card | a management server through the camera relay | residual risk |
 | UART `init=/bin/sh` shell (below) | a UART adapter | by hand only | the safety net |
 
 ### UART route
@@ -104,7 +101,7 @@ Get a root shell over the **UART console** with the `init=/bin/sh` boot
 `flash_tool` working live over Telnet with Wi-Fi and ISP active, but Akam recommends the bare shell
 for two reasons: it is the state upstream's restore script was always run in, and on a running camera
 the APP partition is mounted on `/usr`, so a live flash erases the filesystem that running programs
-(including Dropbear and the stock watchdog) are paged from *(a live flash of an Akam camera survived twice, but it remains a risk)*; see
+(including the stock watchdog) are paged from *(a live flash of an Akam camera survived twice, but it remains a risk)*; see
 "Reflashing later" below.
 
 ```sh
@@ -141,7 +138,7 @@ Then power cycle **by hand**: unplug and replug USB-C. The software `reboot` com
 this hardware.
 
 After the boot, continue with the [test plan](../hardware-test-checklists.md) and the
-[SSH guide](ssh-and-lockdown.md#8-test-order-keep-a-way-back-until-ssh-is-proven).
+[lockdown guide](lockdown.md#3-test-order-keep-a-way-back).
 
 ### First flash without UART (from the stock firmware)
 
@@ -175,7 +172,7 @@ mount -t vfat /dev/mmcblk0p1 /mnt
 ls -l /mnt/custom_firmware /mnt/flash_tool /mnt/flash_guard.sh
 ```
 
-`flash_guard.sh` passes in this shell: it is not SSH, and the scripts and `flash_tool` live under
+`flash_guard.sh` passes in this shell: it is not an SSH session, and the scripts and `flash_tool` live under
 `/mnt`, not `/usr`. Do not use `AKAM_FLASH_I_KNOW=1` here.
 
 **3. Gates before writing** (each one costs nothing and an unmet one strands the camera, because there
@@ -207,8 +204,8 @@ not touch CONFIG. The router must still accept the saved credentials (same SSID,
   camera will boot Akam without a network. Create it first, from the same shell, with the block
   below (the wizard's `--ensure-wifi` writes the same format, validated on hardware; this is a
   deliberate write to CONFIG).
-- `/etc/config/passwd` should exist (the stock `/etc/passwd` is a symlink to it). If it does not,
-  `akam_ssh.sh` creates an **empty** one in CONFIG so that it can bind-mount its private copy over it.
+- `/etc/config/passwd` should exist (the stock `/etc/passwd` is a symlink to it); `preflight_check.sh`
+  reports it when it is missing or empty.
 - `cat /proc/mtd` must show the `mtd7: 00500000 ... "APP"` line, and the image must be 5 242 880 bytes
   (the script checks).
 
@@ -243,13 +240,13 @@ USB-C) and swap the card for a **second, dedicated card** prepared on the PC (th
 `tools/sd/prepare_first_boot_sd.sh`:
 
 ```bash
-bash tools/sd/prepare_first_boot_sd.sh --device /dev/sdX --pubkey ~/.ssh/akam.pub
+bash tools/sd/prepare_first_boot_sd.sh --device /dev/sdX
 ```
 
 The same card can be made with the newer, more general tool (same result, plus a read-only check):
 
 ```bash
-tools/sd/sd_card.sh prepare --mode first-boot --device /dev/sdX --pubkey ~/.ssh/akam.pub
+tools/sd/sd_card.sh prepare --mode first-boot --device /dev/sdX
 tools/sd/sd_card.sh verify  --mode first-boot --device /dev/sdX
 ```
 
@@ -258,40 +255,40 @@ The script verifies the pinned `lsc-tuya-toolkit` commit (`396db8a`) and the `sd
 and needs a typed `YES` before wiping, waits for the reader to come back after `wipefs` (some
 readers report "No medium found"), asks for the SSID and password **visibly**, and writes the toolkit
 payload configured as for the backup (telnet 24, `OFFLINE=1`, `wifi.conf`, entrypoint lock,
-`hack.sh` hook, `dump.done`) **plus** an empty `AKAM_MAINTENANCE` and `akam/authorized_keys`. It never
+`hack.sh` hook, `dump.done`) **plus** an empty `AKAM_MAINTENANCE`, and no key of any kind. It never
 writes a `*.bin` to the card root. `--dry-run --stage-dir DIR` builds the tree without touching a
 device. The card holds your Wi-Fi password in clear text: keep it private.
 
 Why this works: with the card in, the patched `service.sh` lets the toolkit hook run (flag present) and
 records `/tmp/akam_maintenance` while the SD is still mounted, so `akam_lockdown.sh` does not kill the
-toolkit's telnet on port 24 after the stock script unmounts the card, while `akam_ssh.sh` brings up
-SSH on port 22 from `akam/authorized_keys`. Power on, wait a few minutes, then:
+toolkit's telnet on port 24 after the stock script unmounts the card. Power on, wait a few minutes, then:
 
-1. `ssh -i ~/.ssh/akam root@CAMERA_IP` and run `akam_hwcheck.sh` (it warns about maintenance mode).
-2. Once SSH is validated, **unplug USB-C, remove the card, and boot again**: maintenance mode lasts
-   only until the next boot without the flag, so telnet 24 must be gone (ports 21, 23, 24 closed) and
-   SSH must still work with the same host fingerprint.
+1. `telnet CAMERA_IP 24` and run `akam_hwcheck.sh` (copy `tools/hw_tests/akam_hwcheck.sh` to the card;
+   it warns about maintenance mode), and play the stream with
+   `ffplay -rtsp_transport tcp rtsp://CAMERA_IP:554/`.
+2. Once both work, **unplug USB-C, remove the card, and boot again**: maintenance mode lasts
+   only until the next boot without the flag, so telnet 24 must be gone (ports 21, 22, 23, 24 closed) and
+   the RTSP stream must still play.
 3. Keep the first-boot card for emergencies only if you accept that it re-opens an unauthenticated
    telnet whenever it is inserted; erase it otherwise.
 
-If SSH does not come up but telnet 24 does, you have a root shell
-to investigate (Wi-Fi, `/tmp/akam_ssh.log`) before touching anything else.
+If the stream does not come up but telnet 24 does, you have a root shell
+to investigate (Wi-Fi, `ps`, `dmesg`) before touching anything else.
 
-### Reflashing later: not from a plain SSH session
+### Reflashing later: from the card, not from `/usr`
 
-Do **not** re-flash a running Akam camera by running the flash script from an ordinary SSH login (the SSH
-route below is different: it runs from RAM). On a running Akam camera the APP
-partition is mounted on `/usr`, and everything Akam starts lives there: `dropbear` and `dropbearkey`
-(`/usr/bin`), `ak_rtsp_wrapper.sh`, `akam_ssh.sh`, `akam_lockdown.sh`, and the stock
+Do **not** re-flash a running Akam camera with a flash script or `flash_tool` read from `/usr`. On a
+running Akam camera the APP partition is mounted on `/usr`, and everything Akam starts lives there:
+`ak_rtsp`, `ak_rtsp_wrapper.sh`, `akam_lockdown.sh`, and the stock
 `/usr/bin/watchdog` that supervises the system. `flash_tool` erases `/dev/mtd7` in place while those
 programs are paged in from it. Expected consequences *(reasoned from the layout and from
 the fact that killing the watchdog stops the hardware timer from being fed; not tested)*:
 
-- the SSH session, or the shell running the flash, can die in the middle of the write;
+- the shell running the flash can die in the middle of the write;
 - `watchdog` or another process can fault when its pages are read back from a half-erased partition,
   and the hardware watchdog can then reset the board mid-write.
 
-A partly written APP is recoverable only through UART (section 5), so use UART for every re-flash:
+A partly written APP is recoverable only through UART (section 5), so prefer UART for every re-flash:
 
 1. Attach UART and boot the `init=/bin/sh` shell as in section 4. APP is expected not to be mounted
    there (`rc.local` does not run), so nothing is executing from the partition being written.
@@ -299,30 +296,19 @@ A partly written APP is recoverable only through UART (section 5), so use UART f
    `flash_tool` are read from the card, never from `/usr`.
 
 UART is the only route with a safety net. Two no-UART routes are described below: the reflash over
-the **maintenance telnet** (card in the camera) and the **reflash over SSH from RAM** (no card; residual
-risk). Both were validated on hardware. The `make -C src/ak_rtsp upload`
-target copies `install_with_flash_tool.sh` into `/tmp` but does not flash;
-do not run it from an SSH session on an Akam image (the guard refuses it).
+the **maintenance telnet** (card with `AKAM_MAINTENANCE` in the camera, scripts and `flash_tool` on the
+card) and the signed **network update** (no card; residual risk). The camera has no remote shell.
 
 **`flash_guard.sh`.** Every script that writes APP sources `flash_guard.sh` from its own directory, so
-copy it to the SD card next to the scripts (a missing file makes the script refuse to run). The guard
-has two entry points:
+copy it to the SD card next to the scripts (a missing file makes the script refuse to run):
 
 - `akam_flash_guard` (all the install/restore scripts): refuses inside an SSH session
-  (`SSH_CONNECTION`/`SSH_CLIENT`, or a dropbear ancestor process) and when the script or `flash_tool`
+  (`SSH_CONNECTION`/`SSH_CLIENT` set) and when the script or `flash_tool`
   lives under `/usr` while `/usr` is the `mtdblock7` squashfs. It does not block a flash from the stock
   firmware over Telnet, the maintenance telnet, or the `init=/bin/sh` shell, with scripts and
   `flash_tool` on the SD card. `AKAM_FLASH_I_KNOW=1` overrides it (prints a warning; the former name `CAMYN_FLASH_I_KNOW=1` is a
   deprecated alias, accepted with an extra warning for one release); use it only on
   **stock firmware**, never on an Akam image.
-- `akam_flash_guard_detached` (only `akam_reflash_ssh.sh`, for the SSH route below): no override
-  variable. It allows the write only if **all** hold: the operator passed exactly
-  `--i-understand-no-uart`; the script, `flash_tool` and the image all resolve (symlinks followed)
-  under `/tmp`, none under `/usr`, and `/tmp` is a tmpfs/ramfs mount; `SSH_CONNECTION`, `SSH_CLIENT`
-  and `SSH_TTY` are unset; no dropbear process is among the ancestors; and the process is a session
-  leader (started with `setsid`), so the death of the SSH session cannot signal it. The old rule is
-  unchanged: running the same write directly from an SSH shell, or with tools under `/usr`, is still
-  refused.
 
 ### Reflashing over the maintenance telnet (validated on hardware)
 
@@ -330,10 +316,11 @@ This is the procedure that was run on real Akam cameras (first from the stock fi
 the Akam maintenance telnet). Each time `flash_tool` needed **0 retries**,
 the read-back md5 of `/dev/mtd7` matched the image, and the running system (including the stock
 `/usr/bin/watchdog`, which lives in the APP) survived the write. That is an observation on one unit,
-not a guarantee: see the residual risks of the SSH route, which apply here too.
+not a guarantee: see the residual risks in
+[Reflashing from the running camera, without UART](#reflashing-from-the-running-camera-without-uart), which apply here too.
 
 1. Card: the first-boot card from `tools/sd/prepare_first_boot_sd.sh` (toolkit payload, empty
-   `AKAM_MAINTENANCE`, `akam/authorized_keys`), see the tips below. Boot with it and
+   `AKAM_MAINTENANCE`), see the tips below. Boot with it and
    `telnet CAMERA_IP 24`.
 2. The maintenance boot mounts the card on **`/tmp/sd`**, not on `/mnt` (the stock script unmounts
    `/mnt`). Every Akam script reads `/mnt/...`, so bind the card there:
@@ -359,21 +346,22 @@ not a guarantee: see the residual risks of the SSH route, which apply here too.
 4. `sh /mnt/install_with_flash_tool.sh`: compare the printed `md5sum` with the PC, type `YES`, read the
    `FAULT SUMMARY` and the success line in full, then
    `dd if=/dev/mtd7 bs=64k 2>/dev/null | md5sum` must equal the image md5. The guard accepts this: the
-   shell is not SSH and everything runs from `/mnt`.
+   shell is not an SSH session and everything runs from `/mnt`.
 5. Power cycle by hand (unplug and replug USB-C), then follow the post-flash checks.
 
-### Reflashing over SSH, without UART (RAM-only, residual risk)
+### Reflashing from the running camera, without UART
 
-For a camera with no UART and no card handy. **Read the risks first.** The design removes the two
-dependencies the plain "SSH reflash" has (the SSH session and the tools live on the APP partition being
-erased), but it cannot make the write itself safe:
+Any write of the APP partition while the camera runs from it (the maintenance telnet above, or the network
+update below) has no safety net. **Read the risks first.** Running the writer from RAM removes its own
+dependency on `/usr`, but it cannot make the write itself safe:
 
 - **Residual risk 1, no safety net.** If power fails or the board resets while `/dev/mtd7` is half
   written, the APP does not boot and nothing on the SD card runs (section 5, "Without UART"). Only UART
   (`init=/bin/sh`) or an SPI programmer recovers it.
 - **Residual risk 2, `/usr` is still the partition being rewritten, and the stock watchdog runs from
-  it.** `flash_tool` erases the whole range first and writes afterwards, so for the whole write any
-  `/usr` page that is not already in the page cache reads back as blank flash or as the new image.
+  it.** A plain `flash_tool` run erases the whole range first and writes afterwards (`--diff`, used by the
+  network update, rewrites only the 4 KiB blocks that differ), so during the write any `/usr` page of a
+  rewritten block that is not already in the page cache reads back as blank flash or as the new image.
   What the stock `/usr/bin/watchdog` does (read from the extracted APP, disassembled, not run under a
   debugger): its main loop wakes about once per second (`CMsgClient::waitMsg`, 1 s limit) and each time
   calls `clearHardwareWatchdog`, an `ioctl(WDIOC_KEEPALIVE)` on `/dev/watchdog`, then
@@ -388,8 +376,8 @@ erased), but it cannot make the write itself safe:
   - If the daemon takes a fault (a page evicted, then re-read from erased flash: SIGBUS) the hardware
     resets the board within the timeout, in the middle of the write, and only UART recovers it.
   - Cold paths also read `/usr`: a respawned child (`/usr/bin/ak_rtsp_wrapper.sh`) and
-    `akam_lockdown.sh`, which runs `/usr/sbin/akam_ssh.sh start` every 60 s. They can fail or run
-    garbage; that hurts that child, not the write.
+    `akam_lockdown.sh`, which runs every 60 s. They can fail or run garbage; that hurts that child, not
+    the write.
   - A few successes prove little: with no failure in two trials the 95 % upper bound on the failure rate
     is still about 78 %. Prefer the card route, and treat this one as a risk you accept deliberately.
   - **Mitigation evaluated, not implemented:** kill the daemon with `SIGKILL` and feed `/dev/watchdog`
@@ -400,52 +388,21 @@ erased), but it cannot make the write itself safe:
     unknown timeout. It also removes the supervisor (nothing would respawn the wrapper). It has never
     run on an Akam image, whereas the unmodified path survived twice, so adding it blind to a path with
     no safety net was judged worse than documenting the risk. Try it first with UART connected.
-- **Residual risk 3, RAM.** The image (5 MiB), `flash_tool`, a BusyBox copy and a Dropbear copy go to
-  tmpfs; with ~29 MB free the script requires 10 MiB free in `/tmp` and aborts otherwise.
+- **Residual risk 3, RAM.** The image (5 MiB) and the RAM copies of the tools go to tmpfs, with about
+  29 MB of RAM free: do not stage anything else in `/tmp` meanwhile.
 
-What the scripts do:
-
-1. `reflash_over_ssh.sh` (PC) checks the image (exactly 5 242 880 bytes, md5 equal to the one **you**
-   pass), uploads `akam_reflash_ssh.sh`, `flash_guard.sh`, `flash_tool` and the image to
-   `/tmp/akam_reflash/` with `ssh ... 'cat > file'`, and compares the sha256 computed on the PC and on
-   the camera for the image and the tool.
-2. On the camera, `precheck` requires `/proc/mtd` to show `mtd7: 00500000 ... "APP"` and enough free
-   `/tmp`; `prepare` re-checks size and md5, copies BusyBox into RAM (linking the applets the write
-   needs), copies `dropbearmulti` to `/tmp` and starts a **second Dropbear on port 2222** from there,
-   with the same host key and the same key directory (`/tmp/akam_home`) as the first one, so you have
-   a session that does not execute anything from `/usr`. Because it is the same host key,
-   the helper passes `-o HostKeyAlias=<host>` and your `known_hosts` entry applies to port 2222.
-3. The helper logs in on port 2222. If it cannot, it stops **before writing**.
-4. Through that session, `start --i-understand-no-uart` launches a worker with `setsid`, from the RAM
-   copies, with `SSH_*` removed from its environment, stdin on `/dev/null` and stdout/stderr on
-   `/tmp/akam_reflash/flash.log`. The worker waits until the launching shell is gone, runs
-   `akam_flash_guard_detached` (rules above) and refuses (`RESULT: REFUSED`, nothing written) otherwise;
-   then it takes an atomic lock (`/tmp/akam_reflash/worker.lock`, so a second worker or a retried
-   `start` cannot write at the same time), checks the md5 and exact size of the RAM image and that
-   `/proc/mtd` still shows `mtd7` as the 5 MiB `APP`, runs `flash_tool image /dev/mtd7`, reads the
-   partition back and compares its md5, up to 3 attempts. The log ends with `RESULT: OK`,
-   `RESULT: FAILED` or `RESULT: REFUSED` (nothing written). A dying SSH session cannot kill it.
-5. The helper polls the log over port 2222 (tolerating dropped connections), prints the new lines, and
-   when it sees `RESULT: OK` runs its own read-back (`dd if=/dev/mtd7 | md5sum` in a fresh session) and
-   compares it with the md5 you gave. Only then does it print that the flash is verified and tell you
-   to power-cycle **by hand**. Nothing in these scripts reboots the camera.
-
-Run it (the `flash_tool` is the ARM binary from `make -C src/ak_rtsp flash_tool`):
-
-```bash
-# 1. dry run: uploads only the two scripts, checks mtd7 and free RAM, writes nothing
-tools/flash_scripts/reflash_over_ssh.sh --host CAMERA_IP --identity ~/.ssh/akam \
-    --image build/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs --md5 <md5 of the image> \
-    --flash-tool src/ak_rtsp/flash_tool --precheck-only
-# 2. the flash itself
-tools/flash_scripts/reflash_over_ssh.sh ... same options ... --i-understand-no-uart
-```
-
-If the helper ends with anything but "VERIFIED", **do not power cycle**: read
-`/tmp/akam_reflash/flash.log` over port 2222, run the helper again (while a worker is running the
-helper refuses before touching anything, and `start` refuses too; after a finished or dead worker it
-replaces only the files it uploads), or go to UART. If the session on port 22 drops while you wait, nothing is lost:
-the worker is detached; reconnect on port 2222.
+**The network update (`akam-ota`).** `/usr/bin/akam-ota` is started by `ak_rtsp` for a loopback
+`SET ota.start URL SIZE SHA512` (a management server sends it through the camera relay and serves the
+image at URL). It first copies itself, BusyBox, `akam-verify`, `flash_tool` and the release keys to
+`/tmp/akam_ota` and runs again from there in its own session (`setsid`), so nothing it needs is read
+from the partition it writes. Then it downloads the image into RAM, checks its size (5 242 880 bytes)
+and its signature trailer with `akam-verify` against the release keys (board, a release counter not
+below the installed image's, SHA512), writes nothing when the partition already holds that image, and
+otherwise runs `flash_tool --diff`: only the 4 KiB blocks that differ are written (block 0 erased first
+and written last), every block is read back, then the whole partition is compared with the image. It
+reboots only after that read-back matched. Progress is in `/tmp/ota.state` (published by `ak_rtsp` as
+`ota.state`) and `/tmp/akam_ota.log`. A failed write is reported (`error: write failed`) and the
+camera keeps running from RAM: send the update again, **without powering it off**.
 
 ### Maintenance-card tips
 
@@ -455,7 +412,6 @@ the worker is detached; reconnect on port 2222.
   Keep it for flashing days only, and erase or remove `AKAM_MAINTENANCE` afterwards.
 - Never leave a `*.bin` at the card root (the stock boot would try to flash it). Keep the stock backup in
   `original_firmware/`, and exactly one image in `custom_firmware/`.
-- Put `akam/authorized_keys` on the card: it is the way back into SSH after a flash.
 - The camera's BusyBox 1.30.1 has `setsid`, `nc`, `timeout`, `sha256sum`, `md5sum`, `stat`, `cmp`,
   `grep -E`, `strings`, `paste`, `cut`, `sed`, `wc`, and **lacks** `tr`, `mktemp`, `nohup`, `flock`,
   `gzip`, `uniq`, `wget`. Do not write procedures that need them.
@@ -484,13 +440,12 @@ alternative that uses the verified-write tool; the repository's restore scripts 
 treat it as untested. Verify afterwards with `dd if=/dev/mtd7 bs=64k | md5sum` against the hash of
 your backup, then power cycle by hand.
 
-Restoring the APP leaves CONFIG alone, so the `dropbear` directory and Wi-Fi settings stay. That is
+Restoring the APP leaves CONFIG alone, so the Akam and Wi-Fi settings stay. That is
 harmless for stock.
 
 Go assistant: `akam update --stock` (or "Stock firmware (from your backup)" in the "Which firmware?" list of
 "Update this camera") runs the same restore command with the same gates (a backup of the stock firmware re-hashed now, the
-red box, default No). Its route question defaults to No: the maintenance telnet and the card; answer yes to restore over SSH
-when Akam runs. It has never been tried on a real camera.
+red box, default No). It uses the maintenance telnet and the card. It has never been tried on a real camera.
 
 ### Back to full stock
 
@@ -498,7 +453,7 @@ when Akam runs. It has never been tried on a real camera.
 backup. It is a last resort: a power loss or error while the bootloader is being rewritten is the most
 likely way to hard-brick the camera. Akam never needs it unless something other than APP was damaged.
 
-### Recovery when the APP is bad (no network, no SSH)
+### Recovery when the APP is bad (no network, no shell)
 
 Akam rebuilds only APP, so the bootloader, kernel and ROOTFS are untouched and U-Boot should stay
 reachable:
@@ -522,7 +477,7 @@ is in place. Consequences, stated plainly:
 | The write reported an error, the camera is still running | Rerun `install_with_flash_tool.sh`, or run `restore.sh` (stock APP) from the same shell. Do not power cycle before one of them succeeds. |
 | The APP image is corrupt or does not mount (no boot to `service.sh`) | **None.** Nothing on the SD card runs. UART (`init=/bin/sh`, section 5 below) or an external SPI programmer is required. |
 | The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** `AKAM_MAINTENANCE` re-enables the card's hook in `service.sh` and, through the RAM marker `/tmp/akam_maintenance`, makes `akam_lockdown.sh` stand down until the next reboot without the flag, so a toolkit-style telnet hook is no longer killed. This path is covered by host tests, **not yet proven on hardware**, and it needs a working network to be of any use. |
-| SSH refused (key not on the card, wrong key) | Put the right `akam/authorized_keys` on the card and power cycle (keys are re-read at every boot). Needs the camera on the network. |
+| You need a shell on a running Akam camera (there is no remote shell by design) | Insert a card carrying `AKAM_MAINTENANCE` (the first-boot card) and power cycle: the toolkit telnet on port 24 gives a root shell. Needs the camera on the network. |
 | `*.bin` OTA-style upgrade from the card | Allowed only with `AKAM_MAINTENANCE`; Akam does not provide an OTA-format file, so this is not a recovery path. |
 
 So the no-UART first flash is a bet that the image mounts and the network comes up. The image checks
@@ -550,4 +505,4 @@ your decision; a rehearsal is itself a flash write.
 - [ ] Image hash checked on PC; same `md5sum` on the camera.
 - [ ] Only `/dev/mtd7` written; verification summary read in full.
 - [ ] Read-back `md5sum` equals the image.
-- [ ] Power cycled by hand; card with `akam/authorized_keys` inserted.
+- [ ] Power cycled by hand; first-boot card inserted for the first Akam boot.

@@ -80,13 +80,10 @@ fi
 AKAM_DHCP_HOSTNAME=$(/usr/sbin/akam_hostname.sh show 2>/dev/null)
 [ -n "$AKAM_DHCP_HOSTNAME" ] || AKAM_DHCP_HOSTNAME=akam
 
-# --- Akam background helpers (SSH, lockdown) ---
+# --- Akam background helpers (lockdown, Wi-Fi supervisor) ---
 # Fire and forget: detached, output discarded, exit status ignored, so a
 # missing or failing helper can never delay or affect ak_rtsp below. Each
 # helper has its own anti-duplicate guard (this wrapper may be respawned).
-if [ -x /usr/sbin/akam_ssh.sh ]; then
-    ( /usr/sbin/akam_ssh.sh start </dev/null >/dev/null 2>&1 & )
-fi
 if [ -x /usr/sbin/akam_lockdown.sh ]; then
     ( /usr/sbin/akam_lockdown.sh </dev/null >/dev/null 2>&1 & )
 fi

@@ -1,13 +1,13 @@
 #!/bin/sh
 # akam_rtsp_auth.sh -- manage the optional RTSP Digest authentication of ak_rtsp.
 #
-# Installed as /usr/sbin/akam_rtsp_auth.sh (mode 755). Run it over SSH, as root:
+# Installed as /usr/sbin/akam_rtsp_auth.sh (mode 755). Run it in a shell on the camera, as root:
 #   akam_rtsp_auth.sh status           enabled (user NAME, ONVIF-ready | not ONVIF-ready) | disabled | INVALID
 #   akam_rtsp_auth.sh show             the user name only ("user: NAME") or "disabled"
 #   akam_rtsp_auth.sh set USER         asks for the password twice, without echo (>= 8 chars)
-#   akam_rtsp_auth.sh set-creds        reads TWO lines on stdin, USER then PASSWORD (used by ./akam
-#                                      rtsp-auth: typed on the PC, sent over the SSH channel, never in
-#                                      argv); writes the htdigest file AND the plain-text copy
+#   akam_rtsp_auth.sh set-creds        reads TWO lines on stdin, USER then PASSWORD (for a front end
+#                                      that pipes them in: never in argv); writes the htdigest file
+#                                      AND the plain-text copy
 #   akam_rtsp_auth.sh set-hash         reads ONE line "USER:akam:HA1" on stdin (legacy; writes the
 #                                      htdigest file only and removes the plain-text copy, which
 #                                      could no longer match: ONVIF is then not ready)

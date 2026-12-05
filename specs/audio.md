@@ -1,8 +1,8 @@
 # Audio
 
 Akam captures the microphone into the RTSP stream, drives the speaker, and accepts two-way audio from standard clients
-through the ONVIF RTSP audio backchannel on the same RTSP port. This file covers all three, the safety guards around the
-vendor audio driver, and the `akam-talk` host client.
+through the RTSP audio backchannel (ONVIF Streaming Specification Require header) on the same RTSP port. This file
+covers all three and the safety guards around the vendor audio driver.
 
 Status: **hardware-validated**: microphone track exists and plays, speaker output, backchannel talk with go2rtc-style
 clients on two cameras (password required). **host-tested only**: microphone supervisor with backoff, `audio.mic_enable=0`
@@ -78,10 +78,11 @@ At 8 kHz mono S16: pre-fill 120 ms (960 samples) before anything plays, capacity
 fills the rest of the period with silence, counts it and re-arms the pre-fill. An overrun drops the oldest samples down
 to the pre-fill level (this also corrects clock drift) and counts them.
 
-## 4. Two-way audio (ONVIF RTSP backchannel)
+## 4. Two-way audio (RTSP audio backchannel)
 
 Standard clients (go2rtc, Frigate, Home Assistant WebRTC cards, ONVIF viewers) send audio to the speaker on the RTSP
-port, following the ONVIF Streaming Specification "Audio backchannel".
+port, through the RTSP audio backchannel (ONVIF Streaming Specification Require header). Any client that speaks
+it can talk to the speaker; there is no separate talk program.
 
 ### Offer rules
 
@@ -143,27 +144,7 @@ still delays that audio. Silent windows never close it. `full` never mutes the m
 `audio.talk_*` keys on the control port ([control-port.md](control-port.md)) report state, codec, accepted and dropped
 packets, lost packets, sessions since boot and whether the microphone is muted.
 
-## 5. `akam-talk` host client
-
-`tools/akam-talk/akam_talk.c`: portable C99 (Linux, macOS, Windows through winsock), MIT, reuses `md5.c` and `g711.c`.
-
-```
-akam-talk [options] rtsp://USER@HOST[:PORT]/PATH
-```
-
-- One TCP connection, like go2rtc: `DESCRIBE` with the Require header (Digest login), `SETUP` of the send-only track
-  (RTP interleaved), `PLAY`, a G.711 RTP packet every 20 ms, then RTCP BYE and `TEARDOWN`.
-- Input: stdin or a file (raw 8 kHz mono S16LE, a WAV with that format, or already G.711), or a generated test tone.
-- The password comes from `AKAM_RTSP_PASSWORD` or `--password-file`; never from the command line, never printed.
-- Exit codes: 0 done, 1 usage, 2 network, 3 camera refuses talk (551 or no backchannel in the SDP), 4 login refused,
-  5 protocol error, 6 input held no audio.
-
-The installers' `talk` and `say` commands use the same protocol. The Go assistant has it built in (G.711, WAV, and on
-Linux and Windows MP3, FLAC and Ogg Vorbis decoding, microphone capture through PulseAudio/PipeWire or WASAPI); the bash
-wizard calls `akam-talk` and needs `ffmpeg` or `arecord`.
-
-## 6. Tests
+## 5. Tests
 
 `tests/audio_out_test.sh`, `audio_sup_test.sh`, `audio_vad_test.sh`, `jitter_test.sh`, `g711_test.sh`,
-`rtp_in_test.sh`, `talk_test.sh`, `rtsp_backchannel_test.sh`, `rtsp_sdp_test.sh`, `akam_talk_test.sh`,
-`wizard_talk_test.sh`, `wizard_audio_test.sh`.
+`rtp_in_test.sh`, `talk_test.sh`, `rtsp_backchannel_test.sh`, `rtsp_sdp_test.sh`.

@@ -9,20 +9,20 @@ P=/tmp/sdcard/akam; LOG=$P/restore-stock.log
 STOCK_MD5=9be8aea4b368995c78a1b31ebd196dec
 APP2_SIZE=0042c000
 MTD=${AKAM_TEST_MTD:-/proc/mtd}; DEVDIR=${AKAM_TEST_DEVDIR:-/dev}; DROP=${AKAM_TEST_DROP:-/proc/sys/vm/drop_caches}   # test hooks (test_main_sh.sh); unset on the camera
-up() { read u x < /proc/uptime; echo "$u"; }
+up() { read -r u _ < /proc/uptime; echo "$u"; }
 log() { echo "[$(up)] $*" >> $LOG; sync; }
-done_() { rm -f /tmp/akam.hold; exit $1; }
+done_() { rm -f /tmp/akam.hold; exit "$1"; }
 : >> /tmp/akam.hold
 # APP2 by name, never by a fixed index: "mtd9: 0042c000 00010000 \"APP2\""
-mtd=$(awk '$4 == "\"APP2\"" && $2 == "'$APP2_SIZE'" { sub(":", "", $1); print $1 }' $MTD)
+mtd=$(awk '$4 == "\"APP2\"" && $2 == "'$APP2_SIZE'" { sub(":", "", $1); print $1 }' "$MTD")
 [ -n "$mtd" ] || { log "no APP2 partition of size 0x$APP2_SIZE in $MTD: refusing"; done_ 1; }
 dev=$DEVDIR/mtdblock${mtd#mtd}
 raw=$DEVDIR/$mtd                     # the MTD character device reads the chip itself, not the block device's page cache
 flashmd5() {
-  /bin/busybox sync; echo 3 > $DROP 2>/dev/null
-  if [ -c $raw ]; then md5sum $raw; else md5sum $dev; fi 2>/dev/null | awk '{print $1}'
+  /bin/busybox sync; echo 3 > "$DROP" 2>/dev/null
+  if [ -c "$raw" ]; then md5sum "$raw"; else md5sum "$dev"; fi 2>/dev/null | awk '{print $1}'
 }
-if [ -c $raw ]; then RB="$raw (raw flash)"; elif [ -w $DROP ]; then RB="$dev after drop_caches"; else RB=; fi
+if [ -c "$raw" ]; then RB="$raw (raw flash)"; elif [ -w "$DROP" ]; then RB="$dev after drop_caches"; else RB=; fi
 log "verify readback: ${RB:-$dev, page cache possible (no $raw, no drop_caches)}"
 cur=$(flashmd5)
 [ "$cur" = "$STOCK_MD5" ] && { log "$dev is already stock"; done_ 0; }
@@ -35,7 +35,7 @@ if [ -x /usr/bin/ak_rtsp ] && [ -n "$(ps | awk '/[a]k_rtsp/ && !/ctl/')" ]; then
 fi
 for try in 1 2; do
   log "writing the stock APP2 to $dev (try $try)"
-  cat $P/app2-stock.bin > $dev; sync
+  cat $P/app2-stock.bin > "$dev"; sync
   v=$(flashmd5)
   if [ "$v" = "$STOCK_MD5" ]; then
     log "verified: $dev is stock; rebooting into the stock firmware"

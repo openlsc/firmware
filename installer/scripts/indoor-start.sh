@@ -3,16 +3,17 @@
 # facts setupd shows, brings up the setup access point and starts setupd. The install itself is install-indoor.sh.
 I=/tmp/inst; DIR=$I
 CARD=${INST_CARD:-/tmp/sd}
+# shellcheck source=installer/scripts/lib.sh
 . $I/scripts/lib.sh
 
 # Stock service.sh lazily unmounts /mnt right after the hook; keep our own mount of the card.
-mkdir -p $CARD
+mkdir -p "$CARD"
 i=0
 while ! awk -v m="$CARD" '$2 == m { f = 1 } END { exit !f }' /proc/mounts; do
-  mount -t vfat /dev/mmcblk0p1 $CARD 2>/dev/null || mount -t vfat /dev/mmcblk0 $CARD 2>/dev/null
+  mount -t vfat /dev/mmcblk0p1 "$CARD" 2>/dev/null || mount -t vfat /dev/mmcblk0 "$CARD" 2>/dev/null
   i=$((i+1)); [ $i -lt 30 ] || break; sleep 1
 done
-mkdir -p $CARD/installer/log
+mkdir -p "$CARD"/installer/log
 CARDLOG=$CARD/installer/log/indoor.log
 log "indoor installer start (card mounted after $i tries)"
 P=$CARD/installer/payload/indoor
@@ -31,10 +32,10 @@ if [ "$app" != 7 ]; then
   log "APP partition not found as mtd7 of 0x500000"
 else
   cur=$(flash_md5 7)
-  slabel=$(kv $F STOCK_$cur)
+  slabel=$(kv "$F" STOCK_"$cur")
   if [ -n "$slabel" ]; then
     mode=stock; fw="stock ($slabel)"
-  elif [ "$cur" = "$(kv $F IMAGE_MD5)" ] || [ -x /usr/sbin/akam_net.sh ]; then
+  elif [ "$cur" = "$(kv "$F" IMAGE_MD5)" ] || [ -x /usr/sbin/akam_net.sh ]; then
     mode=ours; fw="OpenLSC"
   else
     mode=blocked; fw="unknown ($cur)"
@@ -45,7 +46,7 @@ else
   echo "firmware=$fw" >> $DIR/info
 fi
 # Stock: everything the image on the card supports. Ours (settings only): what the running firmware can read.
-feat=$(kv $F features)
+feat=$(kv "$F" features)
 if [ "${mode:-}" = ours ]; then feat=$(indoor_features "${INST_ROOT:-}" "$feat"); log "running firmware supports: $feat"; fi
 echo "features=$feat" >> $DIR/info
 h=$(cat /etc/config/akam/hostname 2>/dev/null); [ -z "$h" ] || echo "hostname=$h" >> $DIR/info
@@ -98,22 +99,22 @@ udhcpd $I/udhcpd.conf && log "udhcpd on wlan0 172.14.10.100-150"
 
 cp $I/scripts/install-indoor.sh $I/install.sh
 cp $I/scripts/backup-only.sh $I/backup.sh
-export INST_CARD=$CARD
+export INST_CARD="$CARD"
 $I/bin/setupd -d $DIR -p 80 >> /tmp/inst-setupd.log 2>&1 &
 log "setupd started: http://172.14.10.1/"
 
 # --- diagnostics (read-only): snapshots of the Wi-Fi state on the card, for bring-up on new models ---
-( D=$CARD/installer/log/diag; mkdir -p $D
+( D=$CARD/installer/log/diag; mkdir -p "$D"
   for f in /usr/sbin/service.sh /usr/sbin/wifi_driver.sh /usr/sbin/*wifi* /usr/sbin/*net* /etc/init.d/rcS /etc/init.d/rc.local; do
-    [ -f "$f" ] && cp "$f" $D/ 2>/dev/null; done
-  ls -la /usr/bin /usr/sbin /usr/modules /lib/modules 2>&1 > $D/ls.txt
-  w=$(which wpa_supplicant); [ -z "$w" ] || cp "$w" $D/wpa_supplicant.bin 2>/dev/null
-  cp /usr/modules/atbm6x3x_wifi_usb.ko $D/ 2>/dev/null
-  cat /proc/mtd /proc/version /proc/cpuinfo > $D/sys.txt 2>&1
+    [ -f "$f" ] && cp "$f" "$D"/ 2>/dev/null; done
+  ls -la /usr/bin /usr/sbin /usr/modules /lib/modules > "$D"/ls.txt 2>&1
+  w=$(which wpa_supplicant); [ -z "$w" ] || cp "$w" "$D"/wpa_supplicant.bin 2>/dev/null
+  cp /usr/modules/atbm6x3x_wifi_usb.ko "$D"/ 2>/dev/null
+  cat /proc/mtd /proc/version /proc/cpuinfo > "$D"/sys.txt 2>&1
   for t in 20 60 120; do
     sleep $((t - ${last:-0})); last=$t
     { echo "=== t=$t"; ps; echo; ifconfig -a; echo; iwconfig 2>&1; echo; cat /proc/net/wireless; echo;
       wpa_cli -p /tmp/inst-wpa -i wlan0 status 2>&1; echo; tail -c 20000 /tmp/inst-wpa.log 2>/dev/null; echo; tail -c 30000 /tmp/inst-hostapd.log 2>/dev/null; echo;
-      dmesg | grep -v -e gpio_led -e nalu -e drop_caches | tail -120; } > $D/t$t.txt 2>&1
+      dmesg | grep -v -e gpio_led -e nalu -e drop_caches | tail -120; } > "$D"/t$t.txt 2>&1
     sync
   done ) </dev/null >/dev/null 2>&1 &

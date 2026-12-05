@@ -24,6 +24,7 @@ if [ -n "${AKAM_TEST_BIN:-}" ]; then
   cp "$AKAM_TEST_BIN/akam-verify" "$AKAM_TEST_BIN/akam-sign" "$V/"
 else
   [ -f "$REPO/firmware/verify/trailer.c" ] || { echo "no firmware/verify at $REPO"; exit 1; }
+  # shellcheck disable=SC2016 # $M belongs to the container's shell
   "$CT" run "$@" -v "$REPO/firmware/verify:/s:ro" -v "$V:/o" "$ALPINE_IMAGE" \
     sh -c 'apk add -q gcc musl-dev >/dev/null && cd /s && M="monocypher/monocypher.c monocypher/monocypher-ed25519.c" &&
            gcc -std=c99 -D_POSIX_C_SOURCE=200809L -O2 -static -o /o/akam-verify akam_verify.c trailer.c fetch.c $M &&

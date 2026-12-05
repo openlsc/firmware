@@ -16,6 +16,7 @@ HTTP_SRV_DIR=${HTTP_SRV_DIR:-$REPO/firmware/core}
 CC=${CC:-cc}
 xxd -i -n ui_html "$HERE/ui.html" > "$HERE/ui_html.h.tmp" 2>/dev/null || (cd "$HERE" && xxd -i ui.html | sed 's/ui_html_len/ui_html_len/' > ui_html.h.tmp)
 mv "$HERE/ui_html.h.tmp" "$HERE/ui_html.h"
+# shellcheck disable=SC2086 # CFLAGS, SHIM and LDFLAGS are lists of words, split on purpose
 $CC -std=gnu99 -Os -Wall -Wextra -Werror ${CFLAGS:-} -I"$HERE" -I"$HTTP_SRV_DIR" -o "$OUT" \
     "$HERE/main.c" "$HERE/form.c" "$HERE/fields.c" "$HERE/dhcp.c" "$HTTP_SRV_DIR/http_srv.c" ${SHIM:-} -pthread ${LDFLAGS:-}
 ls -l "$OUT"

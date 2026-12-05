@@ -1,5 +1,8 @@
+# shellcheck shell=sh
+# shellcheck disable=SC2016 # expect evals its single-quoted checks later: the $ is for that eval
 # Inner half of test_main_sh.sh; runs as root inside a throwaway busybox container.
 set -u
+# shellcheck source=firmware/board/av100/test_stock_env.sh
 . /t/test_stock_env.sh
 fail=0
 ok() { echo "ok   $*"; }
@@ -7,6 +10,7 @@ bad() { echo "FAIL $*"; fail=1; }
 expect() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
 setup() {   # $1: mount behaviour (ok | fail-once | fail)
+  # shellcheck disable=SC2114 # a throwaway container: /mnt is the fake card mount point
   rm -rf /etc/config/akam /tmp/sdcard /var/log/akam.log /tmp/ak.log /tmp/rescue.log /tmp/mnt.state /mnt
   mkdir -p /sbin /usr/bin /usr/share/akam /etc/akam /mnt /tmp/sdcard/akam /var/log /usr/modules
   echo "$1" > /tmp/mnt.state
@@ -40,13 +44,14 @@ EOF
   mount -t tmpfs none /tmp/sdcard 2>/dev/null || true
   mkdir -p /tmp/sdcard/akam
 }
-run() { ( cd / && AKAM_HOLD_S=${HOLD:-180} timeout 20 sh /t/overlay/bin/main.sh > /dev/null 2>&1 ); sleep ${WAIT:-2}; }
+run() { ( cd / && AKAM_HOLD_S=${HOLD:-180} timeout 20 sh /t/overlay/bin/main.sh > /dev/null 2>&1 ); sleep "${WAIT:-2}"; }
+# shellcheck disable=SC2046 # one positional parameter per frame byte
 frame_ok() { set -- $(cat /tmp/osl.args 2>/dev/null); [ $# -eq 68 ] && [ "$1 $2 $3 $4 $5 $6 $7 $8" = "778 18 2c 01 61 6b 61 6d" ]; }
 # main.sh's own subshells go first: the one that waits for ak_rtsp would otherwise log "ak_rtsp exit" and start a
 # fallback sleep when its ak_rtsp is killed here, sometimes into the next case's fresh log.
 cleanup() {
   for pat in 'main[.]sh' 'hbfeed|ak_rtsp|camera-relay|while true|rescue'; do
-    for p in $(ps -o pid,args | awk -v pat="$pat" '$0 ~ pat && !/awk/{print $1}'); do kill -9 $p 2>/dev/null; done
+    for p in $(ps -o pid,args | awk -v pat="$pat" '$0 ~ pat && !/awk/{print $1}'); do kill -9 "$p" 2>/dev/null; done
   done
 }
 
@@ -60,6 +65,7 @@ printf '#!/bin/sh\n: > /tmp/rescued\n' > /tmp/sdcard/akam/rescue.sh     # an all
 md5sum /tmp/sdcard/akam/rescue.sh | awk '{print $1"  test-rescue.sh"}' > /etc/akam/rescue.md5
 mkdir -p /etc/config/akam; printf 'x' > /etc/config/akam/tuya_user.db
 run
+# shellcheck disable=SC2034 # used by the expect checks
 A=/etc/config/akam
 expect "wifi converted, quotes stripped" '[ "$(cat $A/wifi)" = "$(printf "ssid=My Net\npass=p@ss word")" ]'
 expect "mqtt converted" 'awk "/^host=broker.lan$/{h=1} /^port=42720$/{p=1} /^user=cam-x$/{u=1} /^base_topic=cam-x$/{b=1} END{exit !(h&&p&&u&&b)}" $A/mqtt'
@@ -272,4 +278,4 @@ WAIT=3 run
 expect "incomplete bundle: not imported, relay not started" '[ ! -e /etc/config/akam/relay ] && [ -d /tmp/sdcard/akam/relay ] && [ ! -f /tmp/relay.args ] && grep -q "camera relay: no identity" /var/log/akam.log'
 cleanup
 
-[ $fail = 0 ] && echo "all main.sh tests passed" || { echo "main.sh tests FAILED"; exit 1; }
+if [ $fail = 0 ]; then echo "all main.sh tests passed"; else echo "main.sh tests FAILED"; exit 1; fi

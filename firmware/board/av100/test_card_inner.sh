@@ -1,6 +1,9 @@
+# shellcheck shell=sh
+# shellcheck disable=SC2016 # expect evals its single-quoted checks later: the $ is for that eval
 # Inner half of test_main_sh.sh for the flash scripts: the installer (card/go.flash-app2.in, filled in like
 # compose.py does) and rescue/restore-stock.sh, against a fake /proc/mtd and a fake APP2 partition file.
 set -u
+# shellcheck source=firmware/board/av100/test_stock_env.sh
 . /t/test_stock_env.sh
 fail=0
 ok() { echo "ok   $*"; }
@@ -22,7 +25,7 @@ setup() {
   rm -f /tmp/fakebin/*; : > $W/drop
 }
 install() { ( AKAM_TEST_MTD=$W/mtd AKAM_TEST_DEVDIR=$W/dev AKAM_TEST_DROP=${DROPF:-$W/drop} AKAM_TEST_PATH=/tmp/fakebin timeout 60 sh $C/test_shell/go ) > /dev/null 2>&1; }
-cleanup() { for p in $(ps -o pid,args | awk '/hbfeed/ && !/awk/{print $1}'); do kill -9 $p 2>/dev/null; done; }
+cleanup() { for p in $(ps -o pid,args | awk '/hbfeed/ && !/awk/{print $1}'); do kill -9 "$p" 2>/dev/null; done; }
 
 # 1. stock -> candidate, verified, disarmed
 setup; install
@@ -80,4 +83,4 @@ expect "restore writes stock, verifies and reboots" 'cmp -s $W/dev/mtdblock9 $W/
 rsetup; printf 'x' >> $C/akam/app2-stock.bin; restore
 expect "restore refuses a card image that is not stock" 'cmp -s $W/dev/mtdblock9 $W/cand.bin && awk "/is not the stock APP2: refusing/{f=1} END{exit !f}" $C/akam/restore-stock.log && [ ! -f /tmp/rebooted ]'
 
-[ $fail = 0 ] && echo "all flash script tests passed" || { echo "flash script tests FAILED"; exit 1; }
+if [ $fail = 0 ]; then echo "all flash script tests passed"; else echo "flash script tests FAILED"; exit 1; fi

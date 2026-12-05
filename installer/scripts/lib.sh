@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # lib.sh: helpers shared by the installer scripts. Sourced, never run. BusyBox ash on both cameras: use awk, not
 # grep/sed/head (the solar camera's busybox has none of them). Never log a password or key.
 #
@@ -19,7 +20,7 @@ DROP=${INST_DROP:-/proc/sys/vm/drop_caches}
 CARDLOG=${CARDLOG:-}
 [ -n "${INST_TEST:-}" ] || bbpath
 
-up() { read _u _x < /proc/uptime; echo "$_u"; }
+up() { read -r _u _x < /proc/uptime; echo "$_u"; }
 log() {
   echo "[$(up)] $*"
   if [ -n "$CARDLOG" ]; then echo "[$(up)] $*" >> "$CARDLOG"; sync; fi
@@ -31,20 +32,20 @@ md5() { md5sum "$1" 2>/dev/null | awk '{print $1}'; }
 ans() { awk -v k="$1" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$DIR/answers"; }
 # kv FILE KEY: the same for any key=value file (info, payload facts).
 kv() { awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$1" 2>/dev/null; }
-pids() { for _p in /proc/[0-9]*; do _c=; read _c < $_p/comm 2>/dev/null; [ "$_c" = "$1" ] && echo ${_p#/proc/}; done; }
-kill9() { for _k in $(pids "$1"); do kill -9 $_k 2>/dev/null; done; }
+pids() { for _p in /proc/[0-9]*; do _c=; read -r _c < "$_p"/comm 2>/dev/null; [ "$_c" = "$1" ] && echo "${_p#/proc/}"; done; }
+kill9() { for _k in $(pids "$1"); do kill -9 "$_k" 2>/dev/null; done; }
 # write_secret PATH: stdin to PATH with mode 0600, atomically.
 write_secret() { umask 077; cat > "$1.new" && chmod 600 "$1.new" && mv "$1.new" "$1"; }
 
 # flash_md5 N: md5 of partition mtdN read from the chip (raw char device, page cache dropped).
 flash_md5() {
-  sync; echo 3 > $DROP 2>/dev/null
-  if [ -c $DEV/mtd$1 ]; then md5 $DEV/mtd$1; else md5 $DEV/mtdblock$1; fi
+  sync; echo 3 > "$DROP" 2>/dev/null
+  if [ -c "$DEV"/mtd"$1" ]; then md5 "$DEV"/mtd"$1"; else md5 "$DEV"/mtdblock"$1"; fi
 }
 
 # part NAME [SIZE_HEX]: the mtd number of the partition called NAME (and of that size), or nothing.
 part() {
-  awk -v n="\"$1\"" -v s="$2" '$4 == n && (s == "" || $2 == s) { sub("mtd", "", $1); sub(":", "", $1); print $1; exit }' $MTD
+  awk -v n="\"$1\"" -v s="$2" '$4 == n && (s == "" || $2 == s) { sub("mtd", "", $1); sub(":", "", $1); print $1; exit }' "$MTD"
 }
 
 # backup_flash DEST: every partition of /proc/mtd into DEST/mtdN-NAME.bin, each read twice (block device into the
@@ -52,14 +53,15 @@ part() {
 backup_flash() {
   mkdir -p "$1" || die "cannot create $1"
   rm -f "$1/MD5SUMS" "$1/MD5SUMS.part"
-  for _n in $(awk '/^mtd[0-9]+:/ { sub("mtd", "", $1); sub(":", "", $1); print $1 }' $MTD); do
-    _name=$(awk -v d="mtd$_n:" '$1 == d { gsub("\"", "", $4); print $4 }' $MTD)
+  # shellcheck disable=SC2013 # partition numbers, one word per line
+  for _n in $(awk '/^mtd[0-9]+:/ { sub("mtd", "", $1); sub(":", "", $1); print $1 }' "$MTD"); do
+    _name=$(awk -v d="mtd$_n:" '$1 == d { gsub("\"", "", $4); print $4 }' "$MTD")
     _f="$1/mtd$_n-$_name.bin"
     # A partition the running system writes (CONFIG) can change between the reads: up to three tries.
     for _try in 1 2 3; do
-      cat $DEV/mtdblock$_n > "$_f" || die "reading mtd$_n failed"
+      cat "$DEV"/mtdblock"$_n" > "$_f" || die "reading mtd$_n failed"
       sync
-      _a=$(md5 "$_f"); _b=$(flash_md5 $_n)
+      _a=$(md5 "$_f"); _b=$(flash_md5 "$_n")
       [ -n "$_a" ] && [ "$_a" = "$_b" ] && break
       log "mtd$_n ($_name): the two reads differ ($_a / $_b), try $_try"
       _a=
@@ -95,6 +97,7 @@ indoor_features() {
   feat_and "$_f" "$2"
 }
 # solar_features MAIN_SH ALLOWED: our image's main.sh imports each card file it supports (step 6).
+# shellcheck disable=SC2016 # the literal text $P/... as it appears in main.sh
 solar_features() {
   _f=
   has_str "$1" '$P/wifi.env' && _f=$_f,wifi

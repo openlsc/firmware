@@ -4,8 +4,9 @@
 # shows, opens the setup access point on the AIC8800 and starts setupd. The install itself is install-solar.sh.
 I=/tmp/inst; DIR=$I
 CARD=${INST_CARD:-/tmp/sdcard}
+# shellcheck source=installer/scripts/lib.sh
 . $I/scripts/lib.sh
-mkdir -p $CARD/installer/log
+mkdir -p "$CARD"/installer/log
 CARDLOG=$CARD/installer/log/solar.log
 log "solar installer start"
 P=$CARD/installer/payload/solar
@@ -14,7 +15,7 @@ OSL=$I/bin/osl
 
 # --- heartbeat, stock stopped (as go.flash-app2: the AIC resets the board ~5 s after the last 0xb0) ---
 if [ "${INST_MODE:-}" != ours ]; then
-  [ "$(md5 $I/bin/hbfeed)" = "$(kv $F HBFEED_MD5)" ] || { log "hbfeed on the card is damaged: stopping"; exit 1; }
+  [ "$(md5 $I/bin/hbfeed)" = "$(kv "$F" HBFEED_MD5)" ] || { log "hbfeed on the card is damaged: stopping"; exit 1; }
   $I/bin/hbfeed 778 1000 /tmp/hbfeed.log 60 > /dev/null 2>&1 &
   kill9 app_watchdog; kill9 app_boot; kill9 app_media; kill9 app_fast
   i=0; while [ $i -lt 100 ] && [ -n "$(pids app_media)$(pids app_fast)$(pids app_boot)$(pids app_watchdog)" ]; do usleep 50000; i=$((i+1)); done
@@ -30,9 +31,9 @@ if [ -z "$mtd" ]; then
   mode=blocked
   echo "problem=Unexpected partition table: no APP2 of 0x42c000 bytes. Nothing will be written." >> $DIR/info
 else
-  cur=$(flash_md5 $mtd)
-  if [ "${INST_MODE:-}" = ours ] || [ "$cur" = "$(kv $F IMAGE_MD5)" ]; then mode=ours; fw="ours"
-  elif [ "$cur" = "$(kv $F STOCK_MD5)" ]; then mode=stock; fw="stock"
+  cur=$(flash_md5 "$mtd")
+  if [ "${INST_MODE:-}" = ours ] || [ "$cur" = "$(kv "$F" IMAGE_MD5)" ]; then mode=ours; fw="ours"
+  elif [ "$cur" = "$(kv "$F" STOCK_MD5)" ]; then mode=stock; fw="stock"
   else
     mode=blocked; fw="unknown ($cur)"
     echo "problem=This firmware is neither the known stock image nor ours, so it will not be replaced. You can copy the whole flash to this card for study." >> $DIR/info
@@ -41,7 +42,7 @@ else
   echo "firmware=$fw" >> $DIR/info
 fi
 echo "mode=$mode" >> $DIR/info
-feat=$(kv $F features)
+feat=$(kv "$F" features)
 # Settings only: what the running image's main.sh imports from the card.
 if [ "$mode" = ours ]; then feat=$(solar_features "${INST_ROOT:-}/bin/main.sh" "$feat"); log "running firmware supports: $feat"; fi
 echo "features=$feat" >> $DIR/info
@@ -62,10 +63,11 @@ hex=$(awk -v s="$SSID" -v p="$PASS" 'BEGIN {
   out = ""
   for (f = 0; f < 2; f++) { t = f ? p : s; for (i = 1; i <= 64; i++) out = out " " (i <= length(t) ? code[substr(t, i, 1)] : "00") }
   print out }')
+# shellcheck disable=SC2086 # $hex is the frame, one argument per byte
 log "AP start: $(OSL_WAIT=3 $OSL 779 66 $hex 2>/dev/null | awk '/ACK/ { print; exit }')"
 ifconfig iot0 192.168.66.1 netmask 255.255.255.0 up
 cp $I/scripts/install-solar.sh $I/install.sh
 cp $I/scripts/backup-only.sh $I/backup.sh
-export INST_CARD=$CARD
-$I/bin/setupd -d $DIR -p ${PORT:-80} -D iot0,192.168.66.1,192.168.66.100,20 >> /tmp/inst-setupd.log 2>&1 &
+export INST_CARD="$CARD"
+$I/bin/setupd -d $DIR -p "${PORT:-80}" -D iot0,192.168.66.1,192.168.66.100,20 >> /tmp/inst-setupd.log 2>&1 &
 log "setupd started: http://192.168.66.1:${PORT:-80}/ (AP $SSID)"

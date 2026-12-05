@@ -8,6 +8,7 @@ set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 mkdir -p "$HERE/out"
+# shellcheck disable=SC2016 # the single-quoted script runs in the container, with its own variables
 exec "${CONTAINER:-podman}" run --rm -v "$HERE:/w" -v "$REPO/firmware/common:/common:ro" -w /tmp docker.io/library/alpine:3.21 sh -euc '
 apk add -q zig make git curl file >/dev/null
 HOSTAPD=hostapd-2.11

@@ -18,10 +18,10 @@ HOLD_MAX_S=1800             # /tmp/akam.hold (touched by a rescue script) extend
 REH=${AKAM_REHEARSAL:-0}    # 1: rehearsal on a stock boot (go.rehearsal). CONFIG is left alone (stock app_boot has
                             #    it mounted; a second mount would fail and the fallback would erase it) and card
                             #    files are not renamed, because the rehearsal's tmpfs settings vanish at each boot.
-up() { read u x < /proc/uptime; echo "$u"; }
+up() { read -r u _ < /proc/uptime; echo "$u"; }
 log() { t=$(up); echo "[akam $t] $*" > /dev/console; echo "[$t] $*" >> $L; }
-pids() { for d in /proc/[0-9]*; do c=; read c < $d/comm 2>/dev/null; [ "$c" = "$1" ] && echo ${d#/proc/}; done; }
-kill9() { for p in $(pids $1); do kill -9 $p; done; }
+pids() { for d in /proc/[0-9]*; do c=; read -r c < "$d"/comm 2>/dev/null; [ "$c" = "$1" ] && echo "${d#/proc/}"; done; }
+kill9() { for p in $(pids "$1"); do kill -9 "$p"; done; }
 
 # Heartbeat-only fallback (safe mode, or ak_rtsp gone): keep the board up for a rescue window, then ask the AIC for
 # a deep sleep with the same 0x18 frame ak_rtsp sends (300 s, "akam", zero padded to 66 bytes). If the board is
@@ -30,7 +30,7 @@ kill9() { for p in $(pids $1); do kill -9 $p; done; }
 fallback_sleep() {
   i=0
   while [ $i -lt $HOLD_MAX_S ]; do
-    [ $i -ge $HOLD_S ] && [ ! -f /tmp/akam.hold ] && break
+    [ $i -ge "$HOLD_S" ] && [ ! -f /tmp/akam.hold ] && break
     sleep 1; i=$((i+1))
   done
   [ -f /tmp/akam.reboot ] && return 0                # a reboot is already under way
@@ -38,6 +38,7 @@ fallback_sleep() {
   log "$1: deep sleep after $i s of heartbeat only"
   kill9 hbfeed; j=0; while [ -n "$(pids hbfeed)" ] && [ $j -lt 50 ]; do usleep 20000; j=$((j+1)); done
   z=; j=0; while [ $j -lt 60 ]; do z="$z 00"; j=$((j+1)); done
+  # shellcheck disable=SC2086 # $z is the padding, one argument per byte
   OSL_WAIT=2 /usr/bin/osl $NL_PID 18 2c 01 61 6b 61 6d $z > /tmp/osl.log 2>&1
   sleep 20
   log "$1: still awake 20 s after the sleep request; heartbeat off, the AIC resets the board"
@@ -72,11 +73,11 @@ umask 077
 #    4 in a row: safe mode (rescue hook and a heartbeat-only window, then deep sleep; no ak_rtsp), retrying
 #    ak_rtsp every 5th boot.
 BAD=$A/.short_boots
-prev=0; [ -f $BAD ] && read prev < $BAD
+prev=0; [ -f $BAD ] && read -r prev < $BAD
 case "$prev" in ''|*[!0-9]*) prev=0;; esac
 echo $((prev+1)) > $BAD.new && mv $BAD.new $BAD; sync
 SAFE=0
-if [ $prev -ge 4 ] && [ $((prev % 5)) -ne 0 ]; then SAFE=1; log "safe mode: $prev short boots in a row"; fi
+if [ "$prev" -ge 4 ] && [ $((prev % 5)) -ne 0 ]; then SAFE=1; log "safe mode: $prev short boots in a row"; fi
 
 # 4. Drivers that stock app_media and main.sh loaded (motor, SD card).
 insmod /usr/modules/ak_motor.ko
@@ -96,26 +97,26 @@ if [ -d $P ]; then
   # Provisioning: each file is imported once into CONFIG and renamed to *.imported on the card.
   if [ -f $P/wifi.env ]; then
     # Parsed, never sourced: a sourced card file would run as root and bypass the rescue guard.
-    awk 'function v(s,  c) { c = substr(s, 1, 1); if (length(s) > 1 && (c == "\"" || c == sprintf("%c", 39)) && substr(s, length(s)) == c) s = substr(s, 2, length(s) - 2); return s }
+    if awk 'function v(s,  c) { c = substr(s, 1, 1); if (length(s) > 1 && (c == "\"" || c == sprintf("%c", 39)) && substr(s, length(s)) == c) s = substr(s, 2, length(s) - 2); return s }
       /^SSID=/{s=v(substr($0,6))} /^PASS=/{p=v(substr($0,6))}
       END{ if (s=="") exit 1; printf "ssid=%s\npass=%s\n", s, p }' $P/wifi.env > $A/wifi.new &&
-    mv $A/wifi.new $A/wifi && imported $P/wifi.env && log "imported wifi" ||
-    { rm -f $A/wifi.new; log "wifi.env needs SSID=: not imported"; }
+      mv $A/wifi.new $A/wifi && imported $P/wifi.env; then log "imported wifi"
+    else rm -f $A/wifi.new; log "wifi.env needs SSID=: not imported"; fi
   fi
   if [ -f $P/mqtt.env ]; then
-    awk -F= '/^MQTT_HOST=/{h=substr($0,11)} /^MQTT_PORT=/{p=substr($0,11)} /^MQTT_USER=/{u=substr($0,11)}
+    if awk -F= '/^MQTT_HOST=/{h=substr($0,11)} /^MQTT_PORT=/{p=substr($0,11)} /^MQTT_USER=/{u=substr($0,11)}
       END{ if (h=="" || u=="") exit 1; if (p=="") p=1883;
            printf "enabled=1\nhost=%s\nport=%s\nuser=%s\nbase_topic=%s\ninterval=30\n", h, p, u, u }' $P/mqtt.env > $A/mqtt.new &&
-    awk '/^MQTT_PASS=/{printf "%s", substr($0, 11)}' $P/mqtt.env > $A/mqtt_pass.new &&
-    mv $A/mqtt_pass.new $A/mqtt_pass && mv $A/mqtt.new $A/mqtt && imported $P/mqtt.env && log "imported mqtt" ||
-    { rm -f $A/mqtt.new $A/mqtt_pass.new; log "mqtt.env needs MQTT_HOST and MQTT_USER: not imported"; }
+      awk '/^MQTT_PASS=/{printf "%s", substr($0, 11)}' $P/mqtt.env > $A/mqtt_pass.new &&
+      mv $A/mqtt_pass.new $A/mqtt_pass && mv $A/mqtt.new $A/mqtt && imported $P/mqtt.env; then log "imported mqtt"
+    else rm -f $A/mqtt.new $A/mqtt_pass.new; log "mqtt.env needs MQTT_HOST and MQTT_USER: not imported"; fi
   fi
   if [ -f $P/power.conf ]; then cp $P/power.conf $A/power.new && mv $A/power.new $A/power && imported $P/power.conf && log "imported power"; fi
   # NTP servers for ak_rtsp ("server=NAME" lines, at most 3). Without the file ak_rtsp keeps time from the AIC only.
   if [ -f $P/ntp.conf ]; then
-    awk '/^server=[A-Za-z0-9.:-]+$/{print; n++} END{exit !n}' $P/ntp.conf > $A/ntp.new && chmod 644 $A/ntp.new &&
-    mv $A/ntp.new $A/ntp && imported $P/ntp.conf && log "imported ntp" ||
-    { rm -f $A/ntp.new; log "ntp.conf needs server=NAME lines: not imported"; }
+    if awk '/^server=[A-Za-z0-9.:-]+$/{print; n++} END{exit !n}' $P/ntp.conf > $A/ntp.new && chmod 644 $A/ntp.new &&
+      mv $A/ntp.new $A/ntp && imported $P/ntp.conf; then log "imported ntp"
+    else rm -f $A/ntp.new; log "ntp.conf needs server=NAME lines: not imported"; fi
   fi
   # Camera relay identity (step 6c may later replace its two certificates): akam/relay/{ca.pem,cert.pem,key.pem},
   # address (HOST:PORT of the owner's relay; there is no built-in relay), optionally server-name (the name in the
@@ -155,10 +156,10 @@ fi
 #     renames does no harm.
 m=$(image_certs)
 if [ -n "$m" ] && [ -s $A/relay/key.pem ] && [ "$m" != "$(cat $A/relay/image-certs 2>/dev/null)" ]; then
-  cp $IC/cert.pem $A/relay/cert.pem.new && cp $IC/ca.pem $A/relay/ca.pem.new &&
-  mv $A/relay/cert.pem.new $A/relay/cert.pem && mv $A/relay/ca.pem.new $A/relay/ca.pem &&
-  echo "$m" > $A/relay/image-certs && log "relay certificates replaced by the image's" ||
-  { rm -f $A/relay/cert.pem.new $A/relay/ca.pem.new; log "relay certificates: update from the image failed"; }
+  if cp $IC/cert.pem $A/relay/cert.pem.new && cp $IC/ca.pem $A/relay/ca.pem.new &&
+    mv $A/relay/cert.pem.new $A/relay/cert.pem && mv $A/relay/ca.pem.new $A/relay/ca.pem &&
+    echo "$m" > $A/relay/image-certs; then log "relay certificates replaced by the image's"
+  else rm -f $A/relay/cert.pem.new $A/relay/ca.pem.new; log "relay certificates: update from the image failed"; fi
   sync
 fi
 umask 022
@@ -239,7 +240,7 @@ netdiag() {
 #     itself) and restarted while ak_rtsp runs. With an unset clock it takes the time from the relay, authenticated
 #     by time-key, for its certificate checks only.
 RL=$A/relay
-word() { w=; [ -s "$1" ] && read w x < "$1"; echo "$w"; }     # first word of a file's first line
+word() { w=; [ -s "$1" ] && read -r w _ < "$1"; echo "$w"; }     # first word of a file's first line
 raddr=$(word $RL/address)
 case "$raddr" in -*|:*|*:|*[!A-Za-z0-9.:-]*) raddr=;; *:*) ;; *) raddr=;; esac
 if ! { [ -s $RL/ca.pem ] && [ -s $RL/cert.pem ] && [ -s $RL/key.pem ]; }; then
@@ -293,7 +294,7 @@ if [ -d $P ] && [ "$REH" != 1 ]; then
       awk '/no address within|standby error:connect/{f=1} END{exit !f}' $F/ak.log && keep="$keep nonet"
     fi
     for f in ak relay akam; do
-      for k in $keep; do [ -f $F/$f.log ] && cp -f $F/$f.log $F/$f.$k; done
+      for k in $keep; do [ -f $F/$f.log ] && cp -f $F/$f.log $F/$f."$k"; done
       [ -f $F/$f.prev2 ] && mv -f $F/$f.prev2 $F/$f.prev3; [ -f $F/$f.prev ] && mv -f $F/$f.prev $F/$f.prev2
       [ -f $F/$f.log ] && mv -f $F/$f.log $F/$f.prev
     done

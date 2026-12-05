@@ -1,7 +1,10 @@
+# shellcheck shell=sh
+# shellcheck disable=SC2016 # expect evals its single-quoted checks later: the $ is for that eval
 # Inner half of test_main_sh.sh for overlay/usr/bin/akam-ota: a fake /proc/mtd, APP2 partition file, meminfo,
 # and stub wget/reboot (the camera's busybox has no curl; the stub copies the file named in the URL path).
 # /v holds akam-verify and akam-sign built for this container from firmware/verify (test_main_sh.sh).
 set -u
+# shellcheck source=firmware/board/av100/test_stock_env.sh
 . /t/test_stock_env.sh
 fail=0
 ok() { echo "ok   $*"; }
@@ -18,7 +21,7 @@ mkraw() {   # $1 fill char code, $2 file, $3 header (1 = APP2 header): content, 
   head -c 4096 /dev/zero | tr '\0' '\377' >> "$2"
 }
 sign() {    # $1 raw, $2 out, $3 counter [$4 key]
-  /v/akam-sign sign --board av100 --version t$3 --counter $3 --key /tmp/k2/${4:-release}.key "$1" "$2" > /dev/null
+  /v/akam-sign sign --board av100 --version t"$3" --counter "$3" --key /tmp/k2/"${4:-release}".key "$1" "$2" > /dev/null
 }
 hashof() { /v/akam-verify --board av100 --info "$1" | sed 's/.*sha512=\([0-9a-f]*\).*/\1/'; }
 setup() {
@@ -44,26 +47,26 @@ st() { cat $T/ota.state 2>/dev/null; }
 untouched() { mkraw 65 $W/orig.bin 1; cmp -s $W/dev/mtdblock9 $W/orig.bin && [ ! -f $T/rebooted ] && [ ! -d $T/ota.lock ] && [ ! -f $T/ota.bin ]; }
 
 # 1. a good signed image over an unsigned one is written, verified on flash, and the camera reboots
-setup; H=$(hashof $SRV/app2.bin); ota http://192.0.2.1:8000/app2.bin $SIZE $H
+setup; H=$(hashof $SRV/app2.bin); ota http://192.0.2.1:8000/app2.bin $SIZE "$H"
 expect "good image written and verified" 'cmp -s $W/dev/mtdblock9 $SRV/app2.bin && [ "$(st)" = "rebooting" ] && grep -q "ota: rebooting (verified" /var/log/akam.log'
 expect "signature check logged" 'grep -q "ota: ok board=av100 version=t5 counter=5" /var/log/akam.log'
 expect "reboots after the verified write" '[ -f $T/rebooted ]'
 expect "RAM copy and lock released" '[ ! -f $T/ota.bin ] && [ ! -d $T/ota.lock ]'
 expect "progress logged" 'awk "/ota: downloading/{d=1} /ota: writing 1\/3/{w=1} END{exit !(d&&w)}" /var/log/akam.log'
 # 2. the command's hash is not the image's: nothing written
-setup; ota http://h/app2.bin $SIZE $(printf '%0128d' 0)
+setup; ota http://h/app2.bin $SIZE "$(printf '%0128d' 0)"
 expect "hash mismatch refused before any write" '[ "$(st)" = "error: hash mismatch" ] && untouched'
 # 3. wrong size argument
-setup; ota http://h/app2.bin 1000 $(hashof $SRV/app2.bin)
+setup; ota http://h/app2.bin 1000 "$(hashof $SRV/app2.bin)"
 expect "wrong size refused" '[ "$(st)" = "error: bad size" ] && grep -q "1000 is not the APP2 size" /var/log/akam.log'
 # 4. signed, right size, but no APP2 header
-setup; mkraw 66 $W/n.raw 0; sign $W/n.raw $SRV/app2.bin 5; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+setup; mkraw 66 $W/n.raw 0; sign $W/n.raw $SRV/app2.bin 5; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "image without the APP2 header refused" '[ "$(st)" = "error: not APP2" ] && untouched'
 # 5. download failure
-setup; ota http://h/missing.bin $SIZE $(hashof $SRV/app2.bin)
+setup; ota http://h/missing.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "download failure reported" '[ "$(st)" = "error: download" ]'
 # 6. not enough RAM: refused before downloading
-setup; printf 'MemAvailable: 6000 kB\n' > $W/meminfo; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+setup; printf 'MemAvailable: 6000 kB\n' > $W/meminfo; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "low RAM refused before the download" '[ "$(st)" = "error: low RAM" ] && grep -q "6000 kB available" /var/log/akam.log && ! grep -q downloading /var/log/akam.log'
 # 7. every write corrupt: three tries, an error, no reboot
 setup
@@ -71,45 +74,45 @@ cat > /tmp/fakebin/cat <<'EOF'
 #!/bin/sh
 case "$1" in */ota.bin) /bin/cat "$1" | head -c 1000;; *) exec /bin/cat "$@";; esac
 EOF
-chmod 755 /tmp/fakebin/cat; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+chmod 755 /tmp/fakebin/cat; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "failed verify: three tries, error, no reboot" '[ "$(grep -c "verify try" /var/log/akam.log)" = 3 ] && [ "$(st)" = "error: verify failed" ] && [ ! -f $T/rebooted ]'
 # 8. APP2 already holds the image: no write, no reboot
-setup; cp $SRV/app2.bin $W/dev/mtdblock9; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+setup; cp $SRV/app2.bin $W/dev/mtdblock9; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "already flashed: nothing written, no reboot" '[ "$(st)" = "current" ] && [ ! -f $T/rebooted ] && ! grep -q writing /var/log/akam.log'
 # 9. a second run while one holds the lock is ignored
-setup; mkdir $T/ota.lock; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+setup; mkdir $T/ota.lock; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "concurrent run ignored" 'grep -q "already running, ignored" /var/log/akam.log && [ ! -f $T/ota.state ] && [ -d $T/ota.lock ]'
 # 10. only http:// URLs and a SHA-512 (an MD5, the old command, is refused)
-setup; ota file:///etc/passwd $SIZE $(hashof $SRV/app2.bin)
+setup; ota file:///etc/passwd $SIZE "$(hashof $SRV/app2.bin)"
 expect "non-http URL refused" '[ "$(st)" = "error: bad url" ]'
 setup; ota http://h/app2.bin $SIZE "zz;reboot"
 expect "malformed hash refused" '[ "$(st)" = "error: bad hash" ]'
 setup; ota http://h/app2.bin $SIZE 0123456789abcdef0123456789abcdef
 expect "an MD5 (old command) refused" '[ "$(st)" = "error: bad hash" ] && untouched'
 # 12. unsigned, foreign-key and tampered images: refused, flash untouched
-setup; cp $W/b.raw $SRV/app2.bin; ota http://h/app2.bin $SIZE $(printf '%0128d' 0)
+setup; cp $W/b.raw $SRV/app2.bin; ota http://h/app2.bin $SIZE "$(printf '%0128d' 0)"
 expect "unsigned image refused" '[ "$(st)" = "error: signature" ] && grep -q "no signature trailer" /var/log/akam.log && untouched'
-setup; sign $W/b.raw $SRV/app2.bin 5 other; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+setup; sign $W/b.raw $SRV/app2.bin 5 other; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "image signed by another key refused" '[ "$(st)" = "error: signature" ] && grep -q "unknown key" /var/log/akam.log && untouched'
-setup; H=$(hashof $SRV/app2.bin); printf 'X' | dd of=$SRV/app2.bin bs=1 seek=100000 conv=notrunc 2>/dev/null; ota http://h/app2.bin $SIZE $H
+setup; H=$(hashof $SRV/app2.bin); printf 'X' | dd of=$SRV/app2.bin bs=1 seek=100000 conv=notrunc 2>/dev/null; ota http://h/app2.bin $SIZE "$H"
 expect "tampered image refused" '[ "$(st)" = "error: signature" ] && grep -q "does not match" /var/log/akam.log && untouched'
 # 13. downgrade guard: installed counter 5, update counter 4
 setup; mkraw 67 $W/i.raw 1; sign $W/i.raw $W/dev/mtdblock9 5; cp $W/dev/mtdblock9 $W/inst5.bin
-sign $W/b.raw $SRV/app2.bin 4; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+sign $W/b.raw $SRV/app2.bin 4; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "lower counter refused" '[ "$(st)" = "error: downgrade" ] && cmp -s $W/dev/mtdblock9 $W/inst5.bin && [ ! -f $T/rebooted ]'
-: > $T/ota.allow_downgrade; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+: > $T/ota.allow_downgrade; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "lower counter with ota.allow_downgrade: written, flag used up" '[ "$(st)" = "rebooting" ] && cmp -s $W/dev/mtdblock9 $SRV/app2.bin && [ ! -f $T/ota.allow_downgrade ]'
-setup; mkraw 67 $W/i.raw 1; sign $W/i.raw $W/dev/mtdblock9 5; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+setup; mkraw 67 $W/i.raw 1; sign $W/i.raw $W/dev/mtdblock9 5; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "same counter, other image: written" '[ "$(st)" = "rebooting" ] && cmp -s $W/dev/mtdblock9 $SRV/app2.bin'
 # 14. release keys: none in the image refuses; the next key alone is accepted
-setup; mv $K/release.pub $K/r.pub; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+setup; mv $K/release.pub $K/r.pub; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "no release key: refused" '[ "$(st)" = "error: no release key" ] && untouched'
 cp /tmp/k2/other.pub $K/release.next.pub; mv $K/r.pub $K/release.pub
-setup; sign $W/b.raw $SRV/app2.bin 6 other; ota http://h/app2.bin $SIZE $(hashof $SRV/app2.bin)
+setup; sign $W/b.raw $SRV/app2.bin 6 other; ota http://h/app2.bin $SIZE "$(hashof $SRV/app2.bin)"
 expect "image signed by the next key accepted" '[ "$(st)" = "rebooting" ]'
 rm -f $K/release.next.pub
 
 # 11. every state fits Home Assistant's 23-character limit
 expect "all states at most 23 characters" '! awk "/state \"/{s=\$0; sub(/^[^\"]*\"/, \"\", s); sub(/\".*/, \"\", s); if (length(s) > 23) {print s; f=1}} /fail \"/{s=\$0; sub(/^.*fail \"/, \"\", s); sub(/\".*/, \"\", s); if (length(s) + 7 > 23) {print s; f=1}} END{exit !f}" /t/overlay/usr/bin/akam-ota'
 
-[ $fail = 0 ] && echo "all akam-ota tests passed" || { echo "akam-ota tests FAILED"; exit 1; }
+if [ $fail = 0 ]; then echo "all akam-ota tests passed"; else echo "akam-ota tests FAILED"; exit 1; fi

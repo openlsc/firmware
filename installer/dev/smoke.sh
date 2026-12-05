@@ -20,7 +20,7 @@ $CMD -d "$D" -p 18080 &
 PID=$!
 trap 'kill $PID 2>/dev/null; rm -rf "$D"' EXIT
 i=0; until wget -qO- http://127.0.0.1:18080/api/info > "$D/out.json" 2>/dev/null; do i=$((i+1)); [ $i -lt 50 ] || exit 1; sleep 0.2; done
-grep -q '"model":"indoor"' "$D/out.json" && grep -q '"ssid":"Neighbour"' "$D/out.json" || { cat "$D/out.json"; exit 1; }
+{ grep -q '"model":"indoor"' "$D/out.json" && grep -q '"ssid":"Neighbour"' "$D/out.json"; } || { cat "$D/out.json"; exit 1; }
 wget -qO- http://127.0.0.1:18080/ | grep -q '<title>Camera setup</title>'
 # rejected: no confirm
 if wget -qO- --post-data 'wifi_ssid=Home' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18080/api/install 2>/dev/null; then echo "accepted without confirm"; exit 1; fi

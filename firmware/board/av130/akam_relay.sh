@@ -7,7 +7,7 @@
 #   akam_relay.sh status   identity present or not, whether the loop runs, the last log lines
 # Exit status: 0 ok, 1 failure, 2 usage.
 #
-# The client is /usr/bin/camera-relay (tools/camera_relay: static, ARMv5, mbedTLS TLS 1.3 client). It dials the relay
+# The client is /usr/bin/camera-relay (firmware/relay: static, ARMv5, mbedTLS TLS 1.3 client). It dials the relay
 # with a client certificate; the relay pairs it with the owner's consumer, which reaches the control port (8091),
 # RTSP (554 on this board: RTSP_SERVER_PORT of ak_rtsp.h; the client's default 8554 is the AV100's) and the clip
 # server (8092, AV100 only) through it. ak_rtsp sees those connections as local (127.0.0.1), which is what lets the

@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/rec_logic.c (run by tests/rec_logic_test.sh). */
+/* Host test of firmware/core/rec_logic.c (run by tests/rec_logic_test.sh). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

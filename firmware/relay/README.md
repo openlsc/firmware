@@ -12,6 +12,6 @@ image from its `main.sh`.
   taken from the relay, authenticated by the pinned SHA-256 of the relay's public key).
 - `relay_mbedtls_config.h`: the Mbed TLS configuration (TLS 1.3 client, P-256, nothing else).
 - `build_camera_relay.sh`: builds `dist/camera-relay/camera-relay` with the pinned Zig and Mbed TLS
-  (`tools/build/deps.lock`), with `src/common/time32_shim.c` linked in and the time64 gate run on the result.
+  (`tools/build/deps.lock`), with `firmware/common/time32_shim.c` linked in and the time64 gate run on the result.
 
 The relay server is a separate component; `specs/relay-protocol.md` documents the protocol this client speaks.

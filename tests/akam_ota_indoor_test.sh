@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Host tests for the indoor OTA script (tools/firmware_patch_templates/akam-ota, board av130): real akam-verify,
+# Host tests for the indoor OTA script (firmware/board/av130/akam-ota, board av130): real akam-verify,
 # akam-sign and flash_tool built for the host, a regular file standing in for mtd7 (AKAM_FLASH_FAKE_ERASESIZE), a
 # BusyBox stub for the other applets, downloads from tests/http_test_server.py. Linux only (flash_tool needs <mtd/mtd-user.h>).
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-OTA=$REPO/tools/firmware_patch_templates/akam-ota
+OTA=$REPO/firmware/board/av130/akam-ota
 WORK=$(mktemp -d)
 SRV=
 trap '[ -z "$SRV" ] || kill "$SRV" 2>/dev/null; rm -rf "$WORK"' EXIT
@@ -17,8 +17,8 @@ eq() { if [ "$2" = "$3" ]; then ok "$1"; else ko "$1 (got '$2', want '$3')"; fi;
 
 B=$WORK/bin
 mkdir -p "$B"
-make -s -C "$REPO/src/akam_verify" host HOSTOUT="$B/" >/dev/null || { echo "cannot build akam-verify for the host"; exit 1; }
-${CC:-cc} -std=gnu99 -O1 -o "$B/flash_tool" "$REPO/src/ak_rtsp/flash_tool.c" || { echo "cannot build flash_tool"; exit 1; }
+make -s -C "$REPO/firmware/verify" host HOSTOUT="$B/" >/dev/null || { echo "cannot build akam-verify for the host"; exit 1; }
+${CC:-cc} -std=gnu99 -O1 -o "$B/flash_tool" "$REPO/firmware/core/flash_tool.c" || { echo "cannot build flash_tool"; exit 1; }
 SIGN=$B/akam-sign
 cp "$B/akam-verify-host" "$B/akam-verify"
 export AKAM_FLASH_FAKE_ERASESIZE=4096

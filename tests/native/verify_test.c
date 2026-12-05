@@ -1,4 +1,4 @@
-/* Host test of src/akam_verify: Monocypher's ed25519 against RFC 8032 section 7.1 and SHA-512 against FIPS 180-2,
+/* Host test of firmware/verify: Monocypher's ed25519 against RFC 8032 section 7.1 and SHA-512 against FIPS 180-2,
  * then the trailer parser and signature check. Built by tests/verify_test.sh. */
 #include <stdio.h>
 #include <string.h>

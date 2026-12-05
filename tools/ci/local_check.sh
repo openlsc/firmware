@@ -6,7 +6,7 @@
 # see .github/workflows/ci.yml, so each check runs once per pipeline):
 #   lint    shellcheck, tracked-file hygiene (forbidden files, symlinks, private IPs), tests/readme_links_test.sh
 #   shell   every tests/*_test.sh that is neither native nor lint
-#   native  tests/*_test.sh that build and run C code of src/ and tests/native/ (host compiler or pinned Zig)
+#   native  tests/*_test.sh that build and run C code of firmware/ and tests/native/ (host compiler or pinned Zig)
 # Every test belongs to exactly one group (test_group in tools/ci/groups.sh, also used by changed_groups.sh),
 # so the groups together are "all".
 # Exit 0 only when every step passes. Prints "LOCAL CHECK: OK (N tests, M skipped)".

@@ -5,8 +5,8 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-RELAY=$REPO/tools/firmware_patch_templates/akam_relay.sh
-WRAP=$REPO/tools/firmware_patch_templates/ak_rtsp_wrapper.sh
+RELAY=$REPO/firmware/board/av130/akam_relay.sh
+WRAP=$REPO/firmware/board/av130/ak_rtsp_wrapper.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
     if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"

@@ -216,7 +216,7 @@ clean:
 
 # -----------------------------------------------------------------------
 # firmware — builds the flashable, timestamped APP squashfs image
-# (ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs, written next to build_firmware.sh
+# (ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs, written next to firmware/board/av130/build_firmware.sh
 # unless FW_DIR is overridden). Rebuilds ak_rtsp first, then runs
 # build_firmware.sh (needs mksquashfs/unsquashfs on the host). Requires an
 # app_extracted/ dump of your own camera's APP partition — see
@@ -224,4 +224,4 @@ clean:
 # PATCHED/FW_DIR should point at.
 # -----------------------------------------------------------------------
 firmware: $(TARGET)
-	bash build_firmware.sh
+	bash ../board/av130/build_firmware.sh

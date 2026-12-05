@@ -10,7 +10,7 @@ REPO=$(cd "$HERE/.." && pwd)
 CC=${HOST_CC:-cc}
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-SRC=$REPO/src/ak_rtsp
+SRC=$REPO/firmware/core
 fails=0
 check() { if "${@:2}"; then echo "  ok   - $1"; else echo "FAIL: $1"; fails=$((fails + 1)); fi; }
 

@@ -10,8 +10,8 @@ encrypted backup off the machine. Losing it means new images can only be install
 
 Generate (once, by the key owner):
 
-    make -C src/akam_verify host
-    src/akam_verify/akam-sign keygen ~/.config/akam/release-ed25519.key keys/release-ed25519.pub
+    make -C firmware/verify host
+    firmware/verify/akam-sign keygen ~/.config/akam/release-ed25519.key keys/release-ed25519.pub
 
 Sign a release: `tools/release/sign_image.sh --board av130|av100 --version V --counter N IMAGE`.
-The trailer format is in `src/akam_verify/trailer.h`.
+The trailer format is in `firmware/verify/trailer.h`.

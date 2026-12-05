@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/power_logic.c. */
+/* Host test of firmware/core/power_logic.c. */
 #include <stdio.h>
 #include <stdlib.h>
 

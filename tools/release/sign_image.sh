@@ -16,11 +16,11 @@
 # produce an image the cameras would refuse.
 #
 # --counter is the release counter: it must go up with every release of a board (cameras refuse a lower one).
-# New key pair (run by the key owner, once):  make -C src/akam_verify host
-#   src/akam_verify/akam-sign keygen ~/.config/akam/release-ed25519.key keys/release-ed25519.pub
+# New key pair (run by the key owner, once):  make -C firmware/verify host
+#   firmware/verify/akam-sign keygen ~/.config/akam/release-ed25519.key keys/release-ed25519.pub
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-SRC=$ROOT/src/akam_verify
+SRC=$ROOT/firmware/verify
 PUB=${AKAM_RELEASE_PUB:-$ROOT/keys/release-ed25519.pub}
 die() { echo "sign_image: $*" >&2; exit 1; }
 
@@ -46,7 +46,7 @@ fi
 # Fresh build of the tools from this checkout, outside the tree (no stale or foreign binary is ever used).
 BIN=$(mktemp -d)
 trap 'rm -rf "$BIN"' EXIT
-make -s -C "$SRC" host HOSTOUT="$BIN/" >/dev/null || die "cannot build akam-sign (make -C src/akam_verify host)"
+make -s -C "$SRC" host HOSTOUT="$BIN/" >/dev/null || die "cannot build akam-sign (make -C firmware/verify host)"
 
 key_stream() {
     if [ -n "${AKAM_RELEASE_KEY:-}" ]; then cat -- "$AKAM_RELEASE_KEY"

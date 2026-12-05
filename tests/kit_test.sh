@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Tests for tools/release/{make_kit,verify_kit}.sh on stub binaries.
+# Tests for kit/{make_kit,verify_kit}.sh on stub binaries.
 # Nothing here touches hardware, the network or the repository tree; keys are
 # throw-away ones generated in a temporary directory.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-MAKE=$REPO/tools/release/make_kit.sh
-VERIFY=$REPO/tools/release/verify_kit.sh
+MAKE=$REPO/kit/make_kit.sh
+VERIFY=$REPO/kit/verify_kit.sh
 
 for t in tar xz sha256sum ssh-keygen; do
     command -v "$t" >/dev/null || { echo "missing tool: $t"; exit 1; }
@@ -211,7 +211,7 @@ check "--extract-to keeps the verified tree" bash -c "
     test -s '$WORK/keep/MANIFEST.txt'"
 
 echo "== supported hardware (spec addition)"
-SH=$REPO/tools/release/models/$MODEL.txt
+SH=$REPO/kit/models/$MODEL.txt
 check "supported_hardware.txt is shipped byte for byte" cmp -s "$SH" "$K/supported_hardware.txt"
 check "MANIFEST records its sha256 and counts" bash -c "
     grep -qx 'supported_hardware_sha256=$(sha256sum "$SH" | cut -d' ' -f1)' '$K/MANIFEST.txt' &&
@@ -315,7 +315,7 @@ check "fixture APP tree exists" test -d "$FIXTURE/sbin"
 DRIFT=$WORK/drift
 mkdir -p "$DRIFT"
 check "build_firmware.sh builds an image with the same stubs" bash -c "
-    cd '$WORK' && env APP_EXTRACTED='$FIXTURE' FW_DIR='$DRIFT' AKAM_ALLOW_UNCHECKED_TIME64=1 bash '$REPO/src/ak_rtsp/build_firmware.sh' >'$WORK/drift.log' 2>&1"
+    cd '$WORK' && env APP_EXTRACTED='$FIXTURE' FW_DIR='$DRIFT' AKAM_ALLOW_UNCHECKED_TIME64=1 bash '$REPO/firmware/board/av130/build_firmware.sh' >'$WORK/drift.log' 2>&1"
 P=$DRIFT/app_patched
 drift_check() {
     local kind a b c d f rc=0 want="$WORK/drift.want" got="$WORK/drift.got"
@@ -335,7 +335,7 @@ drift_check() {
                 { [ "$(readlink "$P/$c")" = "$a" ] && [ "$(readlink "$K/$b")" = "$a" ]; } || { echo "link $c differs"; rc=1; }
                 ;;
         esac
-    done <"$REPO/tools/release/image_files.txt"
+    done <"$REPO/kit/image_files.txt"
     # binaries and licences: built from variables, compared by name
     for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify; do
         echo "$f" >>"$want"

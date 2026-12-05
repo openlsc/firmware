@@ -12,7 +12,7 @@ On the known stock indoor firmwares (LSC 3215672.2 and 3215672.3) the only Telne
 APP partition's `sbin/service.sh` (`system_run_init`: `tcpsvd 0 21 ftpd -w / -t 1800 &` and `telnetd &`; on .3 they
 are already commented out). ROOTFS starts neither: there is no `inetd`, and `rcS` only runs `rc.local`.
 
-`tools/firmware_patch_templates/patch_service_sh.sh`, run by `build_firmware.sh`:
+`firmware/board/av130/patch_service_sh.sh`, run by `build_firmware.sh`:
 
 - replaces every live line that names `telnetd`, `utelnetd`, `ftpd`, `bftpd` or `vsftpd` (this includes
   `tcpsvd ... ftpd`) by `: # AKAM-DISABLED: <original line>`;
@@ -29,7 +29,7 @@ Nothing runs on the camera to kill Telnet or FTP: nothing in the image starts th
 
 ## 2. The build gate
 
-`tools/firmware_patch_templates/check_no_remote_shell.sh APP_TREE` runs on the final image tree, after every patch. It
+`firmware/board/av130/check_no_remote_shell.sh APP_TREE` runs on the final image tree, after every patch. It
 reads every regular text file (scripts, `.ini`, `.conf`, wherever they are; binaries are skipped) and refuses the
 image when a live line names `telnetd`, `utelnetd`, `ftpd`, `bftpd`, `vsftpd`, `tcpsvd` or `inetd`, also as
 `busybox telnetd`, as a path in a variable or as a process name in an `.ini`. It ignores comments, the

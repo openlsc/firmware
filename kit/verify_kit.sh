@@ -2,7 +2,7 @@
 # Verify an Akam release kit (user side; bash 3.2 compatible, nothing from the
 # kit is ever executed).
 #
-#   tools/release/verify_kit.sh [options] <akam-kit-X.tar.xz | extracted-kit-dir>
+#   kit/verify_kit.sh [options] <akam-kit-X.tar.xz | extracted-kit-dir>
 #
 # Tarball mode (the real check):
 #   1. the tarball's sha256 must match its line in SHA256SUMS (next to it, or --sums);

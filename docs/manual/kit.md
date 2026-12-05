@@ -29,7 +29,7 @@ It contains **no firmware image, no dump and no vendor file** (Anyka/Tuya
 binaries, kernel modules, stock scripts). Your camera's APP partition is
 proprietary and cannot be redistributed: you dump it from your own camera, and
 the image is assembled on your machine. `flash_tool` is Akam's own MIT-licensed
-program (`src/ak_rtsp/flash_tool.c`), covered by the repository's `LICENSE`.
+program (`firmware/core/flash_tool.c`), covered by the repository's `LICENSE`.
 
 Nothing in the kit is executed on your PC: the binaries are for the camera's
 ARM CPU, and the scripts are only copied into the image or used on the camera.
@@ -37,7 +37,7 @@ ARM CPU, and the scripts are only copied into the image or used on the camera.
 ## Verify before use
 
 ```sh
-tools/release/verify_kit.sh akam-kit-<model>-<version>.tar.xz
+kit/verify_kit.sh akam-kit-<model>-<version>.tar.xz
 ```
 
 Download `SHA256SUMS` and `SHA256SUMS.sig` into the same folder as the kit. The
@@ -78,7 +78,7 @@ copy of the repository and public key you hold is worth.
 
 Akam is validated for **one** hardware and firmware combination. The machine-readable
 list is `supported_hardware.txt` (shipped in the kit, hash recorded in `MANIFEST.txt`;
-source: the model file `tools/release/models/<model>.txt`, one per camera model; see
+source: the model file `kit/models/<model>.txt`, one per camera model; see
 [compatible cameras](../compatible-cameras.md#model-ids)).
 
 | Status | Device | Fingerprint |
@@ -109,12 +109,12 @@ written in `MANIFEST.txt`. You do not need `gdb` to use the kit.
 
 ## Build the kit yourself
 
-`tools/release/make_kit.sh` needs the full toolchain (see
+`kit/make_kit.sh` needs the full toolchain (see
 [build guide](build.md)). Two builds of the same commit with the same
 `SOURCE_DATE_EPOCH` and the same binaries give a byte-identical tarball. The
 binaries themselves embed a build number and timestamp, so recompiling gives
 different `ak_rtsp` bytes. Maintainer procedure:
-[tools/release/README.md](../../tools/release/README.md).
+[kit/README.md](../../kit/README.md).
 
 ## Status
 

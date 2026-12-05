@@ -62,12 +62,12 @@ The camera has no real-time clock: it boots with a date in the past (see section
 | `sbin/main.sh` (`klogd -n &`) | A loop that runs `ak_rtsp klog` (filtered kernel log), restarts it after a crash (up to 5 in a row; a run over 60 s resets the count; a plain `kill` is not counted) and falls back to stock `klogd` |
 | `cmdserver`, `msgserver` | Kept. They are local IPC started from `service.sh`; removing them stalls the boot |
 
-Files added to the image (the single list is `tools/release/image_files.txt`):
+Files added to the image (the single list is `kit/image_files.txt`):
 
 | Image path | Mode | Source |
 |---|---|---|
-| `bin/ak_rtsp` | 755 | `src/ak_rtsp` (stripped) |
-| `sbin/ak_rtsp_wrapper.sh` | 755 | `tools/firmware_patch_templates/` |
+| `bin/ak_rtsp` | 755 | `firmware/core` (stripped) |
+| `sbin/ak_rtsp_wrapper.sh` | 755 | `firmware/board/av130/` |
 | `sbin/akam_net.sh`, `akam_ntp.sh`, `akam_hostname.sh` | 755 | same |
 | `sbin/akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_mqtt.sh` | 755 | same |
 | `local/_ht_process.ini` | 644 | same |
@@ -174,7 +174,7 @@ Status: stall exit is in the flashed image; no real stall was ever seen. Host-te
   stream timestamps use the monotonic clock.
 - **time32 shim.** The vendor kernel has no time64 system calls but answers some of them with success without writing
   the result. musl 1.2 calls `clock_gettime64` (syscall 403) first and never falls back, so monotonic timeouts were
-  garbage. `src/common/time32_shim.c` redefines `clock_gettime`, `__clock_gettime`, `timerfd_settime/gettime` and
+  garbage. `firmware/common/time32_shim.c` redefines `clock_gettime`, `__clock_gettime`, `timerfd_settime/gettime` and
   `timerfd_create` with the 32-bit syscalls (263 for `clock_gettime`). It is linked into every binary Akam ships.
   `tools/build/check_time32.sh` disassembles the `.text` section and fails the build if any of syscalls
   403, 405, 408, 409, 410, 411 or 417 is issued.

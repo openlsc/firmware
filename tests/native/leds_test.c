@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/leds.c: status LED state machine, saved settings,
+/* Host test of firmware/core/leds.c: status LED state machine, saved settings,
  * 8091 keys and the blink thread, against a fake sysfs directory, a fake
  * network check and a fake IR hook. Nothing here touches a camera. */
 #define _GNU_SOURCE

@@ -1,6 +1,6 @@
 # Group of every tests/*_test.sh: lint, native or shell (see tools/ci/groups.sh for what each group is).
 # One line per test: "<group> <file name>". A test that is not listed makes tools/ci/local_check.sh fail, so a
-# new test must be classified here (native = compiles and runs C code of src/ or tests/native/ with the host
+# new test must be classified here (native = compiles and runs C code of firmware/ or tests/native/ with the host
 # compiler or the pinned Zig; shell = everything else, including camera-side ash and kit scripts).
 native ae_log_test.sh
 shell akam_debug_test.sh

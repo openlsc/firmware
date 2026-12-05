@@ -8,7 +8,7 @@ ones pinned in `tools/build/deps.lock`.
 Source: https://github.com/4ddict/Action-Smart-Connect-Flasher
 (`install.sh` v0.3.2, commit b99baf2)
 
-Four fixes in `src/ak_rtsp/` were ported from the patches that `install.sh`
+Four fixes in `firmware/core/` were ported from the patches that `install.sh`
 applies at build time:
 
 - `ae.c`: default AE `exp_max` lowered from 1039 to 2.
@@ -56,8 +56,8 @@ if one is missing, and are listed with their SHA-256 in `MANIFEST.txt`.
 
 ## Mbed TLS (Apache-2.0)
 
-The camera relay client built by `tools/camera_relay/build_camera_relay.sh` links Mbed TLS 3.6.8
-(`tools/build/deps.lock`), configured by `tools/camera_relay/relay_mbedtls_config.h`; the library sources are
+The camera relay client built by `firmware/relay/build_camera_relay.sh` links Mbed TLS 3.6.8
+(`tools/build/deps.lock`), configured by `firmware/relay/relay_mbedtls_config.h`; the library sources are
 unmodified. Copyright The Mbed TLS Contributors, licensed under the Apache License 2.0. The licence text ships in the
 image as `local/akam/LICENSE.mbedtls` (from the pinned release tarball).
 
@@ -76,10 +76,10 @@ other four). Each project's own `LICENSE` file carries the full text.
 
 ## Monocypher (BSD-2-Clause or CC0)
 
-Version 4.0.3, https://monocypher.org, copied unmodified to `src/akam_verify/monocypher/` (provenance and
+Version 4.0.3, https://monocypher.org, copied unmodified to `firmware/verify/monocypher/` (provenance and
 checksum in its README.md). Linked into `akam-verify` (camera) and `akam-sign` (build machine) for ed25519 and
 SHA-512. Copyright (c) 2017-2023 Loup Vaillant, (c) 2017-2019 Michael Savage, (c) 2017-2023 Fabio Scotoni; used
-under the 2-clause BSD licence, full text in `src/akam_verify/monocypher/LICENCE.md`. Images that ship
+under the 2-clause BSD licence, full text in `firmware/verify/monocypher/LICENCE.md`. Images that ship
 `akam-verify` must also ship that licence file.
 
 ## Zig (MIT) - build tool only

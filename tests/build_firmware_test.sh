@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end test of src/ak_rtsp/build_firmware.sh on the synthetic fixture,
+# End-to-end test of firmware/board/av130/build_firmware.sh on the synthetic fixture,
 # with stub ak_rtsp / camera-relay binaries. Nothing here touches hardware,
 # the repository tree, or a real APP dump. Sizes in the reports are fixture
 # sizes, NOT representative of the real free space.
@@ -7,7 +7,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-BUILD=$REPO/src/ak_rtsp/build_firmware.sh
+BUILD=$REPO/firmware/board/av130/build_firmware.sh
 FIXTURE_SRC=$REPO/tests/fixtures/app_fake
 TARGET=5242880
 
@@ -122,9 +122,9 @@ check "service.sh: no active telnetd/ftpd launch" bash -c "! grep -v '^[[:space:
 check "service.sh: disabled markers present" grep -q 'AKAM-DISABLED:' "$X/sbin/service.sh"
 check "service.sh: valid shell" sh -n "$X/sbin/service.sh"
 check "service.sh: SD hook guarded" grep -q 'AKAM_MAINTENANCE' "$X/sbin/service.sh"
-check "service.sh: card hook intact" sh "$REPO/tools/firmware_patch_templates/check_card_hook.sh" "$X"
+check "service.sh: card hook intact" sh "$REPO/firmware/board/av130/check_card_hook.sh" "$X"
 check "report: card hook" grep -q '^card hook: *intact' "$O/build_report.txt"
-check "image passes the no-remote-shell gate" sh "$REPO/tools/firmware_patch_templates/check_no_remote_shell.sh" "$X"
+check "image passes the no-remote-shell gate" sh "$REPO/firmware/board/av130/check_no_remote_shell.sh" "$X"
 check "report: no remote shell" grep -q '^remote shell: *none' "$O/build_report.txt"
 check "report: unsigned" grep -q '^signature: *none' "$O/build_report.txt"
 check "signature trailer area is erased" bash -c "[ \"\$(tail -c 4096 '$IMG' | LC_ALL=C tr -d '\\377' | wc -c)\" -eq 0 ]"
@@ -178,14 +178,14 @@ fi
 check "gate: clear message" grep -q 'time64 check failed on the installed binaries' "$WORK/o5e.log"
 check "override: stub build accepted" with_app "$FIXTURE" "$WORK/o5f"
 check "override warning recorded" grep -q 'time64 machine code check SKIPPED' "$WORK/o5f/build_report.txt"
-RA=$REPO/src/ak_rtsp/ak_rtsp
+RA=$REPO/firmware/core/ak_rtsp
 RD=$REPO/dist/camera-relay/camera-relay
 if host_arm_gdb >/dev/null 2>&1 && [ -f "$RA" ] && [ -f "$RD" ]; then
     check "real ak_rtsp + camera-relay pass the gate" \
         with_app "$FIXTURE" "$WORK/o5g" AK_RTSP_BIN="$RA" CAMERA_RELAY_BIN="$RD" AKAM_ALLOW_UNCHECKED_TIME64=0
     check "gate ran on the installed files" grep -q 'check_time32: .*bin/camera-relay: ok' "$WORK/o5g.log"
 else
-    echo "  skip - needs gdb, src/ak_rtsp/ak_rtsp and dist/camera-relay/camera-relay"
+    echo "  skip - needs gdb, firmware/core/ak_rtsp and dist/camera-relay/camera-relay"
 fi
 
 echo "== 6. service.sh layouts: unknown is fatal (no override), commented-only (.3) builds, hidden launch refused"
@@ -215,7 +215,7 @@ if with_app "$WORK/hidden" "$WORK/o6d"; then ko "telnetd hidden in local/foo.sh 
 check "hidden launch: file and line named" grep -q 'local/foo.sh:2: busybox telnetd' "$WORK/o6d.log"
 
 echo "== 6b. card hook guard"
-H=$REPO/tools/firmware_patch_templates/check_card_hook.sh
+H=$REPO/firmware/board/av130/check_card_hook.sh
 hook_tree() {   # hook_tree DIR SERVICE_SH_TEXT
     mkdir -p "$1/sbin"
     printf '%s\n' "$2" >"$1/sbin/service.sh"

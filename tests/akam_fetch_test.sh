@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host tests for akam-verify --fetch (src/akam_verify/fetch.c), the indoor camera's OTA download, against
+# Host tests for akam-verify --fetch (firmware/verify/fetch.c), the indoor camera's OTA download, against
 # tests/http_test_server.py: plain download, redirects (relative, absolute, to https, a loop), size limit, a body
 # cut short, a missing Content-Length, errors. Needs python3.
 set -uo pipefail
@@ -14,7 +14,7 @@ ok() { PASS=$((PASS + 1)); echo "  ok   - $1"; }
 ko() { FAIL=$((FAIL + 1)); echo "  FAIL - $1"; }
 eq() { if [ "$2" = "$3" ]; then ok "$1"; else ko "$1 (got '$2', want '$3')"; fi; }
 
-make -s -C "$REPO/src/akam_verify" host HOSTOUT="$WORK/" >/dev/null || { echo "cannot build akam-verify for the host"; exit 1; }
+make -s -C "$REPO/firmware/verify" host HOSTOUT="$WORK/" >/dev/null || { echo "cannot build akam-verify for the host"; exit 1; }
 V=$WORK/akam-verify-host
 WWW=$WORK/www; mkdir -p "$WWW"
 head -c 300000 /dev/urandom >"$WWW/img.bin"

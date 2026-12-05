@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host test of src/ak_rtsp/talk.c (talk session of the audio backchannel: RTP in, decode,
+# Host test of firmware/core/talk.c (talk session of the audio backchannel: RTP in, decode,
 # speech gate / half duplex, speaker queue, tail flush, 8091 counters) with a fake speaker.
 # Needs only a host C compiler; touches no hardware.
 set -euo pipefail
@@ -14,7 +14,7 @@ fi
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-SRC="$REPO/src/ak_rtsp"
+SRC="$REPO/firmware/core"
 "$CC" -std=gnu99 -Wall -Wextra -Werror -fsanitize=address,undefined \
     -fno-sanitize-recover=undefined -pthread -I"$SRC" \
     -o "$WORK/talk_test" \

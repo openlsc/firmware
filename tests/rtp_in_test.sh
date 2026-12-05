@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host test of src/ak_rtsp/rtp_in.c (RTP receive unpacker of the audio backchannel:
+# Host test of firmware/core/rtp_in.c (RTP receive unpacker of the audio backchannel:
 # header bounds, padding, CSRC, extension, payload types, sequence handling, fuzz).
 # Needs only a host C compiler; touches no hardware.
 set -euo pipefail
@@ -15,7 +15,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 "$CC" -std=gnu99 -Wall -Wextra -Werror -fsanitize=address,undefined \
-    -fno-sanitize-recover=undefined -I"$REPO/src/ak_rtsp" \
+    -fno-sanitize-recover=undefined -I"$REPO/firmware/core" \
     -o "$WORK/rtp_in_test" \
-    "$REPO/tests/native/rtp_in_test.c" "$REPO/src/ak_rtsp/rtp_in.c" "$REPO/src/ak_rtsp/g711.c"
+    "$REPO/tests/native/rtp_in_test.c" "$REPO/firmware/core/rtp_in.c" "$REPO/firmware/core/g711.c"
 "$WORK/rtp_in_test"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host test of src/ak_rtsp/stock_hook.c, the LD_PRELOAD capture of the stock anyka_ipc.
+# Host test of firmware/core/stock_hook.c, the LD_PRELOAD capture of the stock anyka_ipc.
 # The camera build is ARM; here the same source is built for x86_64 (the raw syscall layer
 # has an x86_64 branch for exactly this) and preloaded into tests/native/stock_hook_driver.c,
 # which plays anyka_ipc on a fake device tree. Checks: what is logged, that the real libc
@@ -10,7 +10,7 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-SRC=$REPO/src/ak_rtsp
+SRC=$REPO/firmware/core
 CC=${HOST_CC:-cc}
 PARSER=$REPO/tools/hw_tests/parse_stock_capture.py
 

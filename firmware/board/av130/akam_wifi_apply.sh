@@ -1,6 +1,6 @@
 #!/bin/sh
 # akam_wifi_apply.sh RUN_ID [TIMEOUT_SECONDS] -- switch Wi-Fi to the configuration ak_rtsp wrote to
-# /tmp/akam_wifi_new.conf (SET net.wifi_change, src/ak_rtsp/wifi_change.c) and go back to the previous network
+# /tmp/akam_wifi_new.conf (SET net.wifi_change, firmware/core/wifi_change.c) and go back to the previous network
 # when the new one does not come up within TIMEOUT (ak_rtsp passes 120 s; default 90 s). Started by ak_rtsp in its own session.
 # Result (one line, kept in /etc/config so the client can read it after reconnecting, as GET net.wifi_change_result):
 #   id=RUN_ID result=OK|REVERTED|REVERTED_NOT_YET_CONNECTED|FAILED_BACKUP|FAILED_WRITE ssid=S ip=A

@@ -27,12 +27,12 @@ the firmware version, plain semver, without a prefix; `get-kit` depends on that 
 | `scripts/flash/` | The tracked scripts of `tools/flash_scripts/` (flash and restore helpers) |
 | `scripts/hwcheck/akam_hwcheck.sh` | The read-only hardware check |
 | `licenses/` | `LICENSE.akam`, `THIRD_PARTY_NOTICES.md`, Mbed TLS, musl, Zig, SmolRTSP and its four dependencies |
-| `supported_hardware.txt` | The registry entry of the kit's model (`tools/release/models/<model>.txt`): validated, reported and untested stock firmware fingerprints |
+| `supported_hardware.txt` | The registry entry of the kit's model (`kit/models/<model>.txt`): validated, reported and untested stock firmware fingerprints |
 | `SOURCES.txt` | Source offer: repository, source commit, pinned third-party inputs with hashes |
 | `MANIFEST.txt` | Build record (below) |
 | `SHA256SUMS` | Inner list: every file except `MANIFEST.txt` |
 
-Which Akam files go into the image is listed once, in `tools/release/image_files.txt` (`file <mode> <kit path> <image
+Which Akam files go into the image is listed once, in `kit/image_files.txt` (`file <mode> <kit path> <image
 path> <source>` and `link <target> <kit path> <image path>`). `tests/kit_test.sh` builds an image with
 `build_firmware.sh` and fails if it disagrees with the list.
 
@@ -56,7 +56,7 @@ installer and a kit; the model decides which camera a kit is for.
 ### Build gates
 
 - `ak_rtsp`, `flash_tool` and `akam-verify` are rebuilt from clean; `camera-relay` is rebuilt with
-  `tools/camera_relay/build_camera_relay.sh`.
+  `firmware/relay/build_camera_relay.sh`.
 - **time64 gate** (blocking): `tools/build/check_time32.sh --require-263` on `ak_rtsp` and `camera-relay`. If it fails no
   kit is written. See [architecture.md](architecture.md) section 8.
 - The tree MUST be clean (no uncommitted and no untracked file) and on the commit to release. Anything else
@@ -112,7 +112,7 @@ trusted.
 
 ## 4. Camera models and the supported hardware list
 
-Each camera model has a file `tools/release/models/<model-id>.txt` (the registry; the old single file
+Each camera model has a file `kit/models/<model-id>.txt` (the registry; the old single file
 `supported_hardware.txt` is now the entry of the kit's model, shipped inside the kit under that name). The **model id** is
 the file name: lowercase `a-z`, `0-9` and single `-`, 3 to 40 characters, of the shape `<brand>-<form>-<resolution>-<soc>`
 (today `lsc-indoor-1080p-ak3918`: LSC Smart Indoor 1080p, article `3215672.3`, Anyka AK3918AV130). It is stable for ever (it
@@ -148,7 +148,7 @@ equivalent (shellcheck, every `tests/*_test.sh`, tracked-file hygiene; it prints
 | Step | Tool | Result |
 |---|---|---|
 | Release key (once) | `ssh-keygen -t ed25519`, then one commit adding the key to `allowed_signers` and the assistant's embedded copy, and quoting it in the README and release notes | Trust anchor |
-| Prepare the commit | Set the version of the family (`tools/release/firmware_version`; or `var version` in `tools/assistant/cmd/akam/main.go` and `AKAM_WIZARD_VERSION` in `./akam`); write the `CHANGELOG.md` section `## [<family> X.Y.Z]`; review `tools/release/models/` and the two notes templates; push to `origin/main` | Clean tree, tag not yet existing |
+| Prepare the commit | Set the version of the family (`kit/firmware_version`; or `var version` in `tools/assistant/cmd/akam/main.go` and `AKAM_WIZARD_VERSION` in `./akam`); write the `CHANGELOG.md` section `## [<family> X.Y.Z]`; review `kit/models/` and the two notes templates; push to `origin/main` | Clean tree, tag not yet existing |
 | Build | `tools/release/make_release.sh firmware X.Y.Z` and/or `assistant X.Y.Z` | `dist/release/<family>-vX.Y.Z/` and `<family>-vX.Y.Z-notes.md` |
 | Hardware check | Build an image from each kit (not a development tree); flash one validated camera of that model with a verified stock backup and a UART adapter at hand; run `verify`. Assistant: run the binary against a camera | Real results go into the `CHANGELOG.md` section |
 | Draft | `tools/release/publish.sh draft dist/release/<family>-vX.Y.Z` | Draft release with every file except the signature, sha256 checked against the local files |
@@ -159,7 +159,7 @@ the family that is not `X.Y.Z`, a placeholder or missing key, an embedded `allow
 without the section, a directory that already holds a signature, and the build overrides (`AKAM_ALLOW_ANY_GO`,
 `AKAM_STRIP`, `ZIG`, `AKAM_TARGETS`, ...). The combined single-tag mode no longer exists.
 
-- *firmware*: runs `make_kit.sh --model <id>` (`AKAM_KIT_VERSION=X.Y.Z`) for every file of `tools/release/models/`, and
+- *firmware*: runs `make_kit.sh --model <id>` (`AKAM_KIT_VERSION=X.Y.Z`) for every file of `kit/models/`, and
   gathers (`gather_release.sh`) the kits, `akam-firmware-X.Y.Z-src.tar.gz` (`git archive`), `LICENSE`,
   `THIRD_PARTY_NOTICES.md` and `SHA256SUMS`; runs `verify_kit.sh --allow-unsigned` on every kit.
 - *assistant*: runs `build_assistant.sh` (`AKAM_VERSION=X.Y.Z`) and gathers the six binaries and archives

@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/ota.c: the command check, the helper process (OTA_HELPER is a test script that records
+/* Host test of firmware/core/ota.c: the command check, the helper process (OTA_HELPER is a test script that records
  * its arguments, writes a state and sleeps), busy/reap, refusals in ota.state and the state reader. Built twice by
  * tests/ota_test.sh: plain, and with AK_BOARD_AV100 (battery checks through a stub control_get_value). */
 #include "ota.h"

@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/cred.c: the credentials file (format, permissions,
+/* Host test of firmware/core/cred.c: the credentials file (format, permissions,
  * reload), the shared failure limiter, the per-peer lockout and the HTTP
  * Digest hook. Real files in a temporary directory.
  * Build/run: tests/cred_test.sh <temp-dir> */

@@ -2,7 +2,7 @@
 # Assembles the patched APP squashfs tree and builds the flashable, padded
 # firmware image. Invoked by `make firmware` after ak_rtsp itself has been
 # built, and by the flasher as
-#     APP_EXTRACTED=<tree> FW_DIR=<out> bash src/ak_rtsp/build_firmware.sh
+#     APP_EXTRACTED=<tree> FW_DIR=<out> bash firmware/board/av130/build_firmware.sh
 #
 # This script does NOT ship a stock APP partition dump -- that's your
 # camera's proprietary Tuya firmware and can't be redistributed. You must
@@ -20,10 +20,10 @@
 #      SHA-256 file.
 #
 # Two input modes, one assembly path (the Akam files come from
-# tools/release/image_files.txt in both, so they cannot drift):
+# kit/image_files.txt in both, so they cannot drift):
 #   source mode (default)  binaries and licences from the build tree / env vars below
 #   --kit DIR|TARBALL      binaries, overlay, service.sh patch and licences from a prebuilt kit,
-#                          verified first with tools/release/verify_kit.sh (no compiler needed)
+#                          verified first with kit/verify_kit.sh (no compiler needed)
 #
 # Options:
 #   --kit DIR|TARBALL       use a prebuilt kit (or AKAM_KIT=...)
@@ -50,16 +50,16 @@
 # No private key of any kind is ever put in the image (only the public OTA key).
 #
 # Env vars (all optional):
-#   APP_EXTRACTED   unsquashed stock APP dump (default: ./app_extracted)
+#   APP_EXTRACTED   unsquashed stock APP dump (default: app_extracted/ next to this script)
 #   FW_DIR          output directory (default: this script's directory)
-#   AK_RTSP_BIN     ak_rtsp binary (default: ./ak_rtsp next to this script)
-#   SMOLRTSP_DIR    SmolRTSP checkout for licence texts (default: src/smolrtsp)
+#   AK_RTSP_BIN     ak_rtsp binary (default: firmware/core/ak_rtsp)
+#   SMOLRTSP_DIR    SmolRTSP checkout for licence texts (default: firmware/smolrtsp)
 #   MUSL_COPYRIGHT  musl COPYRIGHT (default: from the pinned Zig tarball)
 #   ZIG_LICENSE     Zig LICENSE (compiler-rt is linked in; default: pinned Zig tarball)
 #   CAMERA_RELAY_BIN  prebuilt camera relay client, LICENSE.mbedtls next to it (default:
-#                   dist/camera-relay/camera-relay, built with tools/camera_relay/build_camera_relay.sh if missing)
-#   FLASH_TOOL_BIN  flash_tool (default: ./flash_tool next to this script, built with make if missing)
-#   AKAM_VERIFY_BIN akam-verify (default: src/akam_verify/akam-verify, built with make if missing)
+#                   dist/camera-relay/camera-relay, built with firmware/relay/build_camera_relay.sh if missing)
+#   FLASH_TOOL_BIN  flash_tool (default: firmware/core/flash_tool, built with make if missing)
+#   AKAM_VERIFY_BIN akam-verify (default: firmware/verify/akam-verify, built with make if missing)
 #   AKAM_SQUASHFS_COMP  xz | gzip (same as --comp). Default: follow the stock APP, else xz
 #                   (stock is xz, no BCJ, 128 KiB blocks)
 #   AKAM_ALLOW_UNCHECKED_TIME64=1  skip the machine-code time64 gate (tools/build/check_time32.sh,
@@ -71,17 +71,18 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-TEMPLATES="$ROOT/tools/firmware_patch_templates"
+ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+TEMPLATES="$SCRIPT_DIR"
+CORE="$ROOT/firmware/core"
 PARTITION=5242880   # mtd7 (APP) size
 
 APP_EXTRACTED="${APP_EXTRACTED:-$SCRIPT_DIR/app_extracted}"
 FW_DIR="${FW_DIR:-$SCRIPT_DIR}"
 PATCHED="$FW_DIR/app_patched"
-BINARY="${AK_RTSP_BIN:-$SCRIPT_DIR/ak_rtsp}"
+BINARY="${AK_RTSP_BIN:-$CORE/ak_rtsp}"
 COMP_ARG="${AKAM_SQUASHFS_COMP:-${AKAM_SQUASH_COMP:-}}"
 EPOCH="${SOURCE_DATE_EPOCH:-$(date +%s)}"
-IMAGE_FILES="$ROOT/tools/release/image_files.txt"
+IMAGE_FILES="$ROOT/kit/image_files.txt"
 
 die() { echo "FATAL: $*" >&2; exit 1; }
 WARNINGS=()
@@ -163,13 +164,13 @@ if [ -n "$KIT_ARG" ]; then
     echo "Verifying the kit $KIT_ARG ..."
     if [ -d "$KIT_ARG" ]; then
         KIT="$(cd "$KIT_ARG" && pwd)"
-        bash "$ROOT/tools/release/verify_kit.sh" "${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}" "$KIT" || die "kit verification failed (see above); nothing built"
+        bash "$ROOT/kit/verify_kit.sh" "${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}" "$KIT" || die "kit verification failed (see above); nothing built"
         # A directory has no signature to check: it is exactly as (un)trusted as an unsigned tarball.
         [ "$ALLOW_UNSIGNED" = 1 ] || die "the kit is a DIRECTORY, which cannot be authenticated (no signature): refusing. Pass the signed .tar.xz, or --allow-unsigned if you trust where this directory came from."
         KIT_AUTH="directory (consistency checked, not authenticated; --allow-unsigned)"
     elif [ -f "$KIT_ARG" ]; then
         VRC=0
-        bash "$ROOT/tools/release/verify_kit.sh" "${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}" --extract-to "$TMP/kit" "$KIT_ARG" || VRC=$?
+        bash "$ROOT/kit/verify_kit.sh" "${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}" --extract-to "$TMP/kit" "$KIT_ARG" || VRC=$?
         case "$VRC" in
             0) ;;
             3) die "the kit is UNSIGNED: refusing. Use --allow-unsigned only if you trust where it came from and its sha256 (checksum-only trust)." ;;
@@ -204,28 +205,28 @@ else
     SUPPORTED_HW="${AKAM_SUPPORTED_HARDWARE:-}" # env: tests only
     if [ -z "$SUPPORTED_HW" ]; then # a source build has no kit: every model of the registry counts
         SUPPORTED_HW="$TMP/supported_hardware.txt"
-        cat "$ROOT"/tools/release/models/*.txt >"$SUPPORTED_HW"
+        cat "$ROOT"/kit/models/*.txt >"$SUPPORTED_HW"
     fi
-    [ -f "$BINARY" ] || die "ak_rtsp binary not found at $BINARY (build it first: make -C src/ak_rtsp ak_rtsp, or set AK_RTSP_BIN)"
+    [ -f "$BINARY" ] || die "ak_rtsp binary not found at $BINARY (build it first: make -C firmware/core ak_rtsp, or set AK_RTSP_BIN)"
     # Camera relay client: prebuilt, or build it with the pinned toolchain.
     CAMERA_RELAY_BIN="${CAMERA_RELAY_BIN:-$ROOT/dist/camera-relay/camera-relay}"
     if [ ! -f "$CAMERA_RELAY_BIN" ]; then
         echo "camera-relay not found, building it..."
-        bash "$ROOT/tools/camera_relay/build_camera_relay.sh"
+        bash "$ROOT/firmware/relay/build_camera_relay.sh"
     fi
     [ -f "$CAMERA_RELAY_BIN" ] || die "camera-relay not found at $CAMERA_RELAY_BIN"
     MBEDTLS_LICENSE="${MBEDTLS_LICENSE:-$(dirname "$CAMERA_RELAY_BIN")/LICENSE.mbedtls}"
     [ -f "$MBEDTLS_LICENSE" ] || die "LICENSE.mbedtls not found at $MBEDTLS_LICENSE (the licence must ship with the binary)"
     # OTA writer and signature check (indoor akam-ota runs both from RAM)
-    FLASH_TOOL_BIN="${FLASH_TOOL_BIN:-$SCRIPT_DIR/flash_tool}"
-    [ -f "$FLASH_TOOL_BIN" ] || make -C "$SCRIPT_DIR" flash_tool >/dev/null
+    FLASH_TOOL_BIN="${FLASH_TOOL_BIN:-$CORE/flash_tool}"
+    [ -f "$FLASH_TOOL_BIN" ] || make -C "$CORE" flash_tool >/dev/null
     [ -f "$FLASH_TOOL_BIN" ] || die "flash_tool not found at $FLASH_TOOL_BIN"
-    AKAM_VERIFY_BIN="${AKAM_VERIFY_BIN:-$ROOT/src/akam_verify/akam-verify}"
-    [ -f "$AKAM_VERIFY_BIN" ] || make -C "$ROOT/src/akam_verify" akam-verify >/dev/null
+    AKAM_VERIFY_BIN="${AKAM_VERIFY_BIN:-$ROOT/firmware/verify/akam-verify}"
+    [ -f "$AKAM_VERIFY_BIN" ] || make -C "$ROOT/firmware/verify" akam-verify >/dev/null
     [ -f "$AKAM_VERIFY_BIN" ] || die "akam-verify not found at $AKAM_VERIFY_BIN"
     # Licence texts of statically linked / macro-expanded third-party code, copied
     # from the pinned sources (never hand-written). Missing = fatal.
-    SMOLRTSP_DIR="${SMOLRTSP_DIR:-$ROOT/src/smolrtsp}"
+    SMOLRTSP_DIR="${SMOLRTSP_DIR:-$ROOT/firmware/smolrtsp}"
     if [ -z "${MUSL_COPYRIGHT:-}" ]; then
         MUSL_COPYRIGHT=""
         for f in "$ROOT"/tools/.toolchain/zig-*-x86_64-linux/lib/libc/musl/COPYRIGHT; do
@@ -391,7 +392,7 @@ case "$HW_VERDICT" in
         if [ "$UNTESTED_OK" = 1 ]; then
             warn "*** UNTESTED hardware/firmware ($HW_VERDICT: $HW_DETAIL). Building anyway (--i-understand-untested). Akam makes no promise that the result boots. ***"
         else
-            die "hardware/firmware is not validated ($HW_VERDICT: $HW_DETAIL). Akam is only validated for the targets in tools/release/models/. If you accept the risk, repeat with --i-understand-untested."
+            die "hardware/firmware is not validated ($HW_VERDICT: $HW_DETAIL). Akam is only validated for the targets in kit/models/. If you accept the risk, repeat with --i-understand-untested."
         fi
         ;;
 esac
@@ -481,7 +482,7 @@ install_stripped "$BINARY" "$PATCHED/bin/ak_rtsp"
 install_stripped "$CAMERA_RELAY_BIN" "$PATCHED/bin/camera-relay"
 install_stripped "$FLASH_TOOL_BIN" "$PATCHED/bin/flash_tool"
 install_stripped "$AKAM_VERIFY_BIN" "$PATCHED/bin/akam-verify"
-# Overlay files and links: exactly the entries of tools/release/image_files.txt.
+# Overlay files and links: exactly the entries of kit/image_files.txt.
 while read -r kind a b c d; do
     case "$kind" in
         file)
@@ -516,7 +517,7 @@ case "$SVC_RC" in
 esac
 # The SD card rescue route (installer reinstall) must survive the patch: no override, an image without it can
 # only be recovered over UART.
-HOOK_MSG="$(sh "$ROOT/tools/firmware_patch_templates/check_card_hook.sh" "$PATCHED")" ||
+HOOK_MSG="$(sh "$ROOT/firmware/board/av130/check_card_hook.sh" "$PATCHED")" ||
     die "patched sbin/service.sh lost the SD card hook: $HOOK_MSG"
 
 echo "Patching sbin/ethernet.sh (DHCP hostname from akam_hostname.sh)..."
@@ -541,7 +542,7 @@ fi
 
 # The stock sbin/main.sh starts "klogd -n &", which forwards every kernel line to syslog. The vendor LED
 # driver prints a line per brightness write and the encoder driver prints bursts of identical errors, so
-# the 3 x 200 KB syslog files rotate every few minutes. "ak_rtsp klog" (src/ak_rtsp/klog.h) drops the LED
+# the 3 x 200 KB syslog files rotate every few minutes. "ak_rtsp klog" (firmware/core/klog.h) drops the LED
 # trace and collapses repeats. It is restarted (2 s, 4 s, ... up to 5 crashes in a row) when a signal kills it; a run that lasted over 60 s
 # resets the count, and SIGTERM/SIGINT (143/130, someone asked for the stop) restarts after 1 s without counting; the stock
 # klogd runs only when it cannot start (exit code other than a signal: no /proc/kmsg, binary missing) or after
@@ -598,7 +599,7 @@ echo "Checking tree..."
 # The camera's kernel acknowledges musl's time64 clock syscalls without executing
 # them (docs/how-it-works.md). Hard gate, run on the files that are
 # actually in the image (stripped): no forbidden time64 syscall, and the 32-bit
-# clock_gettime (263) of src/common/time32_shim.c present. A missing gdb is a failure.
+# clock_gettime (263) of firmware/common/time32_shim.c present. A missing gdb is a failure.
 # Kit mode: verify_kit.sh checked time64_gate=pass in the hashed MANIFEST and the sha256 of both
 # binaries (--recheck-time64 forces the replay here; see below for the default).
 # Kit mode replays the gate by default whenever gdb is available (the MANIFEST is only a claim by
@@ -623,7 +624,7 @@ BADKEYS="$( (grep -rIlE -e 'BEGIN [A-Z0-9 ]*PRIVATE KEY' "$PATCHED" 2>/dev/null 
     find "$PATCHED" \( -name '*_host_key*' -o -name 'id_rsa*' -o -name 'id_ed25519*' \) ) | sort -u)"
 [ -z "$BADKEYS" ] || die "private key material found in the image tree (O-5: none allowed):
 $BADKEYS"
-# No Telnet or FTP server may be started by anything in the final tree (tools/firmware_patch_templates/
+# No Telnet or FTP server may be started by anything in the final tree (firmware/board/av130/
 # check_no_remote_shell.sh reads every text file, not only service.sh). No override.
 NRS_MSG="$(sh "$TEMPLATES/check_no_remote_shell.sh" "$PATCHED")" ||
     die "the image would still start a Telnet/FTP server: $NRS_MSG"
@@ -674,7 +675,7 @@ fi
 echo "Round-trip verify OK ($(wc -l <"$TMP/sig.src") signature lines)."
 
 # --- 7. size guard (before padding) --------------------------------------------------------
-# The last 4096 bytes of the partition hold the release signature trailer (src/akam_verify/trailer.h), so the
+# The last 4096 bytes of the partition hold the release signature trailer (firmware/verify/trailer.h), so the
 # squashfs must end before them; the padding there stays 0xFF until tools/release/sign_image.sh fills it.
 SIGN_TRAILER=4096
 CONTENT_MAX=$((PARTITION - SIGN_TRAILER))
@@ -708,8 +709,8 @@ REPORT="$FW_DIR/build_report.txt"
     echo "image sha256:       $SHA_OUT"
     echo "squashfs sha256:    $(sha256sum "$SQ" | cut -d' ' -f1)  (content, before padding)"
     echo "signature:          none (trailer area left erased; sign with tools/release/sign_image.sh --board av130)"
-    echo "card hook:          intact (tools/firmware_patch_templates/check_card_hook.sh)"
-    echo "remote shell:       none, no Telnet/FTP launch (tools/firmware_patch_templates/check_no_remote_shell.sh)"
+    echo "card hook:          intact (firmware/board/av130/check_card_hook.sh)"
+    echo "remote shell:       none, no Telnet/FTP launch (firmware/board/av130/check_no_remote_shell.sh)"
     echo "compression:        $COMP, block $BLOCK, bcj $BCJ"
     echo "build mode:         $MODE"
     echo "time64 gate:        $TIME64_NOTE"

@@ -12,7 +12,7 @@ ok() { PASS=$((PASS + 1)); echo "  ok   - $1"; }
 ko() { FAIL=$((FAIL + 1)); echo "  FAIL - $1"; }
 eq() { if [ "$2" = "$3" ]; then ok "$1"; else ko "$1 (got '$2', want '$3')"; fi; }
 
-${CC:-cc} -std=gnu99 -Wall -Wextra -Werror -O1 -o "$WORK/flash_tool" "$REPO/src/ak_rtsp/flash_tool.c" || { echo "cannot build flash_tool"; exit 1; }
+${CC:-cc} -std=gnu99 -Wall -Wextra -Werror -O1 -o "$WORK/flash_tool" "$REPO/firmware/core/flash_tool.c" || { echo "cannot build flash_tool"; exit 1; }
 FT=$WORK/flash_tool
 export AKAM_FLASH_FAKE_ERASESIZE=4096
 BS=4096

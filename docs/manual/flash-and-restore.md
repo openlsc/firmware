@@ -58,7 +58,7 @@ mkdir -p "$SD/custom_firmware" "$SD/original_firmware"
 cp ak_rtsp_firmware_*.squashfs "$SD/custom_firmware/"
 cp ~/akam-backup/mtdblock*.bin "$SD/original_firmware/"          # for restore
 REPO=~/akam-fw                                                   # your checkout of the repository
-cp "$REPO/src/ak_rtsp/flash_tool" "$SD/"
+cp "$REPO/firmware/core/flash_tool" "$SD/"
 cp "$REPO/tools/flash_scripts/install_with_flash_tool.sh" \
    "$REPO/tools/flash_scripts/restore.sh" \
    "$REPO/tools/flash_scripts/flash_guard.sh" "$SD/"           # flash_guard.sh is mandatory
@@ -72,7 +72,7 @@ and no `*.bin` at the root all checked, then verified:
 
 ```bash
 tools/sd/sd_card.sh prepare --mode flash-files --device /dev/sdX \
-    --image ~/akam-work/out/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs --flash-tool src/ak_rtsp/flash_tool --backup-dir ~/akam-backup
+    --image ~/akam-work/out/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs --flash-tool firmware/core/flash_tool --backup-dir ~/akam-backup
 tools/sd/sd_card.sh verify --mode flash-files --device /dev/sdX
 ```
 
@@ -154,7 +154,7 @@ that the camera boots stock and opens `telnet CAMERA_IP 24`). Add, on the PC, in
 | On the card | What |
 |---|---|
 | `custom_firmware/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs` | the one image to flash (keep only one) |
-| `flash_tool` | `src/ak_rtsp/flash_tool` (built by `make -C src/ak_rtsp flash_tool`) |
+| `flash_tool` | `firmware/core/flash_tool` (built by `make -C firmware/core flash_tool`) |
 | `install_with_flash_tool.sh`, `flash_guard.sh` | from `tools/flash_scripts/`; `flash_guard.sh` is mandatory, a missing file makes the script refuse |
 | `original_firmware/mtdblock7.bin` | your stock APP backup, **in this subdirectory only** (section 3) |
 | `restore.sh` | optional, from `tools/flash_scripts/` |

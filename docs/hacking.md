@@ -8,28 +8,33 @@ For developers and tinkerers. To just install Akam, see the [README](../README.m
 .
 ├── docs/                         # documentation (index: docs/README.md)
 ├── images/                       # photos of the camera and its board
+├── firmware/
+│   ├── core/                     # the camera program (ak_rtsp), flash_tool, Makefile
+│   ├── common/                   # code shared by the camera binaries (time32 shim)
+│   ├── verify/                   # akam-verify / akam-sign (signed images), Monocypher
+│   ├── relay/                    # camera relay client (Mbed TLS)
+│   ├── smolrtsp/                 # SmolRTSP checkout fetched by bootstrap.sh (not tracked)
+│   └── board/
+│       └── av130/                # indoor image: build_firmware.sh, camera-side scripts, build-time patches
+├── kit/                          # kit build and verification, file list, camera model registry
 ├── specs/                        # as-built specification of the code
-├── src/
-│   ├── ak_rtsp/                  # the camera program, flash_tool, Makefile, build_firmware.sh
-│   └── common/                   # code shared by the camera binaries (time32 shim)
 ├── tests/                        # host tests (shell and C, fake cameras, synthetic fixtures)
 └── tools/
     ├── build/                    # bootstrap.sh (pinned toolchain), check_host.sh, env.sh, deps.lock
-    ├── ci/                       # local_check.sh, distro_check.sh
-    ├── firmware_patch_templates/ # camera-side scripts and build-time patches
+    ├── ci/                       # local_check.sh, distro_check.sh, dev.Containerfile
     ├── flash_scripts/            # flash, restore, start_rtsp.sh
     ├── hw_tests/                 # akam_hwcheck.sh, stock capture tools
     ├── image/                    # assemble the image from the kit
-    ├── release/                  # kit build and verification, image signing
+    ├── release/                  # image signing
     └── sd/                       # microSD preparation (Linux)
 ```
 
 | Component | What it does | Where |
 |---|---|---|
-| `ak_rtsp` | RTSP/RTP H.264 and audio server, control port 8091, MQTT | `src/ak_rtsp/` |
-| Camera scripts | Hostname, password, debug, NTP, MQTT, Wi-Fi supervisor | `tools/firmware_patch_templates/` |
-| Image builder | Patches **your own** APP dump, repacks, pads to 5 242 880 bytes | `src/ak_rtsp/build_firmware.sh`, `tools/image/` |
-| Release kit | Prebuilt Akam binaries and scripts, signed | `tools/release/` ([kit](manual/kit.md)) |
+| `ak_rtsp` | RTSP/RTP H.264 and audio server, control port 8091, MQTT | `firmware/core/` |
+| Camera scripts | Hostname, password, debug, NTP, MQTT, Wi-Fi supervisor | `firmware/board/av130/` |
+| Image builder | Patches **your own** APP dump, repacks, pads to 5 242 880 bytes | `firmware/board/av130/build_firmware.sh`, `tools/image/` |
+| Release kit | Prebuilt Akam binaries and scripts, signed | `kit/` ([kit](manual/kit.md)) |
 
 ## Build from source
 
@@ -40,7 +45,7 @@ checked in containers.
 bash tools/build/check_host.sh      # checks your PC, prints the exact install command if something is missing
 bash tools/build/bootstrap.sh       # once: pinned Zig, SmolRTSP, BusyBox
 . tools/build/env.sh
-make -C src/ak_rtsp ak_rtsp flash_tool
+make -C firmware/core ak_rtsp flash_tool
 ```
 
 The result is a static ARM binary (`arm-linux-musleabi`, `-mcpu=arm926ej_s`). To build a flashable image from your own
@@ -52,7 +57,7 @@ You can test a new `ak_rtsp` without flashing anything. A power cycle brings bac
 
 1. Get a root shell on the UART console or the maintenance telnet, with a microSD card in the camera (mounted on
    `/mnt`).
-2. Build, then copy `src/ak_rtsp/ak_rtsp` and `tools/flash_scripts/start_rtsp.sh` to the card (on the PC, or pushed
+2. Build, then copy `firmware/core/ak_rtsp` and `tools/flash_scripts/start_rtsp.sh` to the card (on the PC, or pushed
    with `nc` as in the [flash guide](manual/flash-and-restore.md#reflashing-over-the-maintenance-telnet-validated-on-hardware)).
    `start_rtsp.sh` starts the binary from `/mnt/ak_rtsp`, and writes its log and a live `dmesg` copy there too.
 3. On the camera run `sh /mnt/start_rtsp.sh`. It stops the stock watchdog, the running `ak_rtsp` (or `anyka_ipc` on a

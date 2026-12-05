@@ -3,7 +3,7 @@
 # static ARMv5 binary with the pinned Zig toolchain.
 #
 #   tools/build/bootstrap.sh                 # once: Zig + verified Mbed TLS archive
-#   tools/camera_relay/build_camera_relay.sh
+#   firmware/relay/build_camera_relay.sh
 #
 # Output (git-ignored): dist/camera-relay/{camera-relay,BUILDINFO.txt,LICENSE.mbedtls}
 # Work tree (git-ignored, wiped on every run): build/camera_relay/
@@ -11,7 +11,7 @@
 # The client dials the camera relay (TLS 1.3, client certificate) and connects the relay's streams to the local
 # control port (8091), RTSP (8554) and clip server (8092); see the header of relay.c for the protocol. The relay
 # server is a separate component; specs/relay-protocol.md documents what the client speaks.
-# src/common/time32_shim.c is linked in: the camera's kernel does not execute musl's time64 clock syscalls
+# firmware/common/time32_shim.c is linked in: the camera's kernel does not execute musl's time64 clock syscalls
 # (docs/how-it-works.md). The final binary's machine code is checked for it (gdb required, hard failure).
 set -euo pipefail
 
@@ -53,7 +53,7 @@ for c in "$src"/library/*.c; do
 done
 log "relay.c and the time32 shim"
 "${cc[@]}" "${flags[@]}" -Wall -Wextra -Werror -c "$here/relay.c" -o "$obj/relay-main.o" || die "cannot compile relay.c"
-"${cc[@]}" "${flags[@]}" -Wall -c "$root/src/common/time32_shim.c" -o "$obj/time32_shim.o" || die "cannot compile the time32 shim"
+"${cc[@]}" "${flags[@]}" -Wall -c "$root/firmware/common/time32_shim.c" -o "$obj/time32_shim.o" || die "cannot compile the time32 shim"
 "${cc[@]}" "${flags[@]}" -static -o "$work/camera-relay" "$obj/relay-main.o" "$obj/time32_shim.o" "${objs[@]}" \
     -pthread -Wl,--gc-sections || die "link failed"
 

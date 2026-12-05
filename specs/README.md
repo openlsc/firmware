@@ -13,7 +13,7 @@ the Tuya cloud application, serves local RTSP, has no remote shell, disables Tel
 | Where | What it holds | Audience |
 |---|---|---|
 | `specs/` (this folder) | Behaviour and contracts: protocols, file formats, limits, safety rules, status | Developers, reviewers |
-| `src/`, `tools/` | The implementation. Header comments explain single modules | Developers |
+| `firmware/`, `kit/`, `tools/` | The implementation. Header comments explain single modules | Developers |
 | `tests/` | Host tests (shell and C). Each spec names the tests that cover it | Developers |
 | `docs/` | Guides for users and maintainers: how to install, use, test, troubleshoot | Users |
 | `README.md`, `CHANGELOG.md` | Project front page, per-release changes | Everyone |
@@ -24,7 +24,7 @@ A spec never contains a task list, a schedule or a review history. Those live in
 
 - **MUST**, **MUST NOT**, **SHOULD**, **MAY** have their RFC 2119 meaning.
 - Each file starts with a short summary and a `Status` line.
-- Paths are camera paths unless they start with `src/`, `tools/`, `tests/` or `docs/`. Camera paths under
+- Paths are camera paths unless they start with `firmware/`, `kit/`, `tools/`, `tests/` or `docs/`. Camera paths under
   `/etc/config/` live on the CONFIG flash partition (persistent). Paths under `/tmp/` are RAM and vanish at reboot.
 - Example addresses use the documentation range `192.0.2.0/24`. Camera host names look like `akam-1a2b`.
 - "Loopback" means a peer in `127.0.0.0/8` on the camera itself (the helper scripts). "Remote" means any other peer.

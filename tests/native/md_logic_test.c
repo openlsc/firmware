@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/md_logic.c (run by tests/md_logic_test.sh). */
+/* Host test of firmware/core/md_logic.c (run by tests/md_logic_test.sh). */
 #include <stdio.h>
 #include <string.h>
 

@@ -1,9 +1,9 @@
 #pragma once
 /* Over-the-air update of a signed image (the board's akam-ota helper does the
- * work: on the AV100 the overlay of the APP2 image, on the AV130 tools/firmware_patch_templates/akam-ota). "URL SIZE SHA512" arrives either as an MQTT
+ * work: on the AV100 the overlay of the APP2 image, on the AV130 firmware/board/av130/akam-ota). "URL SIZE SHA512" arrives either as an MQTT
  * publish to BASE/ota/set (not retained) or as "SET ota.start URL SIZE SHA512" on the control port (loopback only:
  * a management server reaches it through the camera relay). It starts OTA_HELPER URL SIZE SHA512, which downloads the image into RAM, checks
- * its signature trailer with akam-verify (src/akam_verify; SHA512 is the hash of the signed part, as akam-verify
+ * its signature trailer with akam-verify (firmware/verify; SHA512 is the hash of the signed part, as akam-verify
  * prints it), writes the partition, verifies it on the raw flash and reboots. While it runs the camera does not sleep
  * (power.c). ota.state is the helper's one-line report (idle, downloading, writing N/3, rebooting, error: ...).
  * "SET ota.allow_downgrade 1" (loopback only, RAM only, used by the next run) lets an image with a lower release

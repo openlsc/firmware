@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/video_cfg.c and video_ctl.c (saved video settings): defaults, strict parsing, ranges,
+/* Host test of firmware/core/video_cfg.c and video_ctl.c (saved video settings): defaults, strict parsing, ranges,
  * atomic save, the 8091 key contract, "restart to apply" and the network refusal. VIDEO_CFG_PATH is set by the
  * build line. Run: video_cfg_test TEMPDIR */
 #include <stdio.h>

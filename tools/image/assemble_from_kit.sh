@@ -6,13 +6,13 @@
 #   --backup-dir DIR   your backup (mtdblock0.bin ... mtdblock7.bin); never modified
 #   --kit KIT          akam-kit-<model>-<version>.tar.xz (with SHA256SUMS next to it) or an extracted kit (a directory needs --allow-unsigned)
 #   --out DIR          where the image, its .sha256 and build_report.txt are written
-# Options passed to src/ak_rtsp/build_firmware.sh --kit:
+# Options passed to firmware/board/av130/build_firmware.sh --kit:
 #   --allow-unsigned, --allow-test-kit, --recheck-time64, --comp gzip|xz,
 #   --allow-unknown-stock-comp, --i-understand-untested
 #
 # What it does: unpacks mtdblock7.bin (the stock APP squashfs) with unsquashfs as a normal
 # user, then runs build_firmware.sh --kit, which verifies the kit, compares your dump with
-# tools/release/models/<model>.txt, builds the image with the SAME squashfs compression as
+# kit/models/<model>.txt, builds the image with the SAME squashfs compression as
 # your stock APP, checks it and pads it to the 5242880 byte APP partition.
 # File owners: the image is built with -all-root (mksquashfs), so the owner ids of the stock tree
 # (often 1000, lost when unpacking as a normal user) do not matter. Device nodes cannot be
@@ -69,7 +69,7 @@ unsquashfs -no-xattrs -d "$WORK/app_extracted" "$BACKUP/mtdblock7.bin" >/dev/nul
 
 mkdir -p "$OUT"
 APP_EXTRACTED="$WORK/app_extracted" FW_DIR="$OUT" \
-    bash "$ROOT/src/ak_rtsp/build_firmware.sh" --kit "$KIT" --backup-dir "$BACKUP" "${PASS[@]+"${PASS[@]}"}"
+    bash "$ROOT/firmware/board/av130/build_firmware.sh" --kit "$KIT" --backup-dir "$BACKUP" "${PASS[@]+"${PASS[@]}"}"
 
 IMG="$(find "$OUT" -maxdepth 1 -name 'ak_rtsp_firmware_*.squashfs' | LC_ALL=C sort | tail -1)"
 [ -n "$IMG" ] || die "no image found in $OUT"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# src/akam_verify: RFC 8032 vectors and trailer parsing (tests/native/verify_test.c), then akam-sign and
+# firmware/verify: RFC 8032 vectors and trailer parsing (tests/native/verify_test.c), then akam-sign and
 # akam-verify end to end on full-size images of both boards: what is accepted, what is refused, and that the
 # secret key never shows up in any output. Host compiler only; the ARM build is checked when the pinned Zig is
 # installed. Nothing here touches the repository tree.
@@ -7,7 +7,7 @@ set -euo pipefail
 export LC_ALL=C   # byte-wise tr/printf (macOS tr writes \377 as UTF-8 otherwise)
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-SRC=$REPO/src/akam_verify
+SRC=$REPO/firmware/verify
 CC=${CC:-cc}
 command -v "$CC" >/dev/null || { echo "skip: no host C compiler"; exit 0; }
 WORK=$(mktemp -d)
@@ -115,7 +115,7 @@ if grep -q "$SECRET" all.out; then ko "the secret key never appears in any outpu
 
 # ARM build (camera): only with the pinned Zig; run it under qemu-arm when that is installed too.
 if command -v zig >/dev/null; then
-    mkdir arm && cp -a "$SRC"/. arm/ && mkdir -p common && cp "$REPO/src/common/time32_shim.c" common/
+    mkdir arm && cp -a "$SRC"/. arm/ && mkdir -p common && cp "$REPO/firmware/common/time32_shim.c" common/
     if make -s -C arm akam-verify SHIM=../common/time32_shim.c >arm.log 2>&1; then
         ok "ARM build ($(wc -c <arm/akam-verify) bytes)"
         if command -v qemu-arm >/dev/null; then

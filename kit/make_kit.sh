@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build the Akam release kit of ONE camera model: akam-kit-<model>-<version>.tar.xz + SHA256SUMS.
 #
-#   tools/release/make_kit.sh [--model ID] [--out DIR] [--no-build]
+#   kit/make_kit.sh [--model ID] [--out DIR] [--no-build]
 #
-# --model ID: the model id (a file tools/release/models/ID.txt; default: the only model of the registry).
+# --model ID: the model id (a file kit/models/ID.txt; default: the only model of the registry).
 # The kit carries that file as supported_hardware.txt and the id as "model=ID" in MANIFEST.txt.
 #
 # The kit holds ONLY Akam's own files: ARM binaries built here (ak_rtsp,
@@ -18,8 +18,8 @@
 # Signing is a separate step (ssh-keygen -Y sign -n akam-release SHA256SUMS; verify_kit.sh --allowed-signers checks it).
 #
 # Which Akam files go into the image (overlay, patch, links) is listed ONCE, in
-# tools/release/image_files.txt; tests/kit_test.sh checks build_firmware.sh against it.
-# tools/release/models/<model>.txt is copied into the kit as supported_hardware.txt and hashed in MANIFEST.txt.
+# kit/image_files.txt; tests/kit_test.sh checks build_firmware.sh against it.
+# kit/models/<model>.txt is copied into the kit as supported_hardware.txt and hashed in MANIFEST.txt.
 #
 # Environment (all optional):
 #   SOURCE_DATE_EPOCH     build timestamp (default: commit date of HEAD)
@@ -35,7 +35,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../.." && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
 KIT_FORMAT=1
 TARGET=arm-linux-musleabi
 
@@ -100,18 +100,18 @@ if [ "$NO_BUILD" != 1 ]; then
     # shellcheck source=tools/build/env.sh
     . "$ROOT/tools/build/env.sh"
     log "building ak_rtsp and flash_tool from a clean tree"
-    make -C "$ROOT/src/ak_rtsp" clean >/dev/null
-    make -C "$ROOT/src/ak_rtsp" ak_rtsp flash_tool >/dev/null
-    AK_RTSP_BIN="$ROOT/src/ak_rtsp/ak_rtsp"
-    FLASH_TOOL_BIN="$ROOT/src/ak_rtsp/flash_tool"
+    make -C "$ROOT/firmware/core" clean >/dev/null
+    make -C "$ROOT/firmware/core" ak_rtsp flash_tool >/dev/null
+    AK_RTSP_BIN="$ROOT/firmware/core/ak_rtsp"
+    FLASH_TOOL_BIN="$ROOT/firmware/core/flash_tool"
     log "building camera-relay"
     rm -rf "$ROOT/dist/camera-relay"
-    bash "$ROOT/tools/camera_relay/build_camera_relay.sh" >/dev/null
+    bash "$ROOT/firmware/relay/build_camera_relay.sh" >/dev/null
     CAMERA_RELAY_BIN="$ROOT/dist/camera-relay/camera-relay"
     log "building akam-verify"
-    make -C "$ROOT/src/akam_verify" clean >/dev/null
-    make -C "$ROOT/src/akam_verify" akam-verify >/dev/null
-    AKAM_VERIFY_BIN="$ROOT/src/akam_verify/akam-verify"
+    make -C "$ROOT/firmware/verify" clean >/dev/null
+    make -C "$ROOT/firmware/verify" akam-verify >/dev/null
+    AKAM_VERIFY_BIN="$ROOT/firmware/verify/akam-verify"
 fi
 AK_RTSP_BIN="${AK_RTSP_BIN:-}"
 FLASH_TOOL_BIN="${FLASH_TOOL_BIN:-}"
@@ -121,7 +121,7 @@ for v in AK_RTSP_BIN FLASH_TOOL_BIN CAMERA_RELAY_BIN AKAM_VERIFY_BIN; do
     [ -f "${!v}" ] || die "$v is not a file (build first, or set it with --no-build)"
 done
 CAMERA_RELAY_DIR="$(dirname "$CAMERA_RELAY_BIN")"
-SMOLRTSP_DIR="${SMOLRTSP_DIR:-$ROOT/src/smolrtsp}"
+SMOLRTSP_DIR="${SMOLRTSP_DIR:-$ROOT/firmware/smolrtsp}"
 MUSL_COPYRIGHT="${MUSL_COPYRIGHT:-$PINNED_ZIG_DIR/lib/libc/musl/COPYRIGHT}"
 ZIG_LICENSE="${ZIG_LICENSE:-$PINNED_ZIG_DIR/LICENSE}"
 LICENSES=(

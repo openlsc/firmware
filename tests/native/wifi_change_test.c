@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/wifi_change.c: the command check, the configuration file (content, mode 0600), the
+/* Host test of firmware/core/wifi_change.c: the command check, the configuration file (content, mode 0600), the
  * detached helper (WIFI_HELPER is a test script that records its arguments), the busy lock and the result reader.
  * Built and run by tests/wifi_change_test.sh. */
 #include "wifi_change.h"

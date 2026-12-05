@@ -3,7 +3,7 @@
 # (SmolRTSP, Digest, rtsp_in, talk.c, rtp_in.c, audio_vad.c) over loopback TCP and UDP:
 # plain SDP unchanged, Require handling, 401/551 gating, talk-only and combined sessions,
 # half-duplex mute of the microphone track, UDP transport. Only the hardware is faked.
-# Needs a host C compiler and the SmolRTSP checkout (src/smolrtsp, see tools/build/bootstrap.sh);
+# Needs a host C compiler and the SmolRTSP checkout (firmware/smolrtsp, see tools/build/bootstrap.sh);
 # skips without them. Touches no hardware.
 set -euo pipefail
 
@@ -14,15 +14,15 @@ if ! command -v "$CC" >/dev/null 2>&1; then
     echo "skip: no host C compiler ($CC)"
     exit 0
 fi
-SMOL="$REPO/src/smolrtsp"
+SMOL="$REPO/firmware/smolrtsp"
 if [ ! -f "$SMOL/include/smolrtsp.h" ] || [ ! -d "$SMOL/build/_deps/metalang99-src/include" ]; then
-    echo "skip: SmolRTSP is not checked out at src/smolrtsp (run tools/build/bootstrap.sh)"
+    echo "skip: SmolRTSP is not checked out at firmware/smolrtsp (run tools/build/bootstrap.sh)"
     exit 0
 fi
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-SRC="$REPO/src/ak_rtsp"
+SRC="$REPO/firmware/core"
 INC=(-I"$SRC" -I"$SMOL/include"
      -I"$SMOL/build/_deps/slice99-src" -I"$SMOL/build/_deps/datatype99-src"
      -I"$SMOL/build/_deps/interface99-src" -I"$SMOL/build/_deps/metalang99-src/include")

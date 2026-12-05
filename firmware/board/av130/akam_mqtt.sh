@@ -18,7 +18,7 @@
 # TCP connection to HOST:PORT (no TLS: the password travels in clear on your network).
 #
 # Files (CONFIG partition, persistent, directory 0700):
-#   /etc/config/akam/mqtt       mode 0600, key=value lines, LF only (see src/ak_rtsp/mqtt_svc.h for the rules):
+#   /etc/config/akam/mqtt       mode 0600, key=value lines, LF only (see firmware/core/mqtt_svc.h for the rules):
 #                                 enabled=1  host=NAME  port=N  user=NAME  [client_id=  base_topic=  discovery=
 #                                 discovery_prefix=  interval=]
 #   /etc/config/akam/mqtt_pass  mode 0600, the password alone on one line; absent = no password

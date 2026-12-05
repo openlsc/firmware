@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host test of src/ak_rtsp/imgq.c (image-quality switches: start-up options, 8091 img.* keys) with
+# Host test of firmware/core/imgq.c (image-quality switches: start-up options, 8091 img.* keys) with
 # the ISP layer stubbed. No camera.
 set -euo pipefail
 
@@ -10,7 +10,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 "$CC" -std=gnu99 -Wall -Wextra -Werror -fsanitize=address,undefined \
-    -I"$REPO/src/ak_rtsp" \
+    -I"$REPO/firmware/core" \
     -o "$WORK/imgq_test" \
-    "$REPO/tests/native/imgq_test.c" "$REPO/src/ak_rtsp/imgq.c" "$REPO/src/ak_rtsp/isp_blocks.c" "$REPO/src/ak_rtsp/cfg_file.c"
+    "$REPO/tests/native/imgq_test.c" "$REPO/firmware/core/imgq.c" "$REPO/firmware/core/isp_blocks.c" "$REPO/firmware/core/cfg_file.c"
 "$WORK/imgq_test" | grep -v -e "^\[isp.dump\]" -e "^\[imgq\]"

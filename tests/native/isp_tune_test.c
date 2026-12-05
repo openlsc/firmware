@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/isp_tune.c: saved picture settings (load, validation, atomic save, removal at all zero). */
+/* Host test of firmware/core/isp_tune.c: saved picture settings (load, validation, atomic save, removal at all zero). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

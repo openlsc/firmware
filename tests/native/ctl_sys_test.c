@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/ctl_sys.c on a fake /proc and /sys tree and a fake clock. No camera, no network
+/* Host test of firmware/core/ctl_sys.c on a fake /proc and /sys tree and a fake clock. No camera, no network
  * interface needed (the test points the module at an interface that does not exist). */
 #include <stdint.h>
 #include <stdio.h>

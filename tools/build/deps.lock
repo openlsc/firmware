@@ -30,7 +30,7 @@ INTERFACE99_TAG=v1.0.2
 INTERFACE99_URL=https://github.com/hirrolot/interface99/archive/refs/tags/v1.0.2.tar.gz
 INTERFACE99_SHA256=8bd007c48cf05436ced60884e8e3a05ede46105f3efae9bf29e0f4d30f938f9e
 
-# Mbed TLS (Apache-2.0), linked into the camera relay client (tools/camera_relay). Release tarball from the
+# Mbed TLS (Apache-2.0), linked into the camera relay client (firmware/relay). Release tarball from the
 # Mbed-TLS GitHub release; hash as pinned by the client's first build.
 MBEDTLS_VERSION=3.6.8
 MBEDTLS_URL=https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2

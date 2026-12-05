@@ -2,7 +2,7 @@
 
 These files are the patch applied on top of your own stock `app_extracted/`
 dump to produce the de-Tuyafied `app_patched/` tree. Used automatically by
-`src/ak_rtsp/build_firmware.sh` — see `docs/manual/build.md` for the
+`firmware/board/av130/build_firmware.sh` — see `docs/manual/build.md` for the
 full walkthrough. Listed here individually so the diff against stock is easy to read.
 
 | File | Installed as | Purpose |

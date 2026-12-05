@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-SRC="$HERE/../src/ak_rtsp"
+SRC="$HERE/../firmware/core"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 flags=()

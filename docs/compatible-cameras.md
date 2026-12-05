@@ -13,7 +13,7 @@ supported camera: [features](features.md).
    [images/8.jpg](../images/8.jpg) shows a `3215672.2` label.
 2. Look for the article number in the table below.
 3. Run `./akam`. Its `backup` and `image` steps show a verdict from
-   [`tools/release/models/`](../tools/release/models/) (one file per camera model). The verdict is decided by the
+   [`kit/models/`](../kit/models/) (one file per camera model). The verdict is decided by the
    **sha256 of your stock APP partition**: a match with a validated line continues; anything else is "untested" (a
    warning and an explicit yes). The kernel line is compared and only warns. The flash layout is checked separately:
    the whole 8-line partition table (`/proc/mtd`) must match exactly, otherwise the wizard refuses. This is a safety
@@ -40,7 +40,7 @@ not expected to work.
 | SoC and sensor | Anyka AK3918AV130, GalaxyCore GC20C3 (2 MP) |
 | Board | `IPC280KG2-GNA-MAIN-V1.0` (circular PCB) |
 | Flash | 8 MiB SPI NOR, 8 partitions ([flash map](how-it-works.md#flash-map)); only the APP partition (`mtd7`, 5 242 880 bytes) is rewritten |
-| Stock firmware fingerprint | Linux `4.4.302-cip94 #1 Fri Nov 14 19:06:55 CST 2025`, APP squashfs xz with 128 KiB blocks, BusyBox 1.30.1. The sha256 of the stock APP is in `tools/release/models/lsc-indoor-1080p-ak3918.txt` |
+| Stock firmware fingerprint | Linux `4.4.302-cip94 #1 Fri Nov 14 19:06:55 CST 2025`, APP squashfs xz with 128 KiB blocks, BusyBox 1.30.1. The sha256 of the stock APP is in `kit/models/lsc-indoor-1080p-ak3918.txt` |
 | Tested | 2 units, on a recent image: RTSP, talk, day/night, NTP and more ([testing status](testing-status.md)) |
 
 ## What identifies a model
@@ -53,12 +53,12 @@ Akam is built for one hardware design, so "same model" means all of these match:
 | SoC | `cat /proc/cpuinfo` on the camera, or the markings on the chip |
 | Flash layout | `cat /proc/mtd` must show the same 8 partitions and sizes as the [flash map](how-it-works.md#flash-map) |
 | Kernel | `uname -a` (only a warning if different) |
-| Stock APP content | The sha256 of the stock APP partition of your backup, compared with the model files of `tools/release/models/` |
+| Stock APP content | The sha256 of the stock APP partition of your backup, compared with the model files of `kit/models/` |
 
 ## Model ids
 
 Every camera model has a short, stable **model id**, the name of its file in
-[`tools/release/models/`](../tools/release/models/) (`<model-id>.txt`). The only one today is
+[`kit/models/`](../kit/models/) (`<model-id>.txt`). The only one today is
 **`lsc-indoor-1080p-ak3918`** (LSC Smart Indoor 1080p, article `3215672.3`, Anyka AK3918AV130). The rule: lowercase
 `a-z`, `0-9` and `-`, 3 to 40 characters, of the shape `<brand>-<form>-<resolution>-<soc>`. The id never changes once a
 release carries it: it is part of the kit file name (`akam-kit-<model-id>-X.Y.Z.tar.xz`) and of the kit itself
@@ -80,14 +80,14 @@ Several LSC cameras are planned; a new model needs real hardware, not only a new
 1. **Hardware.** Back up the stock camera (see the [backup guide](manual/backup-uart.md)), read the article number and SI
    code on the label, `cat /proc/cpuinfo`, `cat /proc/mtd`, `uname -r` and `uname -v`, and the sha256 of the stock APP
    partition. If the sensor, the IR or LED wiring or the register maps differ, `ak_rtsp` needs code changes too.
-2. **Registry entry.** Add `tools/release/models/<model-id>.txt` (copy the existing file and read its comment): the header,
+2. **Registry entry.** Add `kit/models/<model-id>.txt` (copy the existing file and read its comment): the header,
    and a record with the fingerprints, status `untested` at first. Add it to `tools/assistant/internal/assets/sources.txt` and
    run `go generate ./internal/assets` so that the assistant embeds it (a test fails otherwise).
 3. **Validation.** Build an image from a kit of that model, flash a real unit, run `./akam verify` and the checks of the
    [testing status](testing-status.md). Only then change the record to `validated`: a kit is only built for a model that has
    a validated record.
 4. **Release.** The next firmware release builds one kit per file of the registry (`tools/release/make_release.sh firmware
-   X.Y.Z`); see [tools/release/README.md](../tools/release/README.md).
+   X.Y.Z`); see [kit/README.md](../kit/README.md).
 
 ## Report your camera
 

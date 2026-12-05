@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/timesync.c: the SNTP packet checks, a query against a local UDP server (good, forged,
+/* Host test of firmware/core/timesync.c: the SNTP packet checks, a query against a local UDP server (good, forged,
  * silent), the server file, and the boot/network sequences with a fake AIC clock and a fake system clock. */
 #include "timesync.h"
 

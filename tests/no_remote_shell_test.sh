@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # the test inputs are shell text written as it is
-# Host tests for tools/firmware_patch_templates/check_no_remote_shell.sh, the build gate that refuses an APP tree in
+# Host tests for firmware/board/av130/check_no_remote_shell.sh, the build gate that refuses an APP tree in
 # which a text file still starts a Telnet or FTP server. Nothing here touches hardware.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-TPL=$REPO/tools/firmware_patch_templates
+TPL=$REPO/firmware/board/av130
 GATE=$TPL/check_no_remote_shell.sh
 PATCH=$TPL/patch_service_sh.sh
 FIXTURES=$REPO/tests/fixtures

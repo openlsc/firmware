@@ -32,11 +32,11 @@
 *.app
 *.squashfs
 *.bin
-/src/ak_rtsp/ak_rtsp
-/src/ak_rtsp/ak_rtsp-av100
-/src/ak_rtsp/flash_tool
-/src/ak_rtsp/isp_dump
-/src/ak_rtsp/patch_div0
+/firmware/core/ak_rtsp
+/firmware/core/ak_rtsp-av100
+/firmware/core/flash_tool
+/firmware/core/isp_dump
+/firmware/core/patch_div0
 *.stripped
 
 # IDE & Build Artifacts
@@ -50,21 +50,21 @@ obj/
 .pio/
 
 # ak_rtsp build versioning (regenerated every `make`)
-/src/ak_rtsp/build_number.txt
-/src/ak_rtsp/version_info.h
+/firmware/core/build_number.txt
+/firmware/core/version_info.h
 
 # Local SmolRTSP checkout & firmware build workspace (see README prerequisites)
-# NOTE: smolrtsp must live at src/smolrtsp (sibling of src/ak_rtsp), not the repo root --
-# the Makefile's "../smolrtsp" include paths are relative to src/ak_rtsp/.
-/src/smolrtsp
-/src/ak_rtsp/app_extracted/
-/src/ak_rtsp/app_patched/
-/src/ak_rtsp/new_app_gzip.squashfs
+# NOTE: smolrtsp must live at firmware/smolrtsp (sibling of firmware/core), not the repo root --
+# the Makefile's "../smolrtsp" include paths are relative to firmware/core/.
+/firmware/smolrtsp
+/firmware/board/av130/app_extracted/
+/firmware/board/av130/app_patched/
+/firmware/board/av130/new_app_gzip.squashfs
 # build_firmware.sh outputs when FW_DIR is the default (they quote the stock service.sh)
-/src/ak_rtsp/service_sh.diff
-/src/ak_rtsp/build_report.txt
-/src/ak_rtsp/audit_remote_services.txt
-/src/ak_rtsp/ak_rtsp_firmware_*
+/firmware/board/av130/service_sh.diff
+/firmware/board/av130/build_report.txt
+/firmware/board/av130/audit_remote_services.txt
+/firmware/board/av130/ak_rtsp_firmware_*
 
 # OS Specific
 .DS_Store
@@ -75,17 +75,17 @@ Thumbs.db
 /tools/.cache/
 /build/
 /dist/
-/src/ak_rtsp/*.o
-/src/ak_rtsp/isp_hook.so
-/src/ak_rtsp/isp_dump
-/src/ak_rtsp/new_app_*.squashfs
+/firmware/core/*.o
+/firmware/core/isp_hook.so
+/firmware/core/isp_dump
+/firmware/board/av130/new_app_*.squashfs
 
 # Synthetic test fixtures must stay tracked despite the bin/, *.bin and
 # *.squashfs rules above (keep this negation last).
 !/tests/fixtures/**
 
 # akam_verify build outputs; release secret keys never belong in the tree
-/src/akam_verify/akam-verify
-/src/akam_verify/akam-sign
-/src/akam_verify/akam-verify-host
+/firmware/verify/akam-verify
+/firmware/verify/akam-sign
+/firmware/verify/akam-verify-host
 *release-ed25519.key*

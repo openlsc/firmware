@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host test of src/ak_rtsp/ptz_logic.c (pan/tilt ranges, directions, parsing, saved position). No camera.
+# Host test of firmware/core/ptz_logic.c (pan/tilt ranges, directions, parsing, saved position). No camera.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -9,7 +9,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 "$CC" -std=gnu99 -Wall -Wextra -Werror -fsanitize=address,undefined \
-    -I"$REPO/src/ak_rtsp" \
+    -I"$REPO/firmware/core" \
     -o "$WORK/ptz_logic_test" \
-    "$REPO/tests/native/ptz_logic_test.c" "$REPO/src/ak_rtsp/ptz_logic.c"
+    "$REPO/tests/native/ptz_logic_test.c" "$REPO/firmware/core/ptz_logic.c"
 "$WORK/ptz_logic_test"

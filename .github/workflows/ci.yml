@@ -3,7 +3,7 @@
 #   - Runs on pull requests (any base) and on pushes to dev. main only receives PRs that already passed:
 #     no run on push to main. Newer pushes to the same ref cancel older runs.
 #   - Never builds release artifacts and never uploads any: kits are built and signed by the
-#     maintainer (tools/release/make_kit.sh) with a key that never leaves their machine.
+#     maintainer (kit/make_kit.sh) with a key that never leaves their machine.
 #
 # Job graph (estimated wall clock, ubuntu-24.04; measure on the first runs and adjust):
 #

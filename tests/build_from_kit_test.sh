@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for src/ak_rtsp/build_firmware.sh --kit and tools/image/assemble_from_kit.sh:
+# Tests for firmware/board/av130/build_firmware.sh --kit and tools/image/assemble_from_kit.sh:
 # kit mode builds the same image as source mode, refuses bad kits, follows the stock
 # APP compression and checks the supported hardware list. Stub binaries, synthetic APP
 # fixtures and throw-away kits only: no hardware, no network, no real dump.
@@ -7,8 +7,8 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-BUILD=$REPO/src/ak_rtsp/build_firmware.sh
-MAKE=$REPO/tools/release/make_kit.sh
+BUILD=$REPO/firmware/board/av130/build_firmware.sh
+MAKE=$REPO/kit/make_kit.sh
 ASSEMBLE=$REPO/tools/image/assemble_from_kit.sh
 FIXTURE_SRC=$REPO/tests/fixtures/app_fake
 PART=5242880
@@ -247,7 +247,7 @@ refused "backup dir with 7 partitions (other MTD layout): refused" 'MTD layout' 
 mkdir -p "$WORK/bk_small"
 head -c 1000000 "$WORK/bk_gz/mtdblock7.bin" >"$WORK/bk_small/mtdblock7.bin"
 refused "APP dump of another size: refused even with the flag" 'MTD layout' "$WORK/v6" --kit "$VK" --allow-test-kit --allow-unsigned --stock-app "$WORK/bk_small/mtdblock7.bin" --i-understand-untested
-check "the real supported_hardware.txt lists the stock sha256 as validated" grep -q '^validated|.*|14a2e43f9169575ff181d4027b78da652fb343714b4045b8b1f129b8a0d85294|' "$REPO/tools/release/models/lsc-indoor-1080p-ak3918.txt"
+check "the real supported_hardware.txt lists the stock sha256 as validated" grep -q '^validated|.*|14a2e43f9169575ff181d4027b78da652fb343714b4045b8b1f129b8a0d85294|' "$REPO/kit/models/lsc-indoor-1080p-ak3918.txt"
 
 echo "== 4b. review hardening"
 refused "a kit DIRECTORY needs --allow-unsigned (cannot be authenticated)" 'cannot be authenticated' "$WORK/d1" --kit "$K" --allow-test-kit

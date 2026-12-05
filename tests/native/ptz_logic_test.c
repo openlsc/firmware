@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/ptz_logic.c (run by tests/ptz_logic_test.sh). */
+/* Host test of firmware/core/ptz_logic.c (run by tests/ptz_logic_test.sh). */
 #include <stdio.h>
 #include <string.h>
 

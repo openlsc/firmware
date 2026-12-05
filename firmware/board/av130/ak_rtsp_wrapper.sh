@@ -90,7 +90,7 @@ if [ -x /usr/sbin/akam_net.sh ]; then
     ( /usr/sbin/akam_net.sh start </dev/null >/dev/null 2>&1 & )
 fi
 
-# Camera relay (optional remote access, tools/camera_relay). Starts the client only when the camera has an identity
+# Camera relay (optional remote access, firmware/relay). Starts the client only when the camera has an identity
 # and a relay address in /etc/config/akam/relay; until then it only looks again every minute. Detached like the others.
 if [ -x /usr/sbin/akam_relay.sh ]; then
     ( /usr/sbin/akam_relay.sh start </dev/null >/dev/null 2>&1 & )

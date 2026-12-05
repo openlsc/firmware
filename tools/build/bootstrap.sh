@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Download and verify the pinned build dependencies (see deps.lock):
 #   - Zig toolchain          -> tools/.toolchain/zig-<ver>-<arch>-linux/  (arch: x86_64, aarch64)
-#   - SmolRTSP checkout      -> src/smolrtsp
-#   - its 4 header-only deps -> src/smolrtsp/build/_deps/<name>-src
-#   - Mbed TLS archive       -> tools/.cache/ (verified; built into tools/camera_relay/)
+#   - SmolRTSP checkout      -> firmware/smolrtsp
+#   - its 4 header-only deps -> firmware/smolrtsp/build/_deps/<name>-src
+#   - Mbed TLS archive       -> tools/.cache/ (verified; built into firmware/relay/)
 #   - static BusyBox (tests) -> tools/.toolchain/busybox-<ver>-x86_64/busybox (x86_64 hosts only)
 # Idempotent. Every download is sha256-checked; a mismatch aborts.
 #
 #   bootstrap.sh [--print-plan] [--offline]
 #     --print-plan  show what would be fetched for this host; download and write nothing
-#     --offline     never touch the network: use tools/.cache (and an existing src/smolrtsp)
+#     --offline     never touch the network: use tools/.cache (and an existing firmware/smolrtsp)
 #                   only; fail clearly if something is missing (also: AKAM_OFFLINE=1)
 # Transient failures (HTTP 5xx, 429, network errors) are retried with exponential backoff:
 # AKAM_RETRY_MAX attempts (default 5), AKAM_RETRY_SLEEP initial delay in seconds (default 2).
@@ -42,7 +42,7 @@ done
 
 cache="$root/tools/.cache"
 toolchain="$root/tools/.toolchain"
-smol="$root/src/smolrtsp"
+smol="$root/firmware/smolrtsp"
 curl_cmd="${AKAM_CURL:-curl}"
 retry_max="${AKAM_RETRY_MAX:-5}"
 retry_sleep="${AKAM_RETRY_SLEEP:-2}"
@@ -187,7 +187,7 @@ else
 fi
 head="$(git -C "$smol" rev-parse -q --verify HEAD 2>/dev/null || true)"
 if [ "$head" != "$SMOLRTSP_COMMIT" ]; then
-    [ "$offline" = 1 ] && die "offline: SmolRTSP $SMOLRTSP_COMMIT is not checked out in src/smolrtsp"
+    [ "$offline" = 1 ] && die "offline: SmolRTSP $SMOLRTSP_COMMIT is not checked out in firmware/smolrtsp"
     log "fetching SmolRTSP $SMOLRTSP_COMMIT"
     retry git -C "$smol" fetch -q --depth 1 origin "$SMOLRTSP_COMMIT" \
         || die "git fetch failed for $SMOLRTSP_URL"
@@ -222,7 +222,7 @@ for name in slice99 metalang99 datatype99 interface99; do
     log "$name $tag extracted"
 done
 
-# --- Mbed TLS source archive (built by tools/camera_relay/build_camera_relay.sh) -----
+# --- Mbed TLS source archive (built by firmware/relay/build_camera_relay.sh) -----
 download "$MBEDTLS_URL" "$MBEDTLS_SHA256" "$cache/$(basename "$MBEDTLS_URL")"
 log "mbedtls $MBEDTLS_VERSION archive verified"
 

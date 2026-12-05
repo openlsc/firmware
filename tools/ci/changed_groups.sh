@@ -7,10 +7,10 @@
 # Rules, per changed path (when unsure, more groups run, never fewer):
 #   docs only (README.md, other *.md, docs/, images/, specs/, .github/ISSUE_TEMPLATE/) -> nothing
 #       (lint still runs); but THIRD_PARTY_NOTICES.md, LICENSE and CHANGELOG.md are packed by the kit scripts -> shell
-#   src/**, tests/native/**                                  -> native + shell (shell tests build against src/)
+#   firmware/**, tests/native/**                             -> native + shell (shell tests build against firmware/)
 #   tests/<name>_test.sh                                     -> the group of that test (tools/ci/test_groups.txt)
 #   tools/lib, tools/build, tools/ci (shared by every group) -> everything
-#   tools/release/**                                         -> shell
+#   kit/**, tools/release/**                                 -> shell
 #   other tools/**/*.sh                                      -> shell + native
 #   anything else (deps.lock, workflows, fixtures, tests helpers...) -> everything
 set -uo pipefail
@@ -43,7 +43,7 @@ while IFS= read -r f; do
     case $f in
         THIRD_PARTY_NOTICES.md | LICENSE | CHANGELOG.md) shell=true ;;
         *.md | docs/* | images/* | specs/* | .github/ISSUE_TEMPLATE/*) ;;
-        src/* | tests/native/*) native=true shell=true ;;
+        firmware/* | tests/native/*) native=true shell=true ;;
         tests/*_test.sh)
             case $(test_group "$REPO/tests" "${f#tests/}") in
                 native) native=true ;;
@@ -53,7 +53,7 @@ while IFS= read -r f; do
             esac
             ;;
         tools/lib/* | tools/build/* | tools/ci/*) all ;; # shared by every group
-        tools/release/*) shell=true ;;
+        kit/* | tools/release/*) shell=true ;;
         tools/*.sh) shell=true native=true ;;
         *) all ;;
     esac

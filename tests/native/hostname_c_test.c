@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/hostname.c: the name rules of akam_hostname.sh, the stored name (lower case, first line
+/* Host test of firmware/core/hostname.c: the name rules of akam_hostname.sh, the stored name (lower case, first line
  * only, invalid content ignored) and the akam-XXXX / akam fallbacks. Run: hostname_c_test TEMPDIR (tests/hostname_c_test.sh) */
 #include <stdio.h>
 #include <string.h>

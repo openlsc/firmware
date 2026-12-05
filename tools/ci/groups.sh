@@ -2,7 +2,7 @@
 # Check groups shared by tools/ci/local_check.sh (what runs) and tools/ci/changed_groups.sh (what a diff
 # touches), so local runs and GitHub CI agree. Source this file; it defines test_group only.
 #   lint    always runs in CI (cheap): shellcheck, hygiene, tests/readme_links_test.sh
-#   native  tests that compile and run C code (tests/native/, src/) with the host compiler or pinned Zig
+#   native  tests that compile and run C code (tests/native/, firmware/) with the host compiler or pinned Zig
 #   shell   every other tests/*_test.sh (camera-side ash, host tools, kit and image scripts)
 # Every test belongs to exactly one group, so the groups together are "all". The mapping is the explicit table
 # tools/ci/test_groups.txt (no guessing from the test's text): a test missing from it is group "unknown", which

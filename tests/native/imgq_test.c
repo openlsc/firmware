@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/imgq.c: start-up options (file, environment, precedence), the img.* keys and
+/* Host test of firmware/core/imgq.c: start-up options (file, environment, precedence), the img.* keys and
  * their calls into the ISP layer (stubs here), with no camera. */
 #include <assert.h>
 #include <stdio.h>

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host test of src/ak_rtsp/cred.c (ASan/UBSan): credentials file format and permissions, reload,
+# Host test of firmware/core/cred.c (ASan/UBSan): credentials file format and permissions, reload,
 # the shared failure limiter, the per-peer lockout and the HTTP Digest hook.
 # Needs a host C compiler; touches no hardware.
 set -euo pipefail
@@ -13,7 +13,7 @@ if ! command -v "$CC" >/dev/null 2>&1; then
 fi
 WORK=$(mktemp -d)
 trap 'chmod -R u+rwx "$WORK" 2>/dev/null; rm -rf "$WORK"' EXIT
-SRC=$REPO/src/ak_rtsp
+SRC=$REPO/firmware/core
 
 "$CC" -std=gnu99 -Wall -Wextra -Werror -fsanitize=address,undefined \
     -fno-sanitize-recover=undefined -I"$SRC" \

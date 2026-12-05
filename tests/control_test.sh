@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host test of the control port 8091 (src/ak_rtsp/control.c + ctl_gate.c): read-only gate, DEBUG with an
+# Host test of the control port 8091 (firmware/core/control.c + ctl_gate.c): read-only gate, DEBUG with an
 # injected clock, 4 client slots, golden read output, LOG forwarding that never blocks, `ak_rtsp ctl`.
 # control.c is built for real against stub modules and talked to over TCP on a free port chosen per run. No camera.
 set -euo pipefail
@@ -28,9 +28,9 @@ else:
     print(18091)
 ')
 "$CC" -std=gnu99 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -DCONTROL_PORT="$PORT" -DCTL_IDLE_REMOTE_S=2 -DCTL_IDLE_TICK_S=1 "-DISP_TUNE_FILE=\"$WORK/picture\"" "-DOTA_STATE_FILE=\"$WORK/ota.state\"" "-DOTA_DOWNGRADE_FILE=\"$WORK/ota.downgrade\"" "-DWIFI_RESULT_FILE=\"$WORK/wifi_result\"" "-DWIFI_NEW_FILE=\"$WORK/wifi_new\"" \
-    -I"$REPO/src/ak_rtsp" \
+    -I"$REPO/firmware/core" \
     -o "$WORK/control_test" \
-    "$REPO/tests/native/control_test.c" "$REPO/src/ak_rtsp/control.c" "$REPO/src/ak_rtsp/power.c" "$REPO/src/ak_rtsp/power_logic.c" "$REPO/src/ak_rtsp/ota.c" "$REPO/src/ak_rtsp/wifi_change.c" "$REPO/src/ak_rtsp/ctl_gate.c" "$REPO/src/ak_rtsp/isp_tune.c" "$REPO/src/ak_rtsp/swdog.c"
+    "$REPO/tests/native/control_test.c" "$REPO/firmware/core/control.c" "$REPO/firmware/core/power.c" "$REPO/firmware/core/power_logic.c" "$REPO/firmware/core/ota.c" "$REPO/firmware/core/wifi_change.c" "$REPO/firmware/core/ctl_gate.c" "$REPO/firmware/core/isp_tune.c" "$REPO/firmware/core/swdog.c"
 # The server tees stdout (the flood of LOG lines goes through it): keep the noise in a file.
 if "$WORK/control_test" >"$WORK/out.txt" 2>&1; then rc=0; else rc=$?; fi
 grep -E '^(FAIL|skip:|control_test:)|ERROR|runtime error' "$WORK/out.txt" || true

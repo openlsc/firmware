@@ -12,7 +12,7 @@ if ! command -v "$CC" >/dev/null 2>&1; then
 fi
 WORK=$(mktemp -d)
 trap 'chmod -R u+rwx "$WORK" 2>/dev/null; rm -rf "$WORK"' EXIT
-SRC=$REPO/src/ak_rtsp
+SRC=$REPO/firmware/core
 
 # Does -fsanitize=thread link and run here?
 printf 'int main(void){return 0;}\n' >"$WORK/probe.c"

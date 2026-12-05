@@ -1,4 +1,4 @@
-# Akam camera model registry entry (machine-readable). One file per model: tools/release/models/<model-id>.txt
+# Akam camera model registry entry (machine-readable). One file per model: kit/models/<model-id>.txt
 # The file name is the model id. The kit of a model carries ITS file as supported_hardware.txt and its id as
 # `model=<id>` in MANIFEST.txt.
 #

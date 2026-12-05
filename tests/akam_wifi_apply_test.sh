@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Host test of tools/firmware_patch_templates/akam_wifi_apply.sh (the Wi-Fi switch started by SET net.wifi_change):
+# Host test of firmware/board/av130/akam_wifi_apply.sh (the Wi-Fi switch started by SET net.wifi_change):
 # wpa_cli, ifconfig, route, ping, udhcpc, ps, sleep and killall are stubs; "$WORK/reachable" names the SSIDs that
 # connect, "$WORK/relay_ok" those from which the relay client registers again after a restart (killall).
 set -uo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
-SCRIPT=$REPO/tools/firmware_patch_templates/akam_wifi_apply.sh
+SCRIPT=$REPO/firmware/board/av130/akam_wifi_apply.sh
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 PASS=0

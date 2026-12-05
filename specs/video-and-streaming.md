@@ -1,6 +1,6 @@
 # Video and streaming
 
-`ak_rtsp` (`src/ak_rtsp`) captures the sensor through the vendor ISP and encoder, and serves one H.264 stream (plus
+`ak_rtsp` (`firmware/core`) captures the sensor through the vendor ISP and encoder, and serves one H.264 stream (plus
 microphone audio) over RTSP on TCP port 554. This file covers the pipeline, the encoder settings, the RTSP server and
 its optional Digest login.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host test of src/ak_rtsp/ota.c (ASan/UBSan), plain and AV100 builds. OTA_HELPER is a stub script here; the real
+# Host test of firmware/core/ota.c (ASan/UBSan), plain and AV100 builds. OTA_HELPER is a stub script here; the real
 # helpers (the boards' akam-ota) have their own tests. Touches no hardware.
 set -euo pipefail
 
@@ -23,8 +23,8 @@ for board in plain av100; do
     def=; [ $board = av100 ] && def=-DAK_BOARD_AV100
     "$CC" -std=gnu99 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined $def \
         -DOTA_HELPER="\"$WORK/helper\"" -DOTA_STATE_FILE="\"$WORK/state\"" -DOTA_ARGS_FILE="\"$WORK/args\"" -DOTA_DOWNGRADE_FILE="\"$WORK/downgrade\"" \
-        -I"$REPO/src/ak_rtsp" -o "$WORK/ota_test_$board" \
-        "$REPO/tests/native/ota_test.c" "$REPO/src/ak_rtsp/ota.c" -pthread
+        -I"$REPO/firmware/core" -o "$WORK/ota_test_$board" \
+        "$REPO/tests/native/ota_test.c" "$REPO/firmware/core/ota.c" -pthread
     echo "== $board"
     "$WORK/ota_test_$board"
 done

@@ -1,4 +1,4 @@
-/* Host test of src/ak_rtsp/preroll.c (run by tests/preroll_test.sh). */
+/* Host test of firmware/core/preroll.c (run by tests/preroll_test.sh). */
 #include <stdio.h>
 #include <string.h>
 

@@ -1,0 +1,10 @@
+# tools/ci/scrub_allow.txt -- accepted scrub.sh hits: path-glob<TAB>case-insensitive regex on the hit line.
+# Keep this list short; every rule needs a reason in a comment.
+# Maintainer identity in the contributor docs.
+CONTRIBUTING.md	jaroslav@stepanek\.eu
+# The gate's list of allowed commit identities (the maintainer's public author address).
+tools/ci/scrub.sh	^IDENTITIES=
+# Tests feed obviously fake private keys to check that bad key files are refused.
+tests/*	PRIVATE KEY
+# The allow list's own rules quote what they accept.
+tools/ci/scrub_allow.txt	.

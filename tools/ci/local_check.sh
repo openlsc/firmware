@@ -202,6 +202,15 @@ if want lint; then
         note_fail "private 192.168 address in tracked file, use an RFC 5737 documentation range (192.0.2.x, 198.51.100.x, 203.0.113.x) or list the file in tools/ci/ip_allowlist.txt: $f"
     done < <(git grep -l -E '192[.]168[.]')
     echo "tracked private-address files: $ipbad"
+
+    # Publication gate: the maintainers' private hosts and addresses, binaries and keys (tools/ci/scrub.sh; the CI
+    # scrub job also checks the history with --history).
+    if scrub_out=$(bash "$HERE/scrub.sh" 2>&1); then
+        echo "$scrub_out"
+    else
+        printf '%s\n' "$scrub_out"
+        note_fail "tools/ci/scrub.sh: private or binary content in the tracked tree"
+    fi
 fi
 
 # ---------------------------------------------------------------- summary

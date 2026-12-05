@@ -3,7 +3,8 @@
 #
 # Usage: patch_service_sh.sh <app_tree>
 #
-# Layer 1 of the Telnet/FTP lockdown (layer 2 is akam_lockdown.sh). Edits
+# Removes the stock Telnet/FTP launches from the image (build_firmware.sh then
+# checks the whole tree with check_no_remote_shell.sh). Edits
 # <app_tree>/sbin/service.sh in place, deterministically and idempotently:
 #
 #   1. Every non-comment line that mentions telnetd, utelnetd, ftpd, bftpd or
@@ -26,22 +27,24 @@
 #   3. Right before the first guarded SD hook (the SD is mounted at that point),
 #      one line is inserted that records the flag in RAM:
 #          [ -f <flag> ] && : > /tmp/akam_maintenance   (same guard as above)
-#      Stock service.sh unmounts the SD (umount -l /mnt) before akam_lockdown.sh
-#      runs, so the lockdown and hwcheck read this RAM marker instead. The marker
+#      Stock service.sh unmounts the SD (umount -l /mnt) right after its hooks,
+#      so akam_hwcheck.sh reads this RAM marker instead. The marker
 #      lives until the next reboot. Idempotent: skipped if the file already
 #      mentions it.
 #   4. No other line is changed.
 #
 # Exit codes:
 #   0  patched (or already patched). If no SD hook line was found, the daemon
-#      lines are still patched and a WARNING is printed on stderr.
+#      lines are still patched and a WARNING is printed on stderr. A script whose
+#      launch lines are all commented out already (LSC 3215672.3) exits 0 with a
+#      NOTE as long as the SD hook is found.
 #   1  usage error, service.sh missing, or I/O error
 #   2  a matching line has a shape this script refuses to guess about
 #      (line continuation, compound command, elif/while/case ...), or the
 #      patched file fails "sh -n". Nothing is written.
-#   3  nothing to patch: no telnet/ftp launch line found. The file is left
-#      untouched. build_firmware.sh must treat this as
-#      blocking unless AKAM_ALLOW_UNPATCHED_SERVICE=1.
+#   3  no telnet/ftp launch line found (neither active nor commented, or
+#      commented-only launches without an SD hook): a layout nobody has read.
+#      The file is left untouched. build_firmware.sh treats 2 and 3 as fatal.
 #
 # Environment:
 #   AKAM_MAINT_FLAG    flag path baked into the guard (default
@@ -181,7 +184,7 @@ if [ $((DNEW + DDONE)) -eq 0 ] && [ "$DCOMM" -gt 0 ] && [ $((HNEW + HDONE)) -gt 
 elif [ $((DNEW + DDONE)) -eq 0 ]; then
     {
         echo "patch_service_sh: WARNING: no telnet/ftp launch line found in $SVC"
-        echo "    The image would NOT be locked down by this patch. File left untouched."
+        echo "    This is not a service.sh layout the patch knows. File left untouched."
         echo "    Inspect the real service.sh and extend the patterns."
     } >&2
     exit 3

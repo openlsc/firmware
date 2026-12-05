@@ -46,7 +46,7 @@ server pulling RTSP.
 | Opt-in NTP | `akam_ntp_test.sh` | Yes, both cameras | The clock starts in 1970 without it |
 | First install from a stock camera (bash wizard) | `wizard_camera_test.sh`, `build_from_kit_test.sh` | Yes, two cameras: backup, flash through the maintenance telnet, boots without the card | Linux bash wizard only |
 | Update Akam to Akam (signed network update, `akam-ota`) | `ota_test.sh`, `akam_ota_indoor_test.sh`, `flash_diff_test.sh`, `flash_guard_test.sh` | Not recorded here | The earlier update over SSH (removed) was validated on two cameras |
-| Telnet and FTP off | `lockdown_test.sh` | Yes, two cameras | Telnet staying off after a Wi-Fi reconnect: not yet |
+| Telnet and FTP off | `patch_service_test.sh`, `no_remote_shell_test.sh` | Yes, two cameras (ports closed; that build also had a runtime watchdog, since removed) | Not re-run on hardware without the watchdog |
 | Restore to stock (`./akam restore`) | `flash_guard_test.sh` | **Never rehearsed** | No guarantee |
 | Encoder-stall self-exit, Wi-Fi supervisor | `swdog_test.sh`, `akam_net_test.sh` | In the image; never triggered | |
 | Wrapper respawn backoff | `wrapper_backoff_test.sh` | Not yet | |

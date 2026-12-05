@@ -49,7 +49,7 @@ The installer compares the camera's whole partition table with this one and refu
 |---|---|
 | `anyka_ipc` (Tuya application: cloud, video, audio, IR, LED) | Removed. Replaced by `ak_rtsp` |
 | Process list `_ht_process.ini` | One entry: `ak_rtsp_wrapper.sh` |
-| `service.sh` (starts Telnet, FTP and SD card hooks) | Patched at build time: Telnet and FTP lines disabled |
+| `service.sh` (starts Telnet, FTP and SD card hooks) | Patched at build time: Telnet and FTP launches removed, SD card hooks only with the maintenance flag |
 | `ethernet.sh` | Patched: the DHCP host name comes from `akam_hostname.sh` |
 | `klogd` | Replaced by a filtered kernel log forwarder (`ak_rtsp klog`) |
 | `cmdserver`, `msgserver` | **Kept.** Local helpers, not cloud programs; removing them stalls the boot |
@@ -64,7 +64,7 @@ The vendor files in the image come from **your own backup** at build time.
 2. Stock scripts mount `APP` on `/usr` and `CONFIG` on `/etc/config`, load the sensor, ISP, encoder and audio
    drivers, and run the (patched) `service.sh`.
 3. The stock `watchdog` reads `_ht_process.ini`, starts `ak_rtsp_wrapper.sh` and feeds the hardware watchdog.
-4. The wrapper sets the host name, starts the helpers in the background (Telnet/FTP lockdown, Wi-Fi supervisor,
+4. The wrapper sets the host name, starts the helpers in the background (Wi-Fi supervisor, relay client,
    optional NTP), brings up Wi-Fi and DHCP, then runs `ak_rtsp`. A crash is restarted with a growing delay.
 5. `ak_rtsp` starts the ISP, video encoder, audio, optional MQTT, and the RTSP server on port 554. A failure
    of audio or MQTT never stops the video.
@@ -124,10 +124,10 @@ A backup of `CONFIG` therefore contains your Wi-Fi password and the video passwo
 
 ## Security model
 
-- **No remote shell:** the image ships no SSH server, and Telnet and FTP are closed. A root shell is only on the UART
-  console or on the maintenance telnet (port 24, while a card carrying `AKAM_MAINTENANCE` is in the camera).
-  [Procedures](manual/lockdown.md).
-- **Telnet and FTP:** disabled twice, at build time and by a helper that closes them if anything starts them.
+- **No remote shell:** the image ships no SSH, Telnet or FTP server. A root shell is only on the UART console, or from
+  code on a card carrying `AKAM_MAINTENANCE`. [Details](manual/no-remote-shell.md).
+- **Telnet and FTP:** the stock launch lines are removed at build time, and a build gate refuses an image in which any
+  script still starts them. Nothing on the camera has to close them.
 - **Control port 8091:** has no login, so it is read-only from the network. Writes are accepted from the camera itself
   (loopback, used by the helper scripts). **Debug mode** (`./akam debug on`, 60 minutes by default, RAM only)
   temporarily lets the network write.

@@ -80,13 +80,10 @@ fi
 AKAM_DHCP_HOSTNAME=$(/usr/sbin/akam_hostname.sh show 2>/dev/null)
 [ -n "$AKAM_DHCP_HOSTNAME" ] || AKAM_DHCP_HOSTNAME=akam
 
-# --- Akam background helpers (lockdown, Wi-Fi supervisor) ---
+# --- Akam background helpers (Wi-Fi supervisor, relay, time sync) ---
 # Fire and forget: detached, output discarded, exit status ignored, so a
 # missing or failing helper can never delay or affect ak_rtsp below. Each
 # helper has its own anti-duplicate guard (this wrapper may be respawned).
-if [ -x /usr/sbin/akam_lockdown.sh ]; then
-    ( /usr/sbin/akam_lockdown.sh </dev/null >/dev/null 2>&1 & )
-fi
 # Wi-Fi supervisor (G03): re-checks wpa_supplicant, udhcpc and the IPv4 address every 30 s. Its first
 # check comes after the first interval, so it never races the bring-up below.
 if [ -x /usr/sbin/akam_net.sh ]; then

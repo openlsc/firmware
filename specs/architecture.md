@@ -68,7 +68,7 @@ Files added to the image (the single list is `tools/release/image_files.txt`):
 |---|---|---|
 | `bin/ak_rtsp` | 755 | `src/ak_rtsp` (stripped) |
 | `sbin/ak_rtsp_wrapper.sh` | 755 | `tools/firmware_patch_templates/` |
-| `sbin/akam_lockdown.sh`, `akam_net.sh`, `akam_ntp.sh`, `akam_hostname.sh` | 755 | same |
+| `sbin/akam_net.sh`, `akam_ntp.sh`, `akam_hostname.sh` | 755 | same |
 | `sbin/akam_rtsp_auth.sh`, `akam_debug.sh`, `akam_mqtt.sh` | 755 | same |
 | `local/_ht_process.ini` | 644 | same |
 | `local/akam/LICENSE.*`, `MANIFEST.txt` | 644 | licence texts and build record |
@@ -98,7 +98,7 @@ onvif = 0
    2. `akam_hostname.sh apply` (kernel host name), then reads the effective name for DHCP (`akam` when the helper
       fails).
    3. Background helpers, each detached with output discarded and its exit status ignored:
-      `akam_lockdown.sh`, `akam_net.sh start`, `akam_relay.sh start`, and `akam_ntp.sh run` only when `/etc/config/akam/ntp` exists.
+      `akam_net.sh start`, `akam_relay.sh start`, and `akam_ntp.sh run` only when `/etc/config/akam/ntp` exists.
       A helper can never delay or break `ak_rtsp`; each has an anti-duplicate guard (lock directory in `/tmp`).
    4. Wi-Fi bring-up when `/etc/config/wpa_supplicant.conf` exists and no `wpa_supplicant` runs:
       `wpa_supplicant -Dnl80211 -i wlan0 -c /etc/config/wpa_supplicant.conf -B`, then
@@ -118,7 +118,7 @@ onvif = 0
 | `watchdog` (`/usr/bin/watchdog`) | Stock. Feeds the hardware watchdog and respawns the wrapper. Akam never touches it |
 | `ak_rtsp_wrapper.sh` / `ak_rtsp` | Video, audio, control, optional MQTT |
 | `wpa_supplicant`, `udhcpc` | Wi-Fi and DHCP |
-| `akam_lockdown.sh`, `akam_net.sh`, optional `akam_ntp.sh` | Background helpers |
+| `akam_net.sh`, optional `akam_ntp.sh` | Background helpers |
 | `cmdserver`, `msgserver` | Stock local IPC (no network listener) |
 | `drop_caches.sh` | Stock loop, period 60 s |
 
@@ -159,7 +159,7 @@ Status: host-tested only (`tests/wrapper_backoff_test.sh`).
 | Hardware | Stock `watchdog` feeds `/dev/watchdog`. Unchanged |
 | Software stall (`swdog.c`) | A thread checks every 1 s. `ak_rtsp` exits with code 70 (the wrapper then restarts it) when: no video frame was fetched from the encoder for 30 s while one is expected (suspended while a client write is blocked or no session issued PLAY); a heartbeat thread (main loop, AE, control accept) was silent for 60 s; the init sequence took longer than 120 s. The first frame gets 60 s of extra grace after arming |
 | Network | `akam_net.sh` (see [network-time-security.md](network-time-security.md)) |
-| Telnet/FTP | `akam_lockdown.sh` |
+| Telnet/FTP | Never started: launches removed at build time, checked by `check_no_remote_shell.sh` (no runtime watchdog) |
 
 A process stopped by SIGSTOP or stuck in an uninterruptible kernel wait cannot run the software watchdog; that case is
 left to the hardware watchdog.
@@ -242,6 +242,6 @@ history).
 
 When no client is connected the camera does only: the AE and night polling (100 ms), the audio capture and silent
 playback loops, the control accept poll (5 s), the LED thread (500 ms in `auto`, 2 s in `on`/`off`), the software
-watchdog (1 s), and the helper loops (`akam_net.sh` 30 s, `akam_lockdown.sh` 60 s after two minutes). The encoder ring
+watchdog (1 s), and the helper loops (`akam_net.sh` 30 s, which also caps the `/tmp/akam_*.log` files every 60 s). The encoder ring
 is drained every 20 ms while no RTSP client is connected so that the next client starts near a key frame.
 MQTT adds nothing while off. Wakeup counts and idle CPU are not yet measured (see [roadmap.md](roadmap.md)).

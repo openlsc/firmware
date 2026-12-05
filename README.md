@@ -40,7 +40,8 @@ The codes are on the back of the camera body, under the LSC logo. Details, how t
   `./akam talk`, go2rtc, Frigate, Home Assistant.
 - **MQTT with Home Assistant discovery** (off by default, host-tested only).
 - **Camera controls:** day/night with infrared LEDs, status LED, picture settings, frame rate, bitrate.
-- **Safe by default:** no remote shell, Telnet and FTP closed, optional clock sync (NTP).
+- **Safe by default:** no remote shell (no SSH, Telnet or FTP server: removed at build time and checked by a build
+  gate), optional clock sync (NTP).
 - **Not provided:** the Tuya/Smart Life app, cloud and remote viewing, push notifications,
   recording to microSD, vendor updates. Use a VPN into your home network, an NVR or Home Assistant instead.
 

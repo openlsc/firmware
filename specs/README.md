@@ -49,7 +49,7 @@ A file that mixes levels labels each section. The evidence tables are in `docs/t
 | [image-day-night-leds.md](image-day-night-leds.md) | Picture settings, day/night state machine, IR-cut and IR LEDs, status LED |
 | [control-port.md](control-port.md) | TCP port 8091: commands, every key, privacy and write rules |
 | [mqtt.md](mqtt.md) | MQTT client and Home Assistant discovery |
-| [network-time-security.md](network-time-security.md) | Wi-Fi supervisor, hostname, NTP, Telnet/FTP lockdown, open ports |
+| [network-time-security.md](network-time-security.md) | Wi-Fi supervisor, hostname, NTP, no Telnet/FTP, open ports |
 | [kit-and-release.md](kit-and-release.md) | Release kit, signatures, image assembly, release pipeline, size budgets |
 | [roadmap.md](roadmap.md) | Known gaps that are still open |
 

@@ -24,7 +24,7 @@ a good tool, but Akam does **not** use it:
 
 - Its repository and commit constants (`FIRMWARE_REPO`, `FIRMWARE_COMMIT`) are hard-coded to the upstream
   project. It builds upstream's `ak_rtsp`, not this tree, and knows nothing about Akam's boot
-  scripts or the lockdown patch.
+  scripts or the Telnet/FTP patch.
 - It patches `ak_rtsp` sources on the fly. Its fourth patch (the `night.c` day/night override) is
   expected to **fail on this source tree**, where the flasher's fixes are already integrated
   (see [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)).
@@ -138,7 +138,7 @@ Then power cycle **by hand**: unplug and replug USB-C. The software `reboot` com
 this hardware.
 
 After the boot, continue with the [test plan](../hardware-test-checklists.md) and the
-[lockdown guide](lockdown.md#3-test-order-keep-a-way-back).
+[no-remote-shell guide](no-remote-shell.md#5-test-order-keep-a-way-back).
 
 ### First flash without UART (from the stock firmware)
 
@@ -260,8 +260,8 @@ writes a `*.bin` to the card root. `--dry-run --stage-dir DIR` builds the tree w
 device. The card holds your Wi-Fi password in clear text: keep it private.
 
 Why this works: with the card in, the patched `service.sh` lets the toolkit hook run (flag present) and
-records `/tmp/akam_maintenance` while the SD is still mounted, so `akam_lockdown.sh` does not kill the
-toolkit's telnet on port 24 after the stock script unmounts the card. Power on, wait a few minutes, then:
+records `/tmp/akam_maintenance` while the SD is still mounted; nothing in the image kills the toolkit's telnet on
+port 24 after the stock script unmounts the card. Power on, wait a few minutes, then:
 
 1. `telnet CAMERA_IP 24` and run `akam_hwcheck.sh` (copy `tools/hw_tests/akam_hwcheck.sh` to the card;
    it warns about maintenance mode), and play the stream with
@@ -279,7 +279,7 @@ to investigate (Wi-Fi, `ps`, `dmesg`) before touching anything else.
 
 Do **not** re-flash a running Akam camera with a flash script or `flash_tool` read from `/usr`. On a
 running Akam camera the APP partition is mounted on `/usr`, and everything Akam starts lives there:
-`ak_rtsp`, `ak_rtsp_wrapper.sh`, `akam_lockdown.sh`, and the stock
+`ak_rtsp`, `ak_rtsp_wrapper.sh`, the `akam_*.sh` helpers, and the stock
 `/usr/bin/watchdog` that supervises the system. `flash_tool` erases `/dev/mtd7` in place while those
 programs are paged in from it. Expected consequences *(reasoned from the layout and from
 the fact that killing the watchdog stops the hardware timer from being fed; not tested)*:
@@ -376,7 +376,7 @@ dependency on `/usr`, but it cannot make the write itself safe:
   - If the daemon takes a fault (a page evicted, then re-read from erased flash: SIGBUS) the hardware
     resets the board within the timeout, in the middle of the write, and only UART recovers it.
   - Cold paths also read `/usr`: a respawned child (`/usr/bin/ak_rtsp_wrapper.sh`) and
-    `akam_lockdown.sh`, which runs every 60 s. They can fail or run garbage; that hurts that child, not
+    `akam_net.sh`, which runs every 30 s. They can fail or run garbage; that hurts that child, not
     the write.
   - A few successes prove little: with no failure in two trials the 95 % upper bound on the failure rate
     is still about 78 %. Prefer the card route, and treat this one as a risk you accept deliberately.
@@ -476,7 +476,7 @@ is in place. Consequences, stated plainly:
 |---|---|
 | The write reported an error, the camera is still running | Rerun `install_with_flash_tool.sh`, or run `restore.sh` (stock APP) from the same shell. Do not power cycle before one of them succeeds. |
 | The APP image is corrupt or does not mount (no boot to `service.sh`) | **None.** Nothing on the SD card runs. UART (`init=/bin/sh`, section 5 below) or an external SPI programmer is required. |
-| The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** `AKAM_MAINTENANCE` re-enables the card's hook in `service.sh` and, through the RAM marker `/tmp/akam_maintenance`, makes `akam_lockdown.sh` stand down until the next reboot without the flag, so a toolkit-style telnet hook is no longer killed. This path is covered by host tests, **not yet proven on hardware**, and it needs a working network to be of any use. |
+| The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** `AKAM_MAINTENANCE` re-enables the card's hook in `service.sh`, so a toolkit-style telnet hook runs again (nothing in the image kills it). This path is covered by host tests, **not yet proven on hardware**, and it needs a working network to be of any use. |
 | You need a shell on a running Akam camera (there is no remote shell by design) | Insert a card carrying `AKAM_MAINTENANCE` (the first-boot card) and power cycle: the toolkit telnet on port 24 gives a root shell. Needs the camera on the network. |
 | `*.bin` OTA-style upgrade from the card | Allowed only with `AKAM_MAINTENANCE`; Akam does not provide an OTA-format file, so this is not a recovery path. |
 

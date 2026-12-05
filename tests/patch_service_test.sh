@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2012,SC2016  # ls for modes and inodes, single-quoted commands for other shells
-# Host-side tests for patch_service_sh.sh (T4 layer 1) and akam_lockdown.sh
-# (layer 2). Camera scripts run with $SH_UNDER_TEST (default: "busybox sh" if
-# installed, else "sh"). `ps` is stubbed (PATH); `kill` is the real one, aimed
-# at harmless `sleep` processes. Nothing here touches hardware.
+# shellcheck disable=SC2016  # single-quoted commands for other shells
+# Host-side tests for patch_service_sh.sh, the build-time patch that removes the stock
+# Telnet/FTP launches from sbin/service.sh and guards the SD card hooks with the
+# maintenance flag. The patched scripts run with $SH_UNDER_TEST (default: "busybox sh"
+# if installed, else "sh"). Nothing here touches hardware.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -11,7 +11,6 @@ REPO=$(cd "$HERE/.." && pwd)
 TPL=$REPO/tools/firmware_patch_templates
 FIXTURES=$REPO/tests/fixtures
 PATCH=$TPL/patch_service_sh.sh
-LOCKDOWN=$TPL/akam_lockdown.sh
 
 if [ -z "${SH_UNDER_TEST:-}" ]; then
     if [ -n "${AKAM_BUSYBOX:-}" ]; then SH_UNDER_TEST="$AKAM_BUSYBOX sh"
@@ -24,16 +23,7 @@ echo "shell under test: $SH_UNDER_TEST"
 WORK=$(mktemp -d)
 PASS=0
 FAIL=0
-cleanup() {
-    local p
-    # every sleeper ever spawned, not only the last one of each name (new_ld_root clears pids/)
-    if [ -f "$WORK/pids.all" ]; then
-        while read -r p; do kill -9 "$p" 2>/dev/null; done <"$WORK/pids.all"
-    fi
-    rm -rf "$WORK"
-}
-trap cleanup EXIT
-mkdir -p "$WORK/pids"
+trap 'rm -rf "$WORK"' EXIT
 
 ok() { PASS=$((PASS + 1)); echo "  ok   - $1"; }
 ko() { FAIL=$((FAIL + 1)); echo "  FAIL - $1"; }
@@ -55,7 +45,6 @@ rc_is() { # rc_is <expected> <command...>
 active_daemon_lines() {
     sed -e 's/#.*//' "$1" | grep -E '(^|[^A-Za-z0-9_])(utelnetd|telnetd|bftpd|vsftpd|ftpd)([^A-Za-z0-9_-]|$)'
 }
-dead() { ! alive "$1"; }
 no_active_daemon() { ! active_daemon_lines "$1" >/dev/null; }
 changed_lines() { # number of removed lines in the report diff
     grep -c '^-[^-]' "$1"
@@ -230,174 +219,6 @@ cp "$WORK/n1/sbin/service.sh" "$WORK/n1.orig"
 check "hook condition with ||: exit 2" rc_is 2 "$PATCH" "$WORK/n1"
 check "hook condition with ||: file untouched" cmp -s "$WORK/n1/sbin/service.sh" "$WORK/n1.orig"
 check "relative AKAM_MAINT_FLAG rejected" bash -c "AKAM_MAINT_FLAG=mnt/x '$PATCH' '$FIXTURES/app_fake' >/dev/null 2>&1; [ \$? -eq 1 ]"
-
-# ------------------------------------------------------------- lockdown tests
-STUBS=$WORK/stubs
-mkdir -p "$STUBS"
-cat >"$STUBS/ps" <<'EOF'
-#!/bin/sh
-echo "  PID USER       VSZ STAT COMMAND"
-cat "$REG"
-EOF
-chmod 755 "$STUBS/ps"
-
-alive() {
-    local st
-    st=$(awk '{print $3}' "/proc/$1/stat" 2>/dev/null) || return 1
-    [ -n "$st" ] && [ "$st" != Z ]
-}
-# spawn <name> <ps-command-line> [ignore-term]: start a sleeper, register it
-# in the fake ps table, remember its pid in $WORK/pids/<name>.
-spawn() {
-    local pid
-    if [ "${3:-}" = ignore-term ]; then
-        bash -c 'trap "" TERM; while :; do sleep 0.2; done' >/dev/null 2>&1 &
-    else
-        sleep 600 >/dev/null 2>&1 &
-    fi
-    pid=$!
-    echo "$pid" >"$WORK/pids/$1"
-    echo "$pid" >>"$WORK/pids.all"
-    printf '%5d root      1234 S    %s\n' "$pid" "$2" >>"$REG"
-}
-pid_of() { cat "$WORK/pids/$1"; }
-LD_ENV=(AKAM_FAST_ROUNDS=3 AKAM_FAST_PERIOD=0 AKAM_SLOW_ROUNDS=2 AKAM_SLOW_PERIOD=0)
-run_lockdown() { # run_lockdown <root>
-    env "AKAM_ROOT=$1" "REG=$REG" "PATH=$STUBS:$PATH" "${LD_ENV[@]}" timeout 30 "${SHCMD[@]}" "$LOCKDOWN"
-}
-new_ld_root() {
-    LR=$WORK/$1
-    mkdir -p "$LR/tmp" "$LR/mnt"
-    REG=$LR/pstable
-    : >"$REG"
-    rm -f "$WORK"/pids/*
-}
-
-echo "== L1. kills telnet/ftp, spares the rest"
-new_ld_root l1
-spawn telnetd "/usr/sbin/telnetd -p 24 -l /bin/sh"
-spawn utelnetd "utelnetd -d -p 23"
-spawn ftpd "tcpsvd 0 21 ftpd -w /mnt"
-spawn bftpd "/usr/sbin/bftpd -d"
-spawn respawn "sh /mnt/telnet.sh"
-spawn stubborn "telnetd -p 2323" ignore-term
-spawn ak_rtsp "/usr/bin/ak_rtsp"
-spawn helper "/bin/sh /usr/sbin/akam_net.sh start"
-spawn aktrick "/usr/bin/ak_rtsp telnetd"
-spawn wpa "wpa_supplicant -Dnl80211 -i wlan0 -c /etc/config/wpa_supplicant.conf -B"
-spawn cmdserver "/usr/bin/cmdserver"
-spawn wrapper "/bin/sh /usr/bin/ak_rtsp_wrapper.sh"
-spawn other "udhcpc -i wlan0"
-spawn ttrick "sh /tmp/telnetd_notes.sh"
-sleep 0.2
-check "lockdown exits 0 (terminates)" run_lockdown "$LR"
-sleep 0.3
-for n in telnetd utelnetd ftpd bftpd respawn stubborn; do
-    check "$n killed" dead "$(pid_of "$n")"
-done
-for n in ak_rtsp helper aktrick wpa cmdserver wrapper other ttrick; do
-    check "$n untouched" alive "$(pid_of "$n")"
-done
-check "log records kills" grep -q 'SIGTERM pid' "$LR/tmp/akam_lockdown.log"
-check "log records SIGKILL escalation" grep -q 'SIGKILL pid' "$LR/tmp/akam_lockdown.log"
-check "lock released" test ! -d "$LR/tmp/akam_lockdown.lock"
-
-echo "== L2. maintenance flag: nothing killed, loop goes on"
-new_ld_root l2
-spawn telnetd "telnetd -p 24 -l /bin/sh"
-spawn ftpd "tcpsvd 0 21 ftpd -w /mnt"
-: >"$LR/mnt/AKAM_MAINTENANCE"
-check "bounded loop exits 0" run_lockdown "$LR"
-check "telnetd alive" alive "$(pid_of telnetd)"
-check "ftpd alive" alive "$(pid_of ftpd)"
-check "log says maintenance mode" grep -q 'maintenance mode: telnet not touched' "$LR/tmp/akam_lockdown.log"
-check "loop ran to its end" grep -q 'bounded loop finished' "$LR/tmp/akam_lockdown.log"
-
-echo "== L2b. RAM marker only (SD gone): toolkit-style telnet survives, killing resumes when cleared"
-new_ld_root l2b
-spawn telnetd "telnetd -p 24 -l /bin/sh"
-spawn hack "sh /mnt/custom/scripts/telnet.sh"
-: >"$LR/tmp/akam_maintenance"
-check "bounded loop exits 0" run_lockdown "$LR"
-check "telnetd alive with marker" alive "$(pid_of telnetd)"
-check "telnet.sh respawner alive with marker" alive "$(pid_of hack)"
-check "log says maintenance mode" grep -q 'maintenance mode: telnet not touched' "$LR/tmp/akam_lockdown.log"
-rm -f "$LR/tmp/akam_maintenance"
-check "marker cleared: loop kills" run_lockdown "$LR"
-check "telnetd dead after marker cleared" dead "$(pid_of telnetd)"
-
-echo "== L2c. deprecated CAMYN_MAINTENANCE alias: nothing killed, deprecation logged"
-new_ld_root l2c
-spawn telnetd "telnetd -p 24 -l /bin/sh"
-: >"$LR/mnt/CAMYN_MAINTENANCE"
-check "bounded loop exits 0" run_lockdown "$LR"
-check "telnetd alive with the old flag name" alive "$(pid_of telnetd)"
-check "log says maintenance mode" grep -q 'maintenance mode: telnet not touched' "$LR/tmp/akam_lockdown.log"
-check "log says the flag name is deprecated" grep -q 'DEPRECATED.*CAMYN_MAINTENANCE.*AKAM_MAINTENANCE' "$LR/tmp/akam_lockdown.log"
-rm -f "$LR/mnt/CAMYN_MAINTENANCE"
-check "old flag removed: loop kills" run_lockdown "$LR"
-check "telnetd dead after the old flag is removed" dead "$(pid_of telnetd)"
-
-echo "== L3. flag present then removed: killing resumes, no exit in between"
-new_ld_root l3
-LD_ENV=(AKAM_FAST_ROUNDS=50 AKAM_FAST_PERIOD=1 AKAM_SLOW_ROUNDS=0 AKAM_SLOW_PERIOD=1)
-: >"$LR/mnt/AKAM_MAINTENANCE"
-spawn telnetd "telnetd -p 24"
-(run_lockdown "$LR" >/dev/null 2>&1 &)
-sleep 2.5
-check "telnetd alive while flag present" alive "$(pid_of telnetd)"
-check "loop still running (lock held)" test -d "$LR/tmp/akam_lockdown.lock"
-rm -f "$LR/mnt/AKAM_MAINTENANCE"
-sleep 3
-check "telnetd killed after flag removal" dead "$(pid_of telnetd)"
-check "log says lockdown resumed" grep -q 'lockdown resumed' "$LR/tmp/akam_lockdown.log"
-kill "$(cat "$LR/tmp/akam_lockdown.lock/pid")" 2>/dev/null
-LD_ENV=(AKAM_FAST_ROUNDS=3 AKAM_FAST_PERIOD=0 AKAM_SLOW_ROUNDS=2 AKAM_SLOW_PERIOD=0)
-
-echo "== L4. late telnetd killed during the loop, then bounded exit"
-new_ld_root l4
-LD_ENV=(AKAM_FAST_ROUNDS=6 AKAM_FAST_PERIOD=1 AKAM_SLOW_ROUNDS=0 AKAM_SLOW_PERIOD=1)
-(run_lockdown "$LR" >/dev/null 2>&1 &)
-sleep 1.5
-spawn telnetd "telnetd -p 24"
-sleep 3
-check "late telnetd killed" dead "$(pid_of telnetd)"
-sleep 3.5
-check "loop ended by itself (lock released)" test ! -d "$LR/tmp/akam_lockdown.lock"
-check "log says bounded loop finished" grep -q 'bounded loop finished' "$LR/tmp/akam_lockdown.log"
-LD_ENV=(AKAM_FAST_ROUNDS=3 AKAM_FAST_PERIOD=0 AKAM_SLOW_ROUNDS=2 AKAM_SLOW_PERIOD=0)
-
-echo "== L5. anti-duplicate lock and stale lock"
-new_ld_root l5
-spawn telnetd "telnetd -p 24"
-spawn holder "sleep 600"
-mkdir "$LR/tmp/akam_lockdown.lock"
-pid_of holder >"$LR/tmp/akam_lockdown.lock/pid"
-check "live lock: exits 0" run_lockdown "$LR"
-check "live lock: second instance did nothing" alive "$(pid_of telnetd)"
-check "live lock: lock kept for holder" test -d "$LR/tmp/akam_lockdown.lock"
-echo 999999 >"$LR/tmp/akam_lockdown.lock/pid"
-check "stale lock: exits 0" run_lockdown "$LR"
-check "stale lock: taken over, telnetd killed" dead "$(pid_of telnetd)"
-
-echo "== L6. robustness"
-new_ld_root l6
-rm -f "$STUBS/ps"
-check "no ps available: exits 0" run_lockdown "$LR"
-
-echo "== L7. RAM logs stay capped (G09)"
-new_ld_root l7
-for n in $(seq 1 3000); do echo "akam_relay: connect to 192.0.2.9 failed, attempt $n"; done >"$LR/tmp/akam_relay.log"
-ino_before=$(ls -i "$LR/tmp/akam_relay.log" | cut -d' ' -f1)
-for n in $(seq 1 90); do printf 'akam_net: %0900d\n' "$n"; done >"$LR/tmp/akam_net.log"   # 90 long lines: under 100 lines, over 64 KiB
-for n in $(seq 1 10); do echo "akam_wrapper line $n"; done >"$LR/tmp/akam_wrapper.log"
-check "lockdown with huge logs: exits 0" run_lockdown "$LR"
-check "relay log trimmed to at most 100 lines" bash -c '[ "$(wc -l <"$1")" -le 100 ]' _ "$LR/tmp/akam_relay.log"
-check "relay log keeps the newest lines" grep -q "attempt 3000\$" "$LR/tmp/akam_relay.log"
-check "relay log trimmed in place (same inode: a writer may keep it open)" test "$(ls -i "$LR/tmp/akam_relay.log" | cut -d' ' -f1)" = "$ino_before"
-check "a log over 64 KiB with few lines is trimmed too" bash -c '[ "$(wc -c <"$1")" -le 65536 ]' _ "$LR/tmp/akam_net.log"
-check "a small log is left alone" test "$(wc -l <"$LR/tmp/akam_wrapper.log" | tr -d ' ')" = 10
-check "no temporary file left" bash -c 'ls "$1"/*.tmp >/dev/null 2>&1 && exit 1 || exit 0' _ "$LR/tmp"
 
 echo
 echo "passed: $PASS  failed: $FAIL  (shell under test: $SH_UNDER_TEST)"

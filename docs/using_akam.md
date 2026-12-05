@@ -188,10 +188,10 @@ the camera ([details](../specs/control-port.md)).
   only to the camera itself or while `akam_debug.sh` debug mode is on, and the Wi-Fi name and MAC address read
   as `hidden` for other machines (the IP address stays readable).
 - A card with a file named `AKAM_MAINTENANCE` is root access to the camera
-  ([details](manual/lockdown.md#2-maintenance-flag)). Never publish your backup, images or keys.
+  ([details](manual/no-remote-shell.md#3-maintenance-flag)). Never publish your backup, images or keys.
 - **Firmware updates from a card are not signed.** With the `AKAM_MAINTENANCE` flag on the card, the stock
   `tf_update.sh` flashes any `*.bin` it finds, with no signature or hash check; without the flag it never runs
-  (checked by `tests/lockdown_test.sh`). There is no network update. Treat the flag as physical access.
+  (checked by `tests/patch_service_test.sh`). There is no network update. Treat the flag as physical access.
 - **Saved configs:** a config holds no password unless you say yes when you save it (default No). Then the video password, the MQTT password and the Wi-Fi are in `global.secrets` / `camera.secrets` in the state folder, a private file in clear text: anyone with access to your account can read it. `./akam config forget-secrets` deletes them.
 - **A backup holds secrets:** the CONFIG partition has your Wi-Fi password and the video password in clear text.
   The wizard creates the backup folder private to your user (0700, files 0600): keep copies private too and

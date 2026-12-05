@@ -2,7 +2,7 @@
 # akam_net.sh -- keep Wi-Fi alive: supervise wpa_supplicant and udhcpc on wlan0 (G03).
 #
 # Installed as /usr/sbin/akam_net.sh (mode 755) and launched detached by ak_rtsp_wrapper.sh, like
-# akam_lockdown.sh. It must NEVER delay or break ak_rtsp: it only sleeps, looks, and (when something is
+# the other helpers. It must NEVER delay or break ak_rtsp: it only sleeps, looks, and (when something is
 # really down) restarts a daemon, with a growing delay between two repair attempts.
 #
 # Usage: akam_net.sh [start|status]      (default: start; "start" runs the loop in the foreground,
@@ -17,6 +17,7 @@
 #                                      udhcpc; from the 4th attempt (about 7 minutes) restart wpa_supplicant too.
 #     Between two attempts it waits 1, 2, 4, 8 then 10 checks (30 s ... 5 min), so a router that is off
 #     for an hour costs one cheap check every 5 minutes, not a restart storm.
+#   - every second check (60 s): caps every /tmp/akam_*.log (G09, see cap_log), wired camera included.
 # BusyBox applets only (no pgrep, no tr, no mktemp). Log: /tmp/akam_net.log (capped), and syslog when
 # `logger` exists. All paths are prefixed by $AKAM_ROOT (empty on the camera) for the host test.
 
@@ -33,6 +34,26 @@ KILL=${AKAM_KILL:-kill}
 LOCKDIR=$TMP_DIR/akam_net.lock
 LOG_MAX_LINES=100
 LOG_KEEP_LINES=50
+LOG_MAX_BYTES=65536
+
+# RAM logs must not grow (G09): /tmp is RAM on this camera. cap_log FILE trims a log IN PLACE to its last 50 lines when it
+# passes 100 lines or 64 KiB (the inode stays: a writer may keep the log open with O_APPEND). cap_all_logs does it for
+# every /tmp/akam_*.log, so the logs that other helpers fill are kept in check too.
+cap_log() {
+    [ -f "$1" ] || return 0
+    if [ "$(wc -l <"$1" 2>/dev/null)" -gt "$LOG_MAX_LINES" ] 2>/dev/null ||
+        [ "$(wc -c <"$1" 2>/dev/null)" -gt "$LOG_MAX_BYTES" ] 2>/dev/null; then
+        tail -n "$LOG_KEEP_LINES" "$1" >"$1.tmp" 2>/dev/null && cat "$1.tmp" >"$1" 2>/dev/null
+        rm -f "$1.tmp"
+    fi
+    return 0
+}
+
+cap_all_logs() {
+    for _f in "$TMP_DIR"/akam_*.log; do
+        cap_log "$_f"
+    done
+}
 
 log() {
     echo "akam_net: $*" >>"$LOG" 2>/dev/null
@@ -170,6 +191,7 @@ do_start() {
                 fi
             fi
         fi
+        [ $((_n % 2)) -eq 0 ] && cap_all_logs
         if [ "$MAX_CYCLES" -gt 0 ] && [ "$_n" -ge "$MAX_CYCLES" ]; then break; fi
     done
     return 0

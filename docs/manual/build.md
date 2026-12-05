@@ -97,7 +97,8 @@ absent), so do it by hand:
 grep -rnE 'telnetd|utelnetd|ftpd|tcpsvd|bftpd|vsftpd|sshd|httpd|lighttpd' ~/akam-work/app_extracted/sbin ~/akam-work/app_extracted/local
 ```
 
-The lockdown patch assumes the daemons are started from `sbin/service.sh` in the APP. That holds on the
+The Telnet/FTP patch assumes the daemons are started from `sbin/service.sh` in the APP, and the build gate
+(`check_no_remote_shell.sh`) refuses an image in which any other text file starts one. That holds on the
 validated units (Telnet and FTP were closed after boot); on another unit read the output above
 ([test plan](../hardware-test-checklists.md)).
 
@@ -137,7 +138,6 @@ Environment variables (all optional), from the script header:
 | `AK_RTSP_BIN` | `ak_rtsp` binary (default `src/ak_rtsp/ak_rtsp`) |
 | `ZIG_LICENSE`, `MUSL_COPYRIGHT` | Licence texts shipped in the image (default: from the pinned Zig tarball) |
 | `AKAM_SQUASHFS_COMP` | `xz` (default) or `gzip` |
-| `AKAM_ALLOW_UNPATCHED_SERVICE=1` | Build even if `service.sh` could not be patched (Telnet/FTP may then still be launched; read the warning) |
 | `AKAM_ALLOW_UNSTRIPPED=1` | Install ELF binaries unstripped when no strip tool is found (default: fatal; the pinned `zig` from `tools/.toolchain/` is found automatically) |
 | `AKAM_ALLOW_TIGHT=1` | Accept an image within one block (131072 bytes) of the partition size |
 | `KEEP_PATCHED=1` | Reuse an existing `app_patched/` instead of copying the tree again |
@@ -145,9 +145,10 @@ Environment variables (all optional), from the script header:
 
 What the script does, in order: copies the tree to `$FW_DIR/app_patched/`; removes `bin/anyka_ipc`;
 installs the wrapper and the single-entry `_ht_process.ini`, the stripped `ak_rtsp`, `camera-relay`,
-`flash_tool`, `akam-verify`, `akam-ota` and the release public key, `akam_lockdown.sh` and the other
+`flash_tool`, `akam-verify`, `akam-ota` and the release public key, the
 `akam_*.sh` helpers, the licence texts under `/usr/local/akam/` (`LICENSE.akam`, `.mbedtls`, `.musl`, `.zig`, `.smolrtsp`, its four dependencies, `THIRD_PARTY_NOTICES.md`) and a `MANIFEST.txt`; patches `sbin/service.sh`
-([lockdown guide](lockdown.md#1-telnet-and-ftp-lockdown)); checks modes and refuses any
+([what it removes](no-remote-shell.md#1-what-is-removed-at-build-time)); refuses an image in which any text file
+still starts a Telnet/FTP server ([build gate](no-remote-shell.md#2-the-build-gate)); checks modes and refuses any
 private-key material in the tree; runs `mksquashfs -b 131072 -all-root -noappend`; unpacks the result
 and compares type, mode, symlink target and SHA-256 of every entry with the source tree; applies the
 size guard; pads with `0xFF` to the partition size; verifies the padding.
@@ -173,7 +174,7 @@ your dump** (the stock `anyka_ipc`, about 5.9 MB uncompressed, is removed; `ak_r
 | `ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs` | The padded image, exactly 5 242 880 bytes. This is what gets flashed. |
 | `ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs.sha256` | `sha256sum` line for the image |
 | `build_report.txt` | Compression, SquashFS size, free bytes and %, size of each added file, 10 largest files, SHA-256 of image and binaries, warnings |
-| `service_sh.diff` | Exact diff the lockdown patch applied to `sbin/service.sh` |
+| `service_sh.diff` | Exact diff the Telnet/FTP patch applied to `sbin/service.sh` |
 | `new_app_<comp>.squashfs`, `app_patched/` | Intermediate files |
 
 Read `build_report.txt` and `service_sh.diff` completely. In particular check the `warnings:` count and
@@ -182,10 +183,12 @@ that the diff shows the telnet/FTP launch lines commented out with `# AKAM-DISAB
 ### If the build stops on `service.sh`
 
 `patch_service_sh.sh` exits 3 when it finds no telnet/FTP launch line, and 2 when a matching line has a
-shape it refuses to guess about. `build_firmware.sh` treats both as fatal unless
-`AKAM_ALLOW_UNPATCHED_SERVICE=1`. Do not set that flag before reading the real `sbin/service.sh` and
-understanding why: it means the build-time half of the lockdown did not apply (the runtime half,
-`akam_lockdown.sh`, still runs, but leaves an exposure window).
+shape it refuses to guess about. `build_firmware.sh` treats both as fatal; there is no override. A script whose
+launch lines are all commented out already (LSC 3215672.3) is accepted with a NOTE as long as the SD hook is found.
+Read the real `sbin/service.sh` and extend the patterns of `patch_service_sh.sh`.
+
+If the build stops with "the image would still start a Telnet/FTP server", `check_no_remote_shell.sh` found a live
+launch outside the patched lines; the message names the file and line.
 
 ## 8. Record the hashes
 
@@ -198,4 +201,4 @@ Copy the SHA-256 somewhere safe (it is checked again before flashing). Also keep
 `md5sum` the flashing script prints (see [flash guide](flash-and-restore.md)). The image
 embeds your stock APP tree: **do not publish it.**
 
-Next: [Telnet/FTP lockdown](lockdown.md).
+Next: [No remote shell](no-remote-shell.md).

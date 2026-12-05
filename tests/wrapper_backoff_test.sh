@@ -148,7 +148,7 @@ before=$(awk '/^CRASH_N=0/{f=1} /^# --- Network hostname/{f=0} f' "$WRAP")
 # shellcheck disable=SC2016 # the patterns are literal on purpose
 case $before in *'$('* | *'`'*) ko "backoff block forks a subshell" ;; *) ok "backoff block has no command substitution (state read with builtins)" ;; esac
 if grep -q 'akam_net.sh start' "$WRAP"; then ok "wrapper launches akam_net.sh detached"; else ko "wrapper launches akam_net.sh"; fi
-if grep -Fq '( /usr/sbin/akam_net.sh start </dev/null >/dev/null 2>&1 & )' "$WRAP"; then ok "akam_net.sh detached like akam_lockdown.sh"; else ko "akam_net.sh not detached the same way"; fi
+if grep -Fq '( /usr/sbin/akam_net.sh start </dev/null >/dev/null 2>&1 & )' "$WRAP"; then ok "akam_net.sh detached (subshell, output discarded)"; else ko "akam_net.sh not detached the same way"; fi
 
 echo "wrapper_backoff_test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

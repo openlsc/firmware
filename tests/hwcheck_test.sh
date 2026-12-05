@@ -52,7 +52,6 @@ mkroot() {
         tcp_line 0100A8C0 5555 01
     } > "$r/proc/net/tcp"
     mkproc "$r" 101 ak_rtsp 4321
-    mkproc "$r" 103 "sh /usr/sbin/akam_lockdown.sh" 600
     mkproc "$r" 104 wpa_supplicant 800
     mkproc "$r" 105 udhcpc 300
     mkproc "$r" 106 "akam_klog" 200
@@ -66,7 +65,7 @@ mkroot() {
     printf 'Processor\t: ARM926EJ-S rev 5 (v5l)\nHardware\t: AK3918\n' > "$r/proc/cpuinfo"
     printf 'MemTotal: 60000 kB\nMemFree: 12000 kB\nCached: 9000 kB\n' > "$r/proc/meminfo"
     printf 'dev: size erasesize name\nmtd7: 00500000 00010000 "APP"\n' > "$r/proc/mtd"
-    echo "lockdown round" > "$r/tmp/akam_lockdown.log"
+    echo "akam_net: start (pid 107, every 30s)" > "$r/tmp/akam_net.log"
 }
 # mkproc ROOT PID CMDLINE-with-spaces VMRSS
 mkproc() {
@@ -113,7 +112,6 @@ has "netstat: port 22 closed" '^PASS +port 22 closed' "$WORK/t1.out"
 has "netstat: 8091 address info" '8091 listen address: 192.0.2.9' "$WORK/t1.out"
 has "netstat: port 23 closed" '^PASS +port 23 closed' "$WORK/t1.out"
 has "processes: ak_rtsp running" '^PASS +ak_rtsp running \(pid 101\)' "$WORK/t1.out"
-has "processes: lockdown matched via argv1" '^PASS +akam_lockdown running \(pid 103\)' "$WORK/t1.out"
 has "processes: telnetd absent" '^PASS +telnetd absent' "$WORK/t1.out"
 has "rss: ak_rtsp" 'ak_rtsp pid 101 VmRSS 4321 kB' "$WORK/t1.out"
 has "8091 LIST answered" '^PASS +8091 answered LIST' "$WORK/t1.out"
@@ -133,7 +131,7 @@ has "hostname: kernel/effective mismatch warns" '^WARN +hostname: kernel name .a
 rm -f "$R1/etc/config/akam/hostname" "$R1/usr/sbin/akam_hostname.sh"
 has "maintenance flag absent" '^PASS +maintenance mode off' "$WORK/t1.out"
 has "entropy pass" '^PASS +entropy_avail=300' "$WORK/t1.out"
-has "akam log tail shown" 'lockdown round' "$WORK/t1.out"
+has "akam log tail shown" 'akam_net: start' "$WORK/t1.out"
 has "cpuinfo fact" 'ARM926EJ-S' "$WORK/t1.out"
 has "mtd fact" 'mtd7: 00500000' "$WORK/t1.out"
 if [ "$RC" -eq 0 ]; then ok "healthy: exit 0"; else ko "healthy: exit $RC"; grep -E '^FAIL' "$WORK/t1.out"; fi
@@ -192,23 +190,27 @@ stub "$S4" netstat 'exit 1'
 run t4 "$R1" "$S4"
 has "empty netstat: fallback" 'source: /proc/net/tcp' "$WORK/t4.out"
 
-# 5. failures: no lockdown, telnetd running, SSH port open, maintenance flag ---------
+# 5. failures: telnetd running (busybox applet, matched via argv1), FTP and SSH ports open, maintenance flag ---------
 R5=$WORK/r5; mkroot "$R5"
-rm -rf "$R5/proc/103"
-mkproc "$R5" 110 "telnetd -p 24 -l /bin/sh" 200
+mkproc "$R5" 110 "busybox telnetd -p 24 -l /bin/sh" 200
+mkproc "$R5" 111 "tcpsvd 0 21 ftpd -w /" 200
 tcp_line 00000000 22 >> "$R5/proc/net/tcp"
+tcp_line 00000000 21 >> "$R5/proc/net/tcp"
 run t5 "$R5" "$WORK/s5"
-has "lockdown missing is FAIL" '^FAIL +akam_lockdown not running' "$WORK/t5.out"
-has "telnetd running is FAIL" '^FAIL +telnetd running \(pid 110\)' "$WORK/t5.out"
+has "telnetd running is FAIL (argv1 of busybox)" '^FAIL +telnetd running \(pid 110\)' "$WORK/t5.out"
+has "tcpsvd running is FAIL" '^FAIL +tcpsvd running \(pid 111\)' "$WORK/t5.out"
+has "port 21 listening is FAIL" '^FAIL +port 21 listening' "$WORK/t5.out"
 has "port 22 listening is FAIL" '^FAIL +port 22 listening' "$WORK/t5.out"
+if [ "$RC" -ne 0 ]; then ok "failures: exit 1"; else ko "failures: exit 0"; fi
 R6=$WORK/r6; mkroot "$R6"
-rm -rf "$R6/proc/103"
 mkproc "$R6" 110 "telnetd -p 24 -l /bin/sh" 200
+tcp_line 00000000 24 >> "$R6/proc/net/tcp"
 : > "$R6/mnt/AKAM_MAINTENANCE"
 run t6 "$R6" "$WORK/s6"
 has "maintenance: flag WARN" '^WARN +maintenance mode \(.*present\)' "$WORK/t6.out"
 has "maintenance: telnetd only WARN" '^WARN +telnetd running' "$WORK/t6.out"
-has "maintenance: lockdown absent WARN" '^WARN +akam_lockdown not running' "$WORK/t6.out"
+has "maintenance: port 24 only WARN" '^WARN +port 24 listening' "$WORK/t6.out"
+hasnt "maintenance: telnet is no FAIL" '^FAIL +(telnetd|port 24)' "$WORK/t6.out"
 
 # 6b. deprecated CAMYN_MAINTENANCE flag name (one release): maintenance + rename WARN
 R6B=$WORK/r6b; mkroot "$R6B"

@@ -82,11 +82,13 @@ The camera has no RTC and boots in the past. NTP is **off by default**: no file,
   the monotonic clock).
 - Log `/tmp/akam_ntp.log` (100 lines). Exit codes: 0 ok, 1 failure, 2 usage or invalid server.
 
-## 5. Telnet and FTP lockdown
+## 5. No Telnet or FTP server
 
-Two layers, so a missed launch path is still caught.
+The image starts no Telnet or FTP server, and nothing on the camera has to close one. On the known stock indoor firmwares
+(LSC 3215672.2 and .3) the only launches are `tcpsvd 0 21 ftpd ...` and `telnetd` in the APP's `sbin/service.sh` (already
+commented out on .3); ROOTFS starts neither (no `inetd`, `rcS` only runs `rc.local`).
 
-**Layer 1: build-time patch of `sbin/service.sh`** (`patch_service_sh.sh`, host tool; deterministic and idempotent):
+**Build-time patch of `sbin/service.sh`** (`patch_service_sh.sh`, host tool; deterministic and idempotent):
 
 1. Every non-comment line that mentions `telnetd`, `utelnetd`, `ftpd`, `bftpd` or `vsftpd` (also `tcpsvd ... ftpd`) is
    replaced by `: # AKAM-DISABLED: <original text>` (the no-op keeps the shell syntax valid).
@@ -95,30 +97,26 @@ Two layers, so a missed launch path is still caught.
    `if` line, a prefix otherwise). `tf_update.sh` runs the stock `system_upgrade` on every `/mnt/*.bin` at each boot, so
    without the guard any inserted card could reflash the camera.
 3. Before the first guarded hook one line records the flag in RAM: `[ -f <flag> ] && : > /tmp/akam_maintenance`
-   (stock `service.sh` unmounts the card before the lockdown runs, so the lockdown reads this marker).
-4. No other line changes. Exit codes: 0 patched or already patched; 1 usage or I/O; 2 a matching line has a shape the
-   script refuses to guess (continuation, compound command, `elif`/`while`/`case`) or the result fails `sh -n`, nothing
-   written; 3 no Telnet/FTP launch line found (the build treats this as blocking unless
-   `AKAM_ALLOW_UNPATCHED_SERVICE=1`).
+   (stock `service.sh` unmounts the card right after its hooks; `akam_hwcheck.sh` reads the marker).
+4. No other line changes. Exit codes: 0 patched or already patched (also a script whose launches are all commented out,
+   with a NOTE, when the SD hook is found); 1 usage or I/O; 2 a matching line has a shape the script refuses to guess
+   (continuation, compound command, `elif`/`while`/`case`) or the result fails `sh -n`, nothing written; 3 no Telnet/FTP
+   launch line found. The build treats 2 and 3 as fatal, with no override.
 
-**Layer 2: runtime `akam_lockdown.sh`** (started by the wrapper):
-
-- Each round takes one `ps` snapshot and sends SIGTERM (then SIGKILL on the next round if the pid is still there) to every
-  process whose command line has a token with the base name `telnetd`, `utelnetd`, `ftpd`, `bftpd`, `vsftpd`, or the
-  SD-hook respawn scripts `telnet.sh` and `hack.sh` (the scripts are killed first so they cannot restart a daemon).
-- Schedule: every 5 s for 2 minutes (24 rounds), then every 60 s forever.
-- It never touches `ak_rtsp`, `wpa_supplicant`, `cmdserver`, `msgserver` or `akam_*`, nor itself (exclusion
-  list checked first). No `pkill` or `killall`. It opens no socket.
-- It keeps its own anti-duplicate lock (`/tmp/akam_lockdown.lock`, stale locks taken over).
+**Build gate** (`check_no_remote_shell.sh`, host tool, run on the final tree): every regular text file is read; a live
+line that names `telnetd`, `utelnetd`, `ftpd`, `bftpd`, `vsftpd`, `tcpsvd` or `inetd` as a word (also `busybox telnetd`,
+an assignment, an `.ini` value) fails the build with `file:line`, unless the command only looks for or stops a process
+(`kill`, `killall`, `pkill`, `pidof`, `pgrep`, `grep`, `test`). Comments and `AKAM-DISABLED` lines are skipped. No
+override.
 
 **Maintenance flag.** The file `AKAM_MAINTENANCE` at the root of the microSD card (the stock firmware mounts the card on
-`/mnt`) enables the SD hooks and the maintenance Telnet for first install and recovery. While the flag (or its RAM marker)
-is present, the lockdown kills nothing and keeps looping; removing the card or the file resumes the killing at the next
-round. The former flag name `CAMYN_MAINTENANCE` is a deprecated alias still honoured. With the flag any `*.bin` on the card
-can reflash the camera and nothing is signed: this is a physical-access risk, documented as such.
+`/mnt`) enables the SD hooks for install and recovery (the SD installer's access point, toolkit hooks, `tf_update.sh`).
+They run as root: the flag is physical access, documented as such. With it any `*.bin` on the card can reflash the camera
+and nothing is signed. The former flag name `CAMYN_MAINTENANCE` is a deprecated alias still honoured.
 
-The hardware check measures the exposure window with `akam_hwcheck.sh --boot-window [N]` (samples the listening ports
-every second). The window at boot is believed to be seconds; it has not been measured.
+The hardware check verifies that ports 21 to 24 are closed and no `telnetd`, `utelnetd`, `tcpsvd` or `ftpd` runs (FAIL;
+WARN while the maintenance flag or marker is present); `akam_hwcheck.sh --boot-window [N]` samples the listening ports
+every second from boot.
 
 ## 6. Debug flag (`akam_debug.sh`)
 

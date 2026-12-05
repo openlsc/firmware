@@ -285,13 +285,8 @@ check_procs() {
         unk "no /proc/<pid> entries readable; process checks skipped"
         return
     fi
-    for n in ak_rtsp akam_lockdown; do
-        p=$(pids_of $n)
-        if [ -n "$p" ]; then pass "$n running (pid $p)"
-        elif [ "$n" = akam_lockdown ] && [ "$maint" = 1 ]; then
-            warn "akam_lockdown not running (expected: maintenance flag present)"
-        else fail "$n not running"; fi
-    done
+    p=$(pids_of ak_rtsp)
+    if [ -n "$p" ]; then pass "ak_rtsp running (pid $p)"; else fail "ak_rtsp not running"; fi
     for n in wpa_supplicant udhcpc; do
         p=$(pids_of $n)
         if [ -n "$p" ]; then pass "$n running (pid $p)"; else warn "$n not running"; fi
@@ -309,9 +304,7 @@ check_procs() {
         else fail "$n running (pid $p)"; fi
     done
     section "resident memory (VmRSS)"
-    for n in ak_rtsp akam_lockdown; do
-        for p in $(pids_of $n); do info "$n pid $p VmRSS $(rss_of "$p") kB"; done
-    done
+    for p in $(pids_of ak_rtsp); do info "ak_rtsp pid $p VmRSS $(rss_of "$p") kB"; done
 }
 
 # ---------------------------------------------------------------- UDP sockets (G14)
@@ -607,7 +600,7 @@ check_night() {
 
 check_misc() {
     section "maintenance flag and SD"
-    if [ "$maint" = 1 ]; then warn "maintenance mode ($MARK or $FLAG present): telnet/ftp are NOT locked down in this mode"
+    if [ "$maint" = 1 ]; then warn "maintenance mode ($MARK or $FLAG present): the SD card hooks run as root in this mode"
     else pass "maintenance mode off ($MARK and $FLAG absent)"; fi
     if [ "$legacy_flag" = 1 ]; then warn "DEPRECATED flag name ${LEGACY_FLAG##*/}: rename it to ${FLAG##*/} (the old name is removed in the next release)"; fi
     if [ -r "$ROOT/proc/mounts" ]; then
@@ -634,9 +627,10 @@ check_misc() {
         if [ "$e" -ge 64 ] 2>/dev/null; then pass "entropy_avail=$e"; else warn "entropy_avail=$e (low; key generation may be slow)"; fi
     else unk "entropy_avail unreadable"; fi
     section "akam logs (last 15 lines)"
-    l=akam_lockdown.log
-    echo "  -- $TMP_DIR/$l"
-    if [ -r "$TMP_DIR/$l" ]; then tail -n 15 "$TMP_DIR/$l" | sed 's/^/    /'; else echo "    (absent)"; fi
+    for l in akam_wrapper.log akam_net.log; do
+        echo "  -- $TMP_DIR/$l"
+        if [ -r "$TMP_DIR/$l" ]; then tail -n 15 "$TMP_DIR/$l" | sed 's/^/    /'; else echo "    (absent)"; fi
+    done
 }
 
 # ------------------------------------------------------------------ facts

@@ -210,6 +210,24 @@ run_net 1 >/dev/null
 n=$(wc -l <"$E/tmp/akam_net.log")
 if [ "$n" -le 101 ]; then ok "log capped ($n lines)"; else ko "log not capped ($n lines)"; fi
 
+# 12b. every /tmp/akam_*.log stays capped (G09), every second check, also on a wired camera (no wpa conf)
+new_env logcapall
+rm -f "$E/etc/config/wpa_supplicant.conf"
+for i in $(seq 1 3000); do echo "akam_relay: connect to 192.0.2.9 failed, attempt $i"; done >"$E/tmp/akam_relay.log"
+ino_before=$(stat -c %i "$E/tmp/akam_relay.log")
+for i in $(seq 1 90); do printf 'akam_ntp: %0900d\n' "$i"; done >"$E/tmp/akam_ntp.log" # under 100 lines, over 64 KiB
+for i in $(seq 1 10); do echo "akam_wrapper line $i"; done >"$E/tmp/akam_wrapper.log"
+run_net 1 >/dev/null
+eq "first check: logs not capped yet" "$(wc -l <"$E/tmp/akam_relay.log" | tr -d ' ')" 3000
+run_net 2 >/dev/null
+n=$(wc -l <"$E/tmp/akam_relay.log")
+if [ "$n" -le 100 ]; then ok "relay log trimmed ($n lines)"; else ko "relay log not trimmed ($n lines)"; fi
+if grep -q 'attempt 3000$' "$E/tmp/akam_relay.log"; then ok "relay log keeps the newest lines"; else ko "relay log keeps the newest lines"; fi
+eq "relay log trimmed in place (same inode)" "$(stat -c %i "$E/tmp/akam_relay.log")" "$ino_before"
+if [ "$(wc -c <"$E/tmp/akam_ntp.log")" -le 65536 ]; then ok "a log over 64 KiB with few lines is trimmed"; else ko "a log over 64 KiB with few lines is trimmed"; fi
+eq "a small log is left alone" "$(wc -l <"$E/tmp/akam_wrapper.log" | tr -d ' ')" 10
+if ls "$E"/tmp/*.tmp >/dev/null 2>&1; then ko "no temporary file left"; else ok "no temporary file left"; fi
+
 # 13. no logger: file only, nothing fails
 new_env nologger
 run_net 1 AKAM_LOGGER=/nonexistent/logger >/dev/null

@@ -1,0 +1,77 @@
+# No Remote Shell
+
+The image contains no SSH, Telnet or FTP server. The camera is used through its services (RTSP 554, the control port
+8091, and the optional MQTT and relay clients). A root shell is only available from the UART console, or from code on a
+microSD card that carries the maintenance flag (section 3).
+
+---
+
+## 1. What is removed at build time
+
+On the known stock indoor firmwares (LSC 3215672.2 and 3215672.3) the only Telnet and FTP launches are two lines in the
+APP partition's `sbin/service.sh` (`system_run_init`: `tcpsvd 0 21 ftpd -w / -t 1800 &` and `telnetd &`; on .3 they
+are already commented out). ROOTFS starts neither: there is no `inetd`, and `rcS` only runs `rc.local`.
+
+`tools/firmware_patch_templates/patch_service_sh.sh`, run by `build_firmware.sh`:
+
+- replaces every live line that names `telnetd`, `utelnetd`, `ftpd`, `bftpd` or `vsftpd` (this includes
+  `tcpsvd ... ftpd`) by `: # AKAM-DISABLED: <original line>`;
+- accepts a script whose launches are all commented out already (.3) as long as it finds the SD hook (exit 0 with a NOTE);
+- guards the SD card hooks with the maintenance flag (section 3);
+- changes nothing else. The exact diff is written to `service_sh.diff` next to the image.
+
+A `service.sh` the patch does not know (exit 2: a line shape it will not guess about; exit 3: no launch line, active or
+commented) stops the build. There is no override.
+
+The stock `anyka_ipc` is removed from the image, and with it its factory-test mode that opens Telnet on port 23.
+
+Nothing runs on the camera to kill Telnet or FTP: nothing in the image starts them, which the build gate below checks.
+
+## 2. The build gate
+
+`tools/firmware_patch_templates/check_no_remote_shell.sh APP_TREE` runs on the final image tree, after every patch. It
+reads every regular text file (scripts, `.ini`, `.conf`, wherever they are; binaries are skipped) and refuses the
+image when a live line names `telnetd`, `utelnetd`, `ftpd`, `bftpd`, `vsftpd`, `tcpsvd` or `inetd`, also as
+`busybox telnetd`, as a path in a variable or as a process name in an `.ini`. It ignores comments, the
+`: # AKAM-DISABLED:` lines, and commands that only look for or stop a process (`kill`, `killall`, `pkill`, `pidof`,
+`pgrep`, `grep`, `test`): the stock `killall -9 tcpsvd` in `update_tmp.sh` passes.
+
+A hit stops the build with `file:line` of each launch. There is no override. `build_report.txt` records
+`remote shell: none`. Host tests: `tests/no_remote_shell_test.sh`, `tests/patch_service_test.sh`.
+
+## 3. Maintenance flag
+
+An **empty file named `AKAM_MAINTENANCE` at the root of the microSD card**. The patched `service.sh` runs the stock
+SD hooks only when it exists:
+
+- the AP-mode hook: `_ht_ap_mode.conf` and the card's `hostapd`, which `wifi_driver.sh` later runs as root. The SD
+  installer uses it for its access point and web page (install, "Reinstall firmware"); `check_card_hook.sh` makes the
+  build fail if the patch ever loses this route;
+- `hack.sh` and `telnet.sh` of cards prepared with older community toolkits;
+- `tf_update.sh`, which flashes every `/mnt/*.bin` with no signature or hash check.
+
+Without the flag none of them runs. With it they run as root: **physical access to a card is root access, by design.**
+The image still starts no Telnet with the flag; a toolkit card's own `telnet.sh` opens Telnet on port 24, which is
+code from the card. Remove the flag from the card after use, and empty cards that held toolkit files before normal use.
+
+The stock `service.sh` unmounts the card right after its hooks, so the patched one also records the flag in RAM
+while the card is mounted: `[ -f /mnt/AKAM_MAINTENANCE ] && : > /tmp/akam_maintenance`. The marker lasts until the
+next reboot; `akam_hwcheck.sh` reads it. The flag's former name `CAMYN_MAINTENANCE` is still accepted for one
+release (build without it: `AKAM_MAINT_FLAG_LEGACY=` when running `patch_service_sh.sh`).
+
+## 4. Checking the camera
+
+`akam_hwcheck.sh` ([test plan](../hardware-test-checklists.md)) checks that ports 21, 22, 23 and 24 (and 80) are
+closed and that no `telnetd`, `utelnetd`, `tcpsvd` or `ftpd` process runs. Either is a FAIL; with the maintenance
+flag or its RAM marker present it is only a WARN. `akam_hwcheck.sh --boot-window [N]` samples the listening ports
+every second from boot, to catch a port that is open only for a while.
+
+## 5. Test order: keep a way back
+
+1. Wire UART first and keep it attached for the whole first test ([hacking guide](../hacking.md#uart-access)).
+   After the flash there is no network shell. Without UART, read
+   [what can and cannot be recovered](flash-and-restore.md#without-uart-what-can-be-recovered).
+2. Flash, power cycle, and wait a few minutes for the first boot.
+3. Check the stream (`rtsp://<camera-ip>:554/`) and run `akam_hwcheck.sh` and `akam_hwcheck.sh --boot-window` from
+   the UART console. Ports 21, 22, 23 and 24 must be closed.
+4. Remove the card, power cycle, and check the stream again.

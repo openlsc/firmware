@@ -88,7 +88,6 @@ unsquashfs -no-xattrs -d "$WORK/x1" "$IMG" >/dev/null 2>&1 || true
 X=$WORK/x1
 check "bin/anyka_ipc removed" test ! -e "$X/bin/anyka_ipc"
 check "bin/ak_rtsp present, 755" test "$(stat -c %a "$X/bin/ak_rtsp")" = 755
-check "sbin/akam_lockdown.sh 755" test "$(stat -c %a "$X/sbin/akam_lockdown.sh")" = 755
 check "sbin/akam_rtsp_auth.sh 755" test "$(stat -c %a "$X/sbin/akam_rtsp_auth.sh")" = 755
 check "sbin/akam_hostname.sh 755" test "$(stat -c %a "$X/sbin/akam_hostname.sh")" = 755
 check "sbin/akam_debug.sh 755" test "$(stat -c %a "$X/sbin/akam_debug.sh")" = 755
@@ -125,10 +124,12 @@ check "service.sh: valid shell" sh -n "$X/sbin/service.sh"
 check "service.sh: SD hook guarded" grep -q 'AKAM_MAINTENANCE' "$X/sbin/service.sh"
 check "service.sh: card hook intact" sh "$REPO/tools/firmware_patch_templates/check_card_hook.sh" "$X"
 check "report: card hook" grep -q '^card hook: *intact' "$O/build_report.txt"
+check "image passes the no-remote-shell gate" sh "$REPO/tools/firmware_patch_templates/check_no_remote_shell.sh" "$X"
+check "report: no remote shell" grep -q '^remote shell: *none' "$O/build_report.txt"
 check "report: unsigned" grep -q '^signature: *none' "$O/build_report.txt"
 check "signature trailer area is erased" bash -c "[ \"\$(tail -c 4096 '$IMG' | LC_ALL=C tr -d '\\377' | wc -c)\" -eq 0 ]"
 check "no private key / host key in image" bash -c "! grep -rlE 'PRIVATE KEY' '$X' && [ -z \"\$(find '$X' -name '*_host_key*' -o -name 'authorized_keys*')\" ]"
-check "fixture tree not modified" test ! -e "$FIXTURE/sbin/akam_lockdown.sh"
+check "fixture tree not modified" test ! -e "$FIXTURE/sbin/ak_rtsp_wrapper.sh"
 check "no temp dirs left in /tmp by the build" bash -c "! ls /tmp/rt_check >/dev/null 2>&1"
 
 echo "== 2. reproducible content"
@@ -187,19 +188,31 @@ else
     echo "  skip - needs gdb, src/ak_rtsp/ak_rtsp and dist/camera-relay/camera-relay"
 fi
 
-echo "== 6. service.sh without telnet/ftp lines"
+echo "== 6. service.sh layouts: unknown is fatal (no override), commented-only (.3) builds, hidden launch refused"
 mkdir -p "$WORK/nosvc"
 cp -a "$FIXTURE/." "$WORK/nosvc/"
 printf '#!/bin/sh\necho nothing to see\n' >"$WORK/nosvc/sbin/service.sh"
-if APP=$WORK/nosvc run_build "$WORK/o6a"; then ko "unpatchable service.sh is fatal"; else ok "unpatchable service.sh is fatal"; fi
-# The override skips the lock-down patch, never the card hook: a service.sh without the hook is still refused.
-if with_app "$WORK/nosvc" "$WORK/o6b" AKAM_ALLOW_UNPATCHED_SERVICE=1; then ko "override does not skip the card hook"; else ok "override does not skip the card hook"; fi
-check "override: card hook message" grep -q 'lost the SD card hook' "$WORK/o6b.log"
+if with_app "$WORK/nosvc" "$WORK/o6a"; then ko "unpatchable service.sh is fatal"; else ok "unpatchable service.sh is fatal"; fi
+check "unpatchable: patcher exit named" grep -q 'patch_service_sh.sh exit 3' "$WORK/o6a.log"
+# The former AKAM_ALLOW_UNPATCHED_SERVICE override is gone: setting it changes nothing.
 mkdir -p "$WORK/nosvc2"
 cp -a "$FIXTURE/." "$WORK/nosvc2/"
 printf '#!/bin/sh\nif [ -f /mnt/AKAM_MAINTENANCE ] && [ -f /mnt/_ht_ap_mode.conf ]; then /mnt/hostapd; fi\n' >"$WORK/nosvc2/sbin/service.sh"
-check "unpatchable build with override" with_app "$WORK/nosvc2" "$WORK/o6c" AKAM_ALLOW_UNPATCHED_SERVICE=1
-check "override: loud warning in report" grep -q 'service.sh NOT patched' "$WORK/o6c/build_report.txt"
+if with_app "$WORK/nosvc2" "$WORK/o6b" AKAM_ALLOW_UNPATCHED_SERVICE=1; then ko "old override variable is ignored"; else ok "old override variable is ignored"; fi
+# LSC 3215672.3 shape: launch lines already commented out, SD hook through AP_MODE_FILE.
+mkdir -p "$WORK/svc3"
+cp -a "$FIXTURE/." "$WORK/svc3/"
+cp "$REPO/tests/fixtures/app_fake_variants/d/sbin/service.sh" "$WORK/svc3/sbin/service.sh"
+check "commented-only launches (.3 layout) build" with_app "$WORK/svc3" "$WORK/o6c"
+check ".3 layout: NOTE from the patcher" grep -q 'commented mention' "$WORK/o6c.log"
+check ".3 layout: report says no remote shell" grep -q '^remote shell: *none' "$WORK/o6c/build_report.txt"
+# A launch outside service.sh is not patched, and the gate refuses the image.
+mkdir -p "$WORK/hidden"
+cp -a "$FIXTURE/." "$WORK/hidden/"
+mkdir -p "$WORK/hidden/local"
+printf '#!/bin/sh\nbusybox telnetd -p 24 -l /bin/sh &\n' >"$WORK/hidden/local/foo.sh"
+if with_app "$WORK/hidden" "$WORK/o6d"; then ko "telnetd hidden in local/foo.sh is fatal"; else ok "telnetd hidden in local/foo.sh is fatal"; fi
+check "hidden launch: file and line named" grep -q 'local/foo.sh:2: busybox telnetd' "$WORK/o6d.log"
 
 echo "== 6b. card hook guard"
 H=$REPO/tools/firmware_patch_templates/check_card_hook.sh

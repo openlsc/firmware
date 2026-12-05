@@ -27,7 +27,7 @@ For developers and tinkerers. To just install Akam, see the [README](../README.m
 | Component | What it does | Where |
 |---|---|---|
 | `ak_rtsp` | RTSP/RTP H.264 and audio server, control port 8091, MQTT | `src/ak_rtsp/` |
-| Camera scripts | Lockdown, hostname, password, debug, NTP, MQTT, Wi-Fi supervisor | `tools/firmware_patch_templates/` |
+| Camera scripts | Hostname, password, debug, NTP, MQTT, Wi-Fi supervisor | `tools/firmware_patch_templates/` |
 | Image builder | Patches **your own** APP dump, repacks, pads to 5 242 880 bytes | `src/ak_rtsp/build_firmware.sh`, `tools/image/` |
 | Release kit | Prebuilt Akam binaries and scripts, signed | `tools/release/` ([kit](manual/kit.md)) |
 
@@ -164,7 +164,7 @@ Do them in this order.
 2. [Build the image from your dump](manual/build.md).
 3. [Flash and restore](manual/flash-and-restore.md).
 
-Other references: [Telnet/FTP lockdown, maintenance flag](manual/lockdown.md), [the release kit](manual/kit.md).
+Other references: [No remote shell, maintenance flag](manual/no-remote-shell.md), [the release kit](manual/kit.md).
 
 ## Contributing
 

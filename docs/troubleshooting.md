@@ -202,9 +202,9 @@ fails, the dumps are on the card: copy them by hand and pass the folder with `--
 
 When driving the maintenance Telnet by hand (`nc <camera-ip> 24`), `nc` does not exit by itself: it
 waits for the camera to close the connection. That is normal. Press `Ctrl+C` once you have the
-output you wanted. Telnet is only open while a maintenance card is in the camera
-([maintenance flag](manual/lockdown.md#2-maintenance-flag)); with no card it is closed on
-purpose.
+output you wanted. The image has no Telnet server: port 24 is only open when a maintenance card that brings its
+own Telnet hook is in the camera ([maintenance flag](manual/no-remote-shell.md#3-maintenance-flag)); with no card it is
+closed on purpose.
 
 ## GitHub error 5xx while downloading (bootstrap or `get-kit`)
 

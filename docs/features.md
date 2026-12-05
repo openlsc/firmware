@@ -46,14 +46,14 @@ product.
 
 | Feature | Default | Port | Status | Notes |
 |---|---|---|---|---|
-| Telnet and FTP lockdown | closed | | hardware-validated | Patched at build time and double-checked by a helper script every minute |
+| No Telnet or FTP server | none | | hardware-validated (ports closed) | Launch lines removed from the stock start script at build time; a build gate refuses an image in which any script still starts one |
 | NTP clock sync | off | outbound UDP 123 | hardware-validated | The camera has no clock chip and boots in the past. `./akam ntp set ntp.example.net` (no default server: you choose it, for example your router) |
 | DHCP host name | `akam-XXXX` | UDP 68 (client) | hardware-validated | `XXXX` = last 4 hex digits of the Wi-Fi MAC. Change with `./akam hostname` |
 | Wi-Fi supervisor | on | | in the image, never triggered on hardware | Restarts the Wi-Fi client or DHCP when the camera loses its address |
 | Encoder watchdog | on | | in the image, never triggered on hardware | The program exits and restarts if the encoder stalls for 30 s |
 | Hardware watchdog | on (stock) | | stock | Unchanged |
 | Kernel log filter | on | | hardware-validated | Drops noisy lines so logs stay small in RAM |
-| Maintenance flag (microSD) | off | | hardware-validated (install) | A card marked `AKAM_MAINTENANCE` opens the maintenance shell: treat the card as physical access |
+| Maintenance flag (microSD) | off | | hardware-validated (install) | A card marked `AKAM_MAINTENANCE` lets the card's hooks run as root (installer, recovery): treat the card as physical access |
 
 Open ports after a normal boot: **554, 8091** (TCP) and 68 (UDP client). Nothing else (80 and 3702 stay closed), unless you
 enable MQTT (outbound only).
@@ -64,8 +64,8 @@ enable MQTT (outbound only).
 |---|---|
 | Tuya cloud application (`anyka_ipc`) | Removed from the APP partition. This is the program that talks to the Tuya cloud |
 | Cloud connection, telemetry | None. The camera contacts no server unless you enable NTP or MQTT |
-| Telnet (ports 23 and 24) and FTP (port 21) | Launch lines disabled in the patched start script; a helper closes them again if they ever start |
-| Remote logins | None: no SSH server, and Telnet and FTP are closed. A root shell is only on the UART console or the maintenance telnet |
+| Telnet (ports 23 and 24) and FTP (port 21) | Launch lines removed from the stock start script at build time; the build refuses an image in which anything still starts them |
+| Remote logins | None: no SSH, Telnet or FTP server. A root shell is only on the UART console or from code on a maintenance card |
 | Vendor over-the-air updates | Gone with the application |
 
 The stock firmware's own behaviour is not described here beyond these facts, which come from the firmware files

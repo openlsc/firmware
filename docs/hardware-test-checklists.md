@@ -61,7 +61,7 @@ sh /mnt/akam_hwcheck.sh | tee /mnt/hwcheck-1.txt
 ```
 
 It checks, in sections: listening sockets (554 and 8091 expected; 21, 22, 23, 24 and 80 must be closed;
-any UDP listener other than the DHCP client on 68 is flagged), processes (`ak_rtsp`, `akam_lockdown`, `wpa_supplicant`, `udhcpc` present;
+any UDP listener other than the DHCP client on 68 is flagged), processes (`ak_rtsp`, `wpa_supplicant`, `udhcpc` present;
 `anyka_ipc`, `telnetd`, `utelnetd`, `tcpsvd`, `ftpd` absent), resident memory, mounts and `/proc/mtd`,
 the maintenance flag, a `LIST` to port 8091,
 the debug flag of 8091 (`debug:` info line, WARN while it is on), entropy, the Akam logs, and system facts.

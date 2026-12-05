@@ -13,9 +13,9 @@
 #   2. de-Tuyafication: remove anyka_ipc, install ak_rtsp + wrapper + ini
 #   3. Akam: install camera-relay, akam_relay.sh,
 #      flash_tool + akam-verify + akam-ota + local/akam/keys/release.pub (signed OTA of the APP),
-#      akam_lockdown.sh, akam_rtsp_auth.sh, akam_hostname.sh, akam_debug.sh, akam_net.sh, akam_ntp.sh, akam_mqtt.sh, MANIFEST.txt;
-#      patch sbin/service.sh (telnet/ftp off)
-#   4. safety checks (modes, no private key), mksquashfs, round-trip verify,
+#      akam_rtsp_auth.sh, akam_hostname.sh, akam_debug.sh, akam_net.sh, akam_ntp.sh, akam_mqtt.sh, MANIFEST.txt;
+#      patch sbin/service.sh (stock Telnet/FTP launches removed, SD hook guarded)
+#   4. safety checks (no Telnet/FTP launch left, modes, no private key), mksquashfs, round-trip verify,
 #      size guard (BEFORE padding), pad to exactly 5242880 bytes, report,
 #      SHA-256 file.
 #
@@ -62,7 +62,6 @@
 #   AKAM_VERIFY_BIN akam-verify (default: src/akam_verify/akam-verify, built with make if missing)
 #   AKAM_SQUASHFS_COMP  xz | gzip (same as --comp). Default: follow the stock APP, else xz
 #                   (stock is xz, no BCJ, 128 KiB blocks)
-#   AKAM_ALLOW_UNPATCHED_SERVICE=1  continue when service.sh could not be patched
 #   AKAM_ALLOW_UNCHECKED_TIME64=1  skip the machine-code time64 gate (tools/build/check_time32.sh,
 #                   needs gdb) on the installed ak_rtsp and camera-relay; for stub binaries only
 #   AKAM_ALLOW_UNSTRIPPED=1  install ELF binaries unstripped when no strip tool is found
@@ -504,18 +503,15 @@ for e in "${LICS[@]}"; do
     install -m 644 "${e#*:}" "$PATCHED/local/akam/${e%%:*}"
 done
 
-echo "Patching sbin/service.sh (telnet/ftp off, SD hook guarded)..."
+echo "Patching sbin/service.sh (stock Telnet/FTP launches removed, SD hook guarded)..."
+# No override: exit 2 (a line shape the patcher will not guess about) and exit 3 (no Telnet/FTP launch line, active
+# or commented, or no SD hook next to commented-only launches) mean a service.sh nobody has read. A stock script whose
+# launches are already commented out and that has the SD hook (LSC 3215672.3) exits 0 with a NOTE.
 SVC_RC=0
 AKAM_PATCH_REPORT="$FW_DIR/service_sh.diff" bash "$PATCH_SERVICE" "$PATCHED" || SVC_RC=$?
 case "$SVC_RC" in
     0) ;;
-    2 | 3)
-        if [ "${AKAM_ALLOW_UNPATCHED_SERVICE:-0}" = 1 ]; then
-            warn "*** service.sh NOT patched (exit $SVC_RC): Telnet/FTP may still be launched by the stock boot script. AKAM_ALLOW_UNPATCHED_SERVICE=1 set, continuing. ***"
-        else
-            die "patch_service_sh.sh exit $SVC_RC: service.sh not patched, image would not be locked down. Fix the patterns, or set AKAM_ALLOW_UNPATCHED_SERVICE=1 to build anyway."
-        fi
-        ;;
+    2 | 3) die "patch_service_sh.sh exit $SVC_RC: sbin/service.sh has a layout the patcher does not know (see above). Read the stock script and extend the patterns." ;;
     *) die "patch_service_sh.sh failed (exit $SVC_RC)" ;;
 esac
 # The SD card rescue route (installer reinstall) must survive the patch: no override, an image without it can
@@ -627,12 +623,17 @@ BADKEYS="$( (grep -rIlE -e 'BEGIN [A-Z0-9 ]*PRIVATE KEY' "$PATCHED" 2>/dev/null 
     find "$PATCHED" \( -name '*_host_key*' -o -name 'id_rsa*' -o -name 'id_ed25519*' \) ) | sort -u)"
 [ -z "$BADKEYS" ] || die "private key material found in the image tree (O-5: none allowed):
 $BADKEYS"
-for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh; do
+# No Telnet or FTP server may be started by anything in the final tree (tools/firmware_patch_templates/
+# check_no_remote_shell.sh reads every text file, not only service.sh). No override.
+NRS_MSG="$(sh "$TEMPLATES/check_no_remote_shell.sh" "$PATCHED")" ||
+    die "the image would still start a Telnet/FTP server: $NRS_MSG"
+echo "$NRS_MSG"
+for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh; do
     [ "$(stat -c %a "$PATCHED/$f")" = 755 ] || die "$f is not mode 755"
 done
 BADW="$(find "$PATCHED/local/akam" \( -type f -o -type d \) -perm /022 2>/dev/null)"
 [ -z "$BADW" ] || die "group/other-writable files in local/akam: $BADW"
-for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh sbin/service.sh; do
+for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh sbin/service.sh; do
     if [ ! -e "$PATCHED/$f" ] || [ -n "$(find "$PATCHED/$f" -perm /022)" ]; then
         die "$f is group/other-writable or missing"
     fi
@@ -708,6 +709,7 @@ REPORT="$FW_DIR/build_report.txt"
     echo "squashfs sha256:    $(sha256sum "$SQ" | cut -d' ' -f1)  (content, before padding)"
     echo "signature:          none (trailer area left erased; sign with tools/release/sign_image.sh --board av130)"
     echo "card hook:          intact (tools/firmware_patch_templates/check_card_hook.sh)"
+    echo "remote shell:       none, no Telnet/FTP launch (tools/firmware_patch_templates/check_no_remote_shell.sh)"
     echo "compression:        $COMP, block $BLOCK, bcj $BCJ"
     echo "build mode:         $MODE"
     echo "time64 gate:        $TIME64_NOTE"
@@ -731,7 +733,7 @@ REPORT="$FW_DIR/build_report.txt"
     echo "squashfs size:      $SQ_SIZE bytes"
     echo "free in mtd7:       $FREE bytes ($((FREE * 100 / PARTITION))% of $PARTITION)"
     echo "added components (uncompressed file size):"
-    for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_lockdown.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh local/akam/LICENSE.mbedtls local/akam/LICENSE.musl local/akam/LICENSE.smolrtsp local/akam/MANIFEST.txt; do
+    for f in bin/ak_rtsp bin/camera-relay bin/flash_tool bin/akam-verify bin/akam-ota sbin/ak_rtsp_wrapper.sh sbin/akam_rtsp_auth.sh sbin/akam_hostname.sh sbin/akam_debug.sh sbin/akam_net.sh sbin/akam_ntp.sh sbin/akam_mqtt.sh sbin/akam_relay.sh sbin/akam_wifi_apply.sh local/akam/LICENSE.mbedtls local/akam/LICENSE.musl local/akam/LICENSE.smolrtsp local/akam/MANIFEST.txt; do
         printf '  %-36s %9s bytes\n' "$f" "$(stat -c %s "$PATCHED/$f")"
     done
     echo "ak_rtsp sha256:     $SHA_AK"

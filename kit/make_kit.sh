@@ -89,8 +89,9 @@ fi
 { printf '%s\n' "$MODEL" | grep -qE '^[a-z0-9]+(-[a-z0-9]+)*$' && [ "${#MODEL}" -ge 3 ] && [ "${#MODEL}" -le 40 ]; } \
     || die "bad model id '$MODEL' (lowercase a-z 0-9 and single '-', 3 to 40 characters)"
 KITNAME="openlsc-kit-$MODEL-$VERSION"
-# Always the pinned toolchain, never "whatever zig-* directory happens to be there".
-PINNED_ZIG_DIR="$ROOT/tools/.toolchain/zig-$ZIG_VERSION-x86_64-linux"
+# Always the pinned toolchain version, never "whatever zig-* directory happens to be there". The host architecture
+# picks the build of that version (as tools/build/env.sh does); release kits are built on x86_64.
+PINNED_ZIG_DIR="$ROOT/tools/.toolchain/zig-$ZIG_VERSION-$(uname -m | sed 's/^arm64$/aarch64/')-linux"
 PINNED_ZIG="$PINNED_ZIG_DIR/zig"
 
 # --- inputs ----------------------------------------------------------------------

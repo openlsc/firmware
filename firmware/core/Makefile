@@ -9,6 +9,8 @@ CFLAGS  = -std=gnu99 -mfloat-abi=soft -O2 -Wall -Wformat -Wformat-security -g \
           -I../smolrtsp/build/_deps/interface99-src \
           -I../smolrtsp/build/_deps/metalang99-src/include \
           -DSMOLRTSP_WITH_H264
+# Reproducible builds: the debug info names firmware/ as "openlsc", not the absolute build directory.
+CFLAGS += -ffile-prefix-map=$(abspath ..)=openlsc
 LDFLAGS = -pthread -static -Wl,--gc-sections
 # make EXTRA_CFLAGS=-DMQTT_NO_DNS: the MQTT broker must then be an IPv4 address (saves about 14 KB, see mqtt_svc.c)
 CFLAGS += $(EXTRA_CFLAGS)
@@ -47,16 +49,10 @@ TARGET_DIV0 = patch_div0
 # -----------------------------------------------------------------------
 # Build versioning
 #
-# build_number.txt  — persists the counter across builds (not committed)
-# version_info.h    — regenerated on every make by gen_version.sh
-#
-# version.o has a FORCE dependency so it always recompiles. Its recipe
-# calls gen_version.sh (POSIX sh) which:
-#   1. increments build_number.txt
-#   2. writes version_info.h with BUILD_NUMBER / BUILD_TIMESTAMP / GIT_HASH
+# version.o has a FORCE dependency so gen_version.sh always runs. It writes version_info.h with BUILD_NUMBER,
+# BUILD_TIMESTAMP and GIT_HASH, taken from git and SOURCE_DATE_EPOCH only (never the clock or a counter), so the same
+# commit always builds the same binary. See docs/manual/reproducible-builds.md.
 # -----------------------------------------------------------------------
-BUILD_NUM_FILE := build_number.txt
-
 FORCE:
 .PHONY: FORCE all clean firmware
 
@@ -205,7 +201,7 @@ $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 # version.o — always rebuilt (FORCE). Calls gen_version.sh first to
-# increment the counter and regenerate version_info.h, then compiles.
+# refresh version_info.h from git, then compiles.
 version.o: version.c FORCE
 	./gen_version.sh
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -215,8 +211,8 @@ clean:
 	rm -f $(TARGET) $(TARGET_DBG) $(TARGET_HOOK) $(TARGET_STOCK) $(TARGET_TOOL) $(TARGET_DIV0) version_info.h
 
 # -----------------------------------------------------------------------
-# firmware — builds the flashable, timestamped APP squashfs image
-# (ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs, written next to firmware/board/av130/build_firmware.sh
+# firmware — builds the flashable APP squashfs image
+# (ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs, named after the commit time in UTC, written next to firmware/board/av130/build_firmware.sh
 # unless FW_DIR is overridden). Rebuilds ak_rtsp first, then runs
 # build_firmware.sh (needs mksquashfs/unsquashfs on the host). Requires an
 # app_extracted/ dump of your own camera's APP partition — see

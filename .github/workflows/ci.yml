@@ -122,6 +122,21 @@ jobs:
       - uses: ./.github/actions/toolchain
       - run: bash tools/ci/local_check.sh --only native
 
+  # Two builds of the same commit (other directory, time, time zone, umask, locale) must be byte-identical:
+  # programs, helpers and the indoor kit (docs/manual/reproducible-builds.md). Camera images need stock firmware
+  # and are checked by owners locally.
+  reproducible:
+    needs: [changes, toolchain]
+    if: needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the build number is the commit count
+      - uses: ./.github/actions/toolchain
+      - run: bash tools/ci/repro_check.sh
+
   # Publication gate over everything OpenLSC added on top of upstream akam-fw (tools/ci/scrub.sh --history): no
   # private hosts or addresses, no unknown identities, no binaries or keys, in the tree or in any commit.
   scrub:
@@ -154,7 +169,7 @@ jobs:
   # Single status for branch protection: green when nothing failed (skipped groups are fine).
   ci-ok:
     if: always()
-    needs: [lint, scrub, changes, toolchain, shell-tests, native-tests, containers]
+    needs: [lint, scrub, changes, toolchain, shell-tests, native-tests, containers, reproducible]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

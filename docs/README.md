@@ -26,6 +26,7 @@ can recover a camera over UART.
 - Manual procedures, in this order: [back up by UART](manual/backup-uart.md) or
   [by microSD](manual/backup-sd.md), [build the image](manual/build.md),
   [flash and restore](manual/flash-and-restore.md).
+- [Reproducible builds](manual/reproducible-builds.md): how to check that a build matches the source.
 - [No remote shell, maintenance flag](manual/no-remote-shell.md), [the release kit](manual/kit.md),
   [stock capture](manual/stock-capture.md).
 

@@ -1,18 +1,18 @@
 # Changelog
 
 All notable changes to OpenLSC (called Akam before the rename) are listed here, in the style of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-The project has two kinds of releases with their own versions and tags, both starting at 0.1.0:
-
-- **Firmware** (`firmware-vX.Y.Z`): the camera firmware kits, one per camera model, and the source.
-- **Assistant** (`assistant-vX.Y.Z`): the `akam` program for Linux, macOS and Windows. The bash wizard `./akam` ships
-  with the source and follows the assistant version.
-
-The text under each heading is what `tools/release/make_release.sh` puts in the release notes. The development
-history before the first release is in the git log.
+OpenLSC has not been released yet. The entries below 0.1.0 are Akam's releases (firmware and the PC assistant, which
+OpenLSC no longer has). The development history is in the git log.
 
 ## [Unreleased]
 
 ### Changed
+
+- Builds are reproducible: the same commit gives byte-identical programs, kits and camera images (for the same stock
+  firmware), whoever builds it and wherever. The build number is now the commit count and every timestamp is the
+  commit time (or `SOURCE_DATE_EPOCH`); `tools/ci/repro_check.sh` proves it and runs in CI
+  ([docs/manual/reproducible-builds.md](docs/manual/reproducible-builds.md)). The indoor image's file name carries the
+  commit time in UTC instead of the build time.
 
 - The project is renamed from Akam to OpenLSC. Programs, helpers and logs on the camera and on the host take the new
   name: `openlsc-verify`, `openlsc-sign`, `openlsc-ota`, `openlsc_npu`, the `openlsc_*.sh` helpers, the
@@ -22,6 +22,12 @@ history before the first release is in the git log.
   Home Assistant ids `openlsc_<mac>`, and new RTSP credentials use the Digest realm `openlsc`. The image format (the
   AKSG trailer) and the control commands on port 8091 are unchanged. The older camyn aliases are gone.
 - `docs/using_akam.md` is now `docs/using_openlsc.md`.
+
+### Fixed
+
+- The indoor image build stopped with "sbin/service.sh is group/other-writable" on stock firmware that ships
+  `service.sh` as mode 775 (LSC 3215672.3), and failed under a user umask of 002. The patched `service.sh` is now
+  mode 755 and the build sets its own umask.
 
 ### Added
 

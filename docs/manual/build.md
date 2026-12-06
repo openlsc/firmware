@@ -229,6 +229,9 @@ Copy the SHA-256 somewhere safe (it is checked again before flashing). Also keep
 `md5sum` the flashing script prints (see [flash guide](flash-and-restore.md)). The image
 embeds your stock APP tree: **do not publish it.**
 
+The build is reproducible: building the same OpenLSC commit from the same stock APP again gives the same SHA-256
+(see [reproducible builds](reproducible-builds.md)).
+
 Next: [No remote shell](no-remote-shell.md), then [flash and restore](flash-and-restore.md).
 
 ## 9. The solar image (LSC 3225730)

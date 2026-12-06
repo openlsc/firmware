@@ -67,8 +67,12 @@
 #   OPENLSC_ALLOW_UNSTRIPPED=1  install ELF binaries unstripped when no strip tool is found
 #   OPENLSC_ALLOW_TIGHT=1  allow an image within one block of the partition size
 #   KEEP_PATCHED=1  reuse an existing app_patched/ instead of starting over
-#   SOURCE_DATE_EPOCH  fixed timestamp for the squashfs (reproducible content)
+#   SOURCE_DATE_EPOCH  timestamp of every file in the image (default: the commit time of HEAD, so the same commit
+#                      and the same stock APP always give the same image)
 set -euo pipefail
+# Modes of everything this script creates must not depend on the caller's umask (reproducible image, and the
+# safety checks below refuse group/other-writable OpenLSC files).
+umask 022
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
@@ -81,7 +85,8 @@ FW_DIR="${FW_DIR:-$SCRIPT_DIR}"
 PATCHED="$FW_DIR/app_patched"
 BINARY="${AK_RTSP_BIN:-$CORE/ak_rtsp}"
 COMP_ARG="${OPENLSC_SQUASHFS_COMP:-${OPENLSC_SQUASH_COMP:-}}"
-EPOCH="${SOURCE_DATE_EPOCH:-$(date +%s)}"
+EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || true)}"
+[ -n "$EPOCH" ] || die "no git history to take the image timestamp from: set SOURCE_DATE_EPOCH (seconds since 1970)"
 IMAGE_FILES="$ROOT/kit/image_files.txt"
 
 die() { echo "FATAL: $*" >&2; exit 1; }
@@ -229,14 +234,14 @@ else
     SMOLRTSP_DIR="${SMOLRTSP_DIR:-$ROOT/firmware/smolrtsp}"
     if [ -z "${MUSL_COPYRIGHT:-}" ]; then
         MUSL_COPYRIGHT=""
-        for f in "$ROOT"/tools/.toolchain/zig-*-x86_64-linux/lib/libc/musl/COPYRIGHT; do
+        for f in "$ROOT"/tools/.toolchain/zig-*-linux/lib/libc/musl/COPYRIGHT; do
             [ -f "$f" ] && MUSL_COPYRIGHT="$f"
         done
     fi
     [ -f "${MUSL_COPYRIGHT:-}" ] || die "musl COPYRIGHT not found (run tools/build/bootstrap.sh or set MUSL_COPYRIGHT)"
     if [ -z "${ZIG_LICENSE:-}" ]; then
         ZIG_LICENSE=""
-        for f in "$ROOT"/tools/.toolchain/zig-*-x86_64-linux/LICENSE; do
+        for f in "$ROOT"/tools/.toolchain/zig-*-linux/LICENSE; do
             [ -f "$f" ] && ZIG_LICENSE="$f"
         done
     fi
@@ -432,7 +437,7 @@ fi
 # Use the pinned toolchain from tools/.toolchain when zig is not on PATH.
 zig_pinned() {
     local z
-    for z in "$ROOT"/tools/.toolchain/zig-*-x86_64-linux/zig; do
+    for z in "$ROOT"/tools/.toolchain/zig-*-linux/zig; do
         [ -x "$z" ] && { ZIG="$z"; return 0; }
     done
     return 1
@@ -515,6 +520,9 @@ case "$SVC_RC" in
     2 | 3) die "patch_service_sh.sh exit $SVC_RC: sbin/service.sh has a layout the patcher does not know (see above). Read the stock script and extend the patterns." ;;
     *) die "patch_service_sh.sh failed (exit $SVC_RC)" ;;
 esac
+# The patcher keeps the file's mode, and the stock APP ships service.sh group-writable (775). The patched script is
+# OpenLSC's now and must not be writable by group or others (checked below).
+chmod 755 "$PATCHED/sbin/service.sh"
 # The SD card rescue route (installer reinstall) must survive the patch: no override, an image without it can
 # only be recovered over UART.
 HOOK_MSG="$(sh "$ROOT/firmware/board/av130/check_card_hook.sh" "$PATCHED")" ||
@@ -693,9 +701,11 @@ if [ "$FREE" -lt "$BLOCK" ]; then
 fi
 
 # --- 8. pad ---------------------------------------------------------------------------------
-bash "$ROOT/tools/flash_scripts/pad_build.sh" "$SQ"
-OUT="$(find "$FW_DIR" -maxdepth 1 -name 'ak_rtsp_firmware_*.squashfs' | LC_ALL=C sort | tail -1)"
-[ -n "$OUT" ] || die "padded image not found in $FW_DIR"
+# The name carries the source timestamp (UTC), so the same commit always gives the same file name.
+OUT="$FW_DIR/ak_rtsp_firmware_$(date -u -d "@$EPOCH" +%Y%m%d_%H%M%S).squashfs"
+rm -f "$OUT" "$OUT.sha256"
+SOURCE_DATE_EPOCH="$EPOCH" bash "$ROOT/tools/flash_scripts/pad_build.sh" "$SQ"
+[ -f "$OUT" ] || die "padded image not found: $OUT"
 [ "$(stat -c %s "$OUT")" -eq "$PARTITION" ] || die "padded image is not exactly $PARTITION bytes"
 cmp -n "$SQ_SIZE" "$SQ" "$OUT" || die "padded image does not start with the squashfs"
 [ "$(tail -c +"$((SQ_SIZE + 1))" "$OUT" | LC_ALL=C tr -d '\377' | wc -c)" -eq 0 ] || die "padding is not all 0xFF"

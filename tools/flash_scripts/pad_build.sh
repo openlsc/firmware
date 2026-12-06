@@ -16,7 +16,12 @@ cd "$(dirname "$SRC")"
 SRC="$(basename "$SRC")"
 TARGET=5242880
 
-TS=$(date +%Y%m%d_%H%M%S)
+# SOURCE_DATE_EPOCH (set by build_firmware.sh: the commit time) makes the name reproducible; else the clock (UTC).
+if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
+    TS=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y%m%d_%H%M%S)
+else
+    TS=$(date -u +%Y%m%d_%H%M%S)
+fi
 OUT="ak_rtsp_firmware_${TS}.squashfs"
 
 SIZE=$(stat -c%s "$SRC")

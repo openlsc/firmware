@@ -71,7 +71,21 @@ REMOVE = {
 # at its link addresses and calls its NPU code (docs/av100/npu.md).
 NPU_KEEP = {"bin/app_media": "usr/lib/openlsc_npu/app_media", "sbin/svp_param.bin": "usr/lib/openlsc_npu/svp_param.bin"}
 RAMFS = "ramfs4.cpio.lz4"
-EPOCH = int(os.environ.get("SOURCE_DATE_EPOCH", "1764633600"))  # 2025-12-02, fixed for reproducible output
+def _source_epoch():
+    """Timestamp of every file this script writes: SOURCE_DATE_EPOCH, else the commit time of HEAD (the same rule as
+    build_firmware.sh and make_kit.sh, docs/manual/reproducible-builds.md)."""
+    env = os.environ.get("SOURCE_DATE_EPOCH")
+    if env:
+        return int(env)
+    try:
+        out = subprocess.run(["git", "-C", str(Path(__file__).resolve().parent), "log", "-1", "--format=%ct"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, text=True).stdout.strip()
+        return int(out)
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        raise SystemExit("compose.py: no git history to take the timestamp from: set SOURCE_DATE_EPOCH")
+
+
+EPOCH = _source_epoch()
 
 
 def sha(b):

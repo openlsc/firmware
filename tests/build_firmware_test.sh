@@ -203,7 +203,9 @@ if with_app "$WORK/nosvc2" "$WORK/o6b" OPENLSC_ALLOW_UNPATCHED_SERVICE=1; then k
 mkdir -p "$WORK/svc3"
 cp -a "$FIXTURE/." "$WORK/svc3/"
 cp "$REPO/tests/fixtures/app_fake_variants/d/sbin/service.sh" "$WORK/svc3/sbin/service.sh"
+chmod 775 "$WORK/svc3/sbin/service.sh"   # the stock APP ships it group-writable (rwxrwxr-x, uid 1000)
 check "commented-only launches (.3 layout) build" with_app "$WORK/svc3" "$WORK/o6c"
+check "stock group-writable service.sh ends up mode 755" test "$(stat -c %a "$WORK/o6c/app_patched/sbin/service.sh" 2>/dev/null)" = 755
 check ".3 layout: NOTE from the patcher" grep -q 'commented mention' "$WORK/o6c.log"
 check ".3 layout: report says no remote shell" grep -q '^remote shell: *none' "$WORK/o6c/build_report.txt"
 # A launch outside service.sh is not patched, and the gate refuses the image.

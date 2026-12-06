@@ -72,6 +72,11 @@ int main(void)
      *    torn data. */
     {
         int sv[2]; pair(sv);
+        /* A long per-wait timeout here: the old bug (a blocking send() that keeps progressing reported as one stall
+         * of up to the timeout) would then show as a stall near 1 s, far from the ~10 ms of a correct writer, so a
+         * reader thread descheduled on a loaded machine cannot fail the check. */
+        struct timeval slow_to = { .tv_sec = 1, .tv_usec = 0 };
+        setsockopt(sv[0], SOL_SOCKET, SO_SNDTIMEO, &slow_to, sizeof slow_to);
         net_tx_t t; net_tx_init(&t, sv[0], 300); t.slice_ms = 50;
         struct reader r = { .fd = sv[1], .chunk = 1024, .chunk_ms = 10 };
         pthread_t th; pthread_create(&th, NULL, reader_main, &r);
@@ -82,11 +87,13 @@ int main(void)
         close(sv[0]); pthread_join(th, NULL); close(sv[1]);
         printf("       slow reader: wrote %d KB in %lld ms\n", LEN / 1024, (long long)ms);
         CHECK(rc == 0, "slow-but-alive client keeps its stream");
-        /* The reader accepts a byte every 10 ms: the zero-progress stall is
-         * far below the 100 ms SO_SNDTIMEO. A blocking send() that kept
-         * progressing for the whole timeout used to be reported as a stall
-         * of that length (and, on the camera, forced a keyframe resync). */
-        CHECK(worst < 70, "progress is not reported as a stall");
+        /* The reader takes 1 KB every 10 ms: the zero-progress stall is about
+         * 10 ms. A blocking send() that kept progressing for the whole 1 s
+         * SO_SNDTIMEO used to be reported as a stall of that length (and, on
+         * the camera, forced a keyframe resync). 250 ms leaves room for
+         * scheduling delays on a busy machine. */
+        printf("       slow reader: worst stall %d ms\n", worst);
+        CHECK(worst < 250, "progress is not reported as a stall");
         CHECK(ms > 300, "(the write really outlasted the stall budget)");
         CHECK(r.got == LEN && r.sum == checksum(data, LEN), "every byte arrived intact and in order");
     }

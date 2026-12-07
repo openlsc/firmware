@@ -5,10 +5,10 @@ and on the label under the camera) who has never used a terminal. You type a han
 press a few buttons on a web page; the camera does the rest. It is written for a **Mac** first; where Linux or Windows
 differ, a box says so.
 
-> **Status, honestly.** OpenLSC has no official release yet. The setup Wi-Fi of the installer card has worked on a stock
-> 3215672.2. The whole flow in this guide (backup card, install card, restore card) is being tested on a 3215672.3 now.
-> OpenLSC has never run on a 3215672.2 (the build asks you to accept that risk), and the way back to the original
-> firmware with the restore card has been tested on the computer only, not yet on a camera.
+> **Status, honestly.** OpenLSC has no official release yet. The backup card and the install card of this guide have
+> worked on a 3215672.3 (December 2026: backup, install, video in VLC). The setup Wi-Fi has also worked on a stock
+> 3215672.2, but OpenLSC has never run on a 3215672.2 (the build asks you to accept that risk). The way back to the
+> original firmware with the restore card has been tested on the computer only, not yet on a camera.
 
 ## What this does and does not do
 

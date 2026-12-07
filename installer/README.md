@@ -99,9 +99,11 @@ Not offered (yet): the camera relay identity (it goes onto the card as `openlsc/
 ## Not proven on hardware yet
 
 - Solar AP: the 0x66 payload layout, whether the AIC hands out addresses itself, which inbound port reaches the host.
-- Indoor AP: proven on a stock LSC 3215672.2 with the card's hostapd. Not yet tried on OpenLSC (station mode fighting
+- Indoor AP: proven on stock LSC 3215672.2 and 3215672.3 with the card's hostapd. Not yet tried on OpenLSC (station mode fighting
   the AP in settings-only mode). The .2 stock APP (6.2802.61.133) is accepted as a second stock image next to the .3
   (6.2802.78.158).
 - Solar: battery parsing from `osl` output.
-- Indoor backup card and restore: tested on fake flash only (`dev/test_scripts.sh`). The restore writes CONFIG while
-  `/etc/config` is mounted from it (it unmounts or remounts it read-only first when it can, and restarts right after).
+- Indoor backup card and install card: proven on a stock LSC 3215672.3 (6.2802.78.158) on 2026-12-07: backup, second
+  backup, settings, APP written and verified on the first try, OpenLSC up on Wi-Fi with the RTSP login.
+- Indoor restore: tested on fake flash only (`dev/test_scripts.sh`). It writes CONFIG only once `/etc/config` is
+  unmounted or read-only; whether either works on the running camera is not known yet (otherwise only APP is restored).

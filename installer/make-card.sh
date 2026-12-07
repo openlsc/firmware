@@ -144,6 +144,19 @@ USEROPT=
 if [ "$ENGINE" = docker ] && [ "$(uname -s)" = Linux ]; then USEROPT="--user $(id -u):$(id -g) -e HOME=/tmp"; fi
 
 mkdir -p "$LOGS" || fail 5 "cannot create $LOGS."
+# The container engine sees only some folders of the computer: on macOS the Podman or Docker machine may not read
+# Documents, Desktop, Downloads or external disks (macOS privacy protection: "statfs ... operation not permitted").
+# So the backup is copied into installer/out (inside this checkout, which the engine always sees), used from there
+# read only, and the copy is removed when this command ends, whichever way it ends.
+STAGE=
+if [ -n "$BACKUP" ]; then
+  STAGE=$OUT/.backup
+  rm -rf "$STAGE"
+  trap 'rm -rf "$STAGE"' EXIT
+  trap 'exit 130' INT TERM HUP
+  { (umask 077 && mkdir -p "$STAGE") && cp -R "$BACKUP" "$STAGE/$BNAME"; } ||
+    fail 4 "cannot copy the backup folder into installer/out." "Check that the disk is not full, then try again."
+fi
 CARD=openlsc-$KIND-card.img.xz
 # A failed run must not leave an older card image that looks new.
 rm -f "$OUT/$CARD" "$OUT/$CARD.sha256"
@@ -160,11 +173,11 @@ step() {
       "or the container engine stopped. Fix it and run the same command again."
   fi
 }
-# dev CMD: CMD (one bash string) in the build image, the checkout at /src, the backup folder read only at /bk/NAME.
+# dev CMD: CMD (one bash string) in the build image, the checkout at /src, the copy of the backup read only at /bk/NAME.
 # shellcheck disable=SC2329 # called through step
 dev() {
   # shellcheck disable=SC2086 # USEROPT is a word list
-  if [ -n "$BACKUP" ]; then "$ENGINE" run --rm $USEROPT -v "$REPO:/src:Z" -v "$BACKUP:/bk/$BNAME:ro,z" -w /src "$IMAGE" bash -lc "$1"
+  if [ -n "$BACKUP" ]; then "$ENGINE" run --rm $USEROPT -v "$REPO:/src:Z" -v "$STAGE/$BNAME:/bk/$BNAME:ro,z" -w /src "$IMAGE" bash -lc "$1"
   else "$ENGINE" run --rm $USEROPT -v "$REPO:/src:Z" -w /src "$IMAGE" bash -lc "$1"; fi
 }
 # shellcheck disable=SC2016 # the loop runs in the container

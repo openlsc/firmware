@@ -248,7 +248,7 @@ The log on the page and `installer/log/indoor.log` on the card say which partiti
 - "no container engine found" or "installed but not running": open Podman Desktop (or Docker Desktop) and start it
   (Podman: start the Podman machine), then run the command again.
 - "the backup folder ... was not found", "incomplete", "damaged": give the `indoor-...` folder itself, copied completely
-  from the card; keep it in your home folder (the build may not see folders on external disks).
+  from the card.
 - No internet, or the disk is full: the first build downloads its tools; keep 10 GB free.
 
 **The camera does not come back after the install.**

@@ -5,7 +5,7 @@
  *
  * DIR holds:  info           key=value facts gathered by the camera script (model, mac, mode, features, ...)
  *             scan           optional, "ssid<TAB>rssi" lines from a Wi-Fi scan before the AP came up
- *             install.sh     run as "sh install.sh DIR" once the form is accepted
+ *             install.sh     run as "sh install.sh DIR" once the form is accepted (absent: POST /api/install refused)
  *             backup.sh      run as "sh backup.sh DIR" for a flash backup without install (POST /api/backup)
  * and receives answers, install.log. Nothing secret is ever logged by setupd. */
 #include <arpa/inet.h>
@@ -195,11 +195,23 @@ static void h_info(const http_req_t *q, http_resp_t *r, void *u)
     send_json(r, 200, &b);
 }
 
+/* 1 when DIR/name exists: the camera script puts only the jobs this card does into DIR. */
+static int have_script(const char *name)
+{
+    char path[256];
+    snprintf(path, sizeof path, "%s/%s", g_dir, name);
+    return access(path, R_OK) == 0;
+}
+
 static void h_install(const http_req_t *q, http_resp_t *r, void *u)
 {
     (void)u;
     if (!q->content_type || strncmp(q->content_type, "application/x-www-form-urlencoded", 33)) {
         send_msg(r, 415, "error", "form expected");
+        return;
+    }
+    if (!have_script("install.sh")) {
+        send_msg(r, 409, "error", "this card does not install anything");
         return;
     }
     pthread_mutex_lock(&g_lock);

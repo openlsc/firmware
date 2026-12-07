@@ -16,51 +16,16 @@ done
 mkdir -p "$CARD"/installer/log
 CARDLOG=$CARD/installer/log/indoor.log
 log "indoor installer start (card mounted after $i tries)"
-P=$CARD/installer/payload/indoor
-F=$P/facts
-
-# --- facts ---
+# --- facts (lib.sh indoor_facts: card kind, mode, firmware, features, ...) ---
 mac=$(cat /sys/class/net/wlan0/address 2>/dev/null)
-app=$(part APP 00500000)
-{
-  echo "model=indoor"
-  echo "mac=$mac"
-} > $DIR/info
-if [ "$app" != 7 ]; then
-  echo "mode=blocked" >> $DIR/info
-  echo "problem=Unexpected partition table: APP is not mtd7 of 5 MiB. Nothing will be written." >> $DIR/info
-  log "APP partition not found as mtd7 of 0x500000"
-else
-  cur=$(flash_md5 7)
-  slabel=$(kv "$F" STOCK_"$cur")
-  if [ -n "$slabel" ]; then
-    mode=stock; fw="stock ($slabel)"
-  elif [ "$cur" = "$(kv "$F" IMAGE_MD5)" ] || [ -x "${INST_ROOT:-}"/usr/sbin/openlsc_net.sh ] || [ -x "${INST_ROOT:-}"/usr/sbin/akam_net.sh ]; then
-    mode=ours; fw="OpenLSC"     # akam_net.sh: an Akam image (for Akam installs), settings only as for ours
-  else
-    mode=blocked; fw="unknown ($cur)"
-    echo "problem=This firmware is neither the known stock image nor ours, so it will not be replaced. You can copy the whole flash to this card for study." >> $DIR/info
-  fi
-  log "APP md5 $cur: $mode"
-  echo "mode=$mode" >> $DIR/info
-  echo "firmware=$fw" >> $DIR/info
-fi
-# Stock: everything the image on the card supports. Ours (settings only): what the running firmware can read.
-feat=$(kv "$F" features)
-if [ "${mode:-}" = ours ]; then feat=$(indoor_features "${INST_ROOT:-}" "$feat"); log "running firmware supports: $feat"; fi
-echo "features=$feat" >> $DIR/info
-# Where the running firmware reads its settings: an Akam image (only the akam_ helpers, for Akam installs) reads
-# /etc/config/akam; OpenLSC, and the image a stock camera gets, /etc/config/openlsc.
-confdir=openlsc
-if [ "${mode:-}" = ours ] && [ ! -e "${INST_ROOT:-}"/usr/sbin/openlsc_net.sh ] && [ -e "${INST_ROOT:-}"/usr/sbin/akam_net.sh ]; then confdir=akam; fi
-echo "confdir=$confdir" >> $DIR/info
-h=$(cat "${INST_CFG:-/etc/config}"/$confdir/hostname 2>/dev/null) || h=$(cat "${INST_CFG:-/etc/config}"/akam/hostname 2>/dev/null)
-[ -z "$h" ] || echo "hostname=$h" >> $DIR/info
+indoor_facts $DIR/info "$CARD" "$mac"
+card=$(kv $DIR/info card); running=$(kv $DIR/info running)
 
 # --- access point ---
 SSID=$(kv $I/ap.conf SSID); PASS=$(kv $I/ap.conf PASS)
-# OpenLSC starts its own station mode from wpa_supplicant.conf and supervises it: stop that first.
-if [ "$mode" = ours ]; then kill9 openlsc_net.sh; kill9 akam_net.sh; killall wpa_supplicant udhcpc 2>/dev/null; sleep 1; fi   # akam_net.sh: Akam images
+# OpenLSC starts its own station mode from wpa_supplicant.conf and supervises it: stop that first (also when a backup
+# card runs on it).
+if [ "$running" = ours ]; then kill9 openlsc_net.sh; kill9 akam_net.sh; killall wpa_supplicant udhcpc 2>/dev/null; sleep 1; fi   # akam_net.sh: Akam images
 # Our DHCP range (the stock udhcpd.conf in CONFIG is not ours to trust).
 killall udhcpd 2>/dev/null
 cat > $I/udhcpd.conf <<EOF
@@ -103,7 +68,8 @@ EOF
 fi
 udhcpd $I/udhcpd.conf && log "udhcpd on wlan0 172.14.10.100-150"
 
-cp $I/scripts/install-indoor.sh $I/install.sh
+# Only the install card installs: setupd refuses POST /api/install without install.sh.
+[ "$card" != install ] || cp $I/scripts/install-indoor.sh $I/install.sh
 cp $I/scripts/backup-only.sh $I/backup.sh
 export INST_CARD="$CARD"
 $I/bin/setupd -d $DIR -p 80 >> /tmp/inst-setupd.log 2>&1 &

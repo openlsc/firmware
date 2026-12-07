@@ -5,6 +5,10 @@ the settings that camera supports, backs up the whole flash to the card, writes 
 camera that already runs OpenLSC it only writes the settings. On a camera whose firmware it does not know, it
 writes nothing and offers a flash backup instead (every partition read twice, plus INFO.txt, in `backup/` on the card).
 
+A **backup card** (`build-card.py --backup-only`) does only that backup, in any indoor camera, and says so on its page:
+no image, no stock APP needed to build it, nothing written to the camera. It is for the indoor camera only: the solar
+camera's card path needs `hbfeed` and `osl` from a firmware build and its access point is not proven on hardware, so
+the backup card carries no solar hook.
 | | Indoor (LSC 3215672.3 and .2, AV130) | Solar (LSC 3225730, AV100) |
 |---|---|---|
 | Stock hook | `_ht_ap_mode.conf` + `hostapd` (service.sh / wifi_driver.sh ap) | `test_shell/go` (check_test_shell.sh) |
@@ -20,6 +24,8 @@ writes nothing and offers a flash backup instead (every partition read twice, pl
     sh installer/hostapd/build.sh            # podman or docker: static hostapd 2.11 (+ libnl-tiny) in installer/out/
     python3 -I installer/build-card.py --image --indoor-stock INDOOR-APP.bin       # installer/out/camera-installer.img.xz (+ .sha256)
     python3 -I installer/build-card.py --dir /media/card --indoor-stock INDOOR-APP.bin   # or onto a mounted, empty FAT32 card
+    python3 -I installer/build-card.py --image --indoor-only --indoor-stock INDOOR-APP.bin   # indoor camera only (no solar build needed)
+    python3 -I installer/build-card.py --image --backup-only --out installer/out/backup.img.xz   # backup card
 
 `CONTAINER=docker` selects docker for the two container builds. The card build needs mtools for `--image`.
 
@@ -30,7 +36,10 @@ camera scripts, xxd, zig and qemu-arm come from apk; the openlsc-dev image has n
 the host and for ARM (under qemu-arm). It mounts the whole repository, since setupd is built with
 `firmware/core/http_srv.c` and `firmware/common/time32_shim.c` and the script tests read the solar image's main.sh.
 
-The build prints the setup network's name and passphrase (also in SETUP.txt on the card). Inputs default to this
+The build prints the setup network's name and passphrase (also in SETUP.txt on the card). `--out` names the image file.
+Every card says what it is in `installer/payload/indoor/facts` (`CARD=install|backup`); `indoor-start.sh` reads it
+(`lib.sh` `indoor_facts`), and setupd refuses an install when the card put no `install.sh` in place.
+`--indoor-stock` accepts the .3 and the .2 stock APP (both digests pinned). Inputs default to this
 repository's build outputs: the indoor image from `firmware/board/av130/build_firmware.sh`, `firmware/core/flash_tool`,
 the solar image from `firmware/board/av100/compose.py` (`build/av100/app2-candidate/`) and `dist/aux/{hbfeed,osl}`
 from `firmware/aux/build.sh`. Stock firmware is never part of this repository: `--indoor-stock` is the APP partition

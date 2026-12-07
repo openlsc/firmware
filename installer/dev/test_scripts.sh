@@ -191,6 +191,37 @@ check "solar features: image main.sh imports all" "[ \"\$(solar_features $T/main
 printf 'if [ -f $P/wifi.env ]\nif [ -f $P/mqtt.env ]\n' > "$T"/old-main.sh
 check "solar features: older main.sh, wifi and mqtt only" "[ \"\$(solar_features $T/old-main.sh $SALL)\" = wifi,mqtt ]"
 
+# ---------------- facts (indoor_facts) per card kind ----------------
+# facts CASE_DIR [ROOT]: indoor_facts into CASE_DIR/inst/info against the case's fake flash (ROOT: the running firmware)
+facts() {
+  ( set +e; MTD=$1/mtd; DEV=$1/dev; DROP=/dev/null; CARDLOG=; INST_ROOT=${2:-$1/noroot}; INST_CFG=$1/cfg
+    indoor_facts "$1"/inst/info "$1"/card 02:00:00:5e:10:02 ) > /dev/null 2>&1
+}
+fk() { kv "$1"/inst/info "$2"; }
+mkours() { mkdir -p "$1"/usr/sbin; printf '#!/bin/sh\n' > "$1"/usr/sbin/openlsc_net.sh; chmod 755 "$1"/usr/sbin/openlsc_net.sh; }
+setcard() {  # setcard CASE_DIR KIND: the card's payload facts say CARD=KIND (no image, no features, as build-card.py writes)
+  F=$1/card/installer/payload/indoor/facts
+  awk -v k="$2" 'BEGIN { print "CARD=" k } !/^(IMAGE_MD5|FLASH_TOOL_MD5|features)=/ { print } END { print "features=" }' "$F" > "$F".new && mv "$F".new "$F"
+}
+D=$T/facts1; indoor_setup "$D" good; facts "$D"
+check "facts: install card on stock: card=install, mode=stock, label, features" "[ \"\$(fk $D card)\" = install ] && [ \"\$(fk $D mode)\" = stock ] && [ \"\$(fk $D firmware)\" = 'stock (test stock)' ] && [ \"\$(fk $D features)\" = wifi,hostname,mqtt,ntp,rtsp,md,person ]"
+D=$T/facts2; indoor_setup "$D" good; setcard "$D" backup; facts "$D"
+check "facts: backup card on stock: backup only (mode=blocked), firmware named, no problem, no features" "[ \"\$(fk $D card)\" = backup ] && [ \"\$(fk $D mode)\" = blocked ] && [ \"\$(fk $D running)\" = stock ] && [ \"\$(fk $D firmware)\" = 'stock (test stock)' ] && [ -z \"\$(fk $D problem)\" ] && [ -z \"\$(fk $D features)\" ]"
+sums=$(cat "$D"/dev/mtdblock* | md5sum)
+INST_MTD=$D/mtd INST_DEV=$D/dev INST_DROP=/dev/null INST_CARD=$D/card sh "$D"/inst/scripts/backup-only.sh "$D"/inst > "$D"/out.log 2>&1
+check "backup card: complete backup, flash, settings and hooks untouched" "[ -f $D/card/backup/indoor-0200005e1002/MD5SUMS ] && [ \"\$(cat $D/dev/mtdblock* | md5sum)\" = \"$sums\" ] && [ -z \"\$(ls $D/cfg)\" ] && [ -e $D/card/_ht_ap_mode.conf ] && [ -e $D/card/hostapd ]"
+check "backup card: INFO.txt names the card and the camera" "awk '/^card=backup$/{a=1} /^mac=02:00:00:5e:10:02$/{b=1} END{exit !(a&&b)}' $D/card/backup/indoor-0200005e1002/INFO.txt"
+D=$T/facts3; indoor_setup "$D" good; setcard "$D" backup; mkpart "$D"/dev/mtdblock7 64; mkours "$D"/root; facts "$D" "$D"/root
+check "facts: backup card on OpenLSC: backup only, firmware OpenLSC" "[ \"\$(fk $D mode)\" = blocked ] && [ \"\$(fk $D running)\" = ours ] && [ \"\$(fk $D firmware)\" = OpenLSC ]"
+D=$T/facts4; indoor_setup "$D" good; setcard "$D" backup; mkpart "$D"/dev/mtdblock7 64; facts "$D"
+check "facts: backup card on unknown firmware: backup only, no problem text" "[ \"\$(fk $D mode)\" = blocked ] && [ \"\$(fk $D running)\" = unknown ] && [ -z \"\$(fk $D problem)\" ]"
+D=$T/facts5; indoor_setup "$D" good; mkpart "$D"/dev/mtdblock7 64; facts "$D"
+check "facts: install card on unknown firmware: blocked with the problem text" "[ \"\$(fk $D mode)\" = blocked ] && awk '/^problem=This firmware is neither/{f=1} END{exit !f}' $D/inst/info"
+D=$T/facts6; indoor_setup "$D" good; mkpart "$D"/dev/mtdblock7 64; mkours "$D"/root; mkdir -p "$D"/cfg/openlsc; echo garage > "$D"/cfg/openlsc/hostname; facts "$D" "$D"/root
+check "facts: install card on OpenLSC: settings only, hostname shown" "[ \"\$(fk $D mode)\" = ours ] && [ \"\$(fk $D hostname)\" = garage ] && [ \"\$(fk $D features)\" = wifi ]"
+D=$T/facts7; indoor_setup "$D" good; awk '$4 == "\"APP\"" { $2 = "00400000" } { print }' "$D"/mtd > "$D"/mtd.new && mv "$D"/mtd.new "$D"/mtd; facts "$D"
+check "facts: unexpected partition table: blocked with the problem text" "[ \"\$(fk $D mode)\" = blocked ] && awk '/^problem=Unexpected partition table/{f=1} END{exit !f}' $D/inst/info"
+
 # ---------------- solar ----------------
 solar_setup() {   # $1 = case dir; $2 = good|bad write
   D=$1; rm -rf "$D"; mkdir -p "$D"/dev "$D"/card/installer/payload/solar "$D"/card/test_shell "$D"/inst/bin

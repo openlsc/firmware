@@ -33,11 +33,13 @@ if wget -qO- --post-data 'wifi_ssid=Home&confirm=1' --header 'Content-Type: appl
 D2=$(mktemp -d)
 printf 'model=indoor\nmac=02:00:00:5e:10:03\nmode=blocked\nfirmware=unknown\nfeatures=wifi\n' > "$D2/info"
 printf 'echo backup-ran\nexit 0\n' > "$D2/backup.sh"
-printf 'echo install-ran\nexit 0\n' > "$D2/install.sh"
 $CMD -d "$D2" -p 18081 &
 PID2=$!
 trap 'kill $PID $PID2 2>/dev/null; rm -rf "$D" "$D2"' EXIT
 i=0; until wget -qO- http://127.0.0.1:18081/api/info > /dev/null 2>&1; do i=$((i+1)); [ $i -lt 50 ] || exit 1; sleep 0.2; done
+# no install.sh in the directory (backup card, unknown firmware): the install is refused, nothing starts
+if wget -qO- --post-data 'confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18081/api/install 2>/dev/null; then echo "install accepted without install.sh"; exit 1; fi
+wget -qO- http://127.0.0.1:18081/api/status | grep -q '"started":false'
 if wget -qO- --post-data 'x=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18081/api/backup 2>/dev/null; then echo "backup without confirm"; exit 1; fi
 wget -qO- --post-data 'confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18081/api/backup | grep -q started
 i=0; until wget -qO- http://127.0.0.1:18081/api/status | grep -q '"exit":0'; do i=$((i+1)); [ $i -lt 50 ] || exit 1; sleep 0.2; done

@@ -92,7 +92,9 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:.8em;max-height:50vh;ov
 </form>
 
 <section id="bk" hidden><h2>Back up this camera's flash</h2>
+ <p id="bkonly" hidden><strong>This card only makes a backup.</strong> It does not install anything.</p>
  <p>The camera copies every flash partition to this card, reads each one twice and compares the reads. Nothing is written to the camera and it keeps running. Takes a few minutes; afterwards the copy is in <code>backup/</code> on the card.</p>
+ <p id="bknext" hidden>When it is done: power the camera off, take the card out and put it in your computer. Copy the folder <code>backup</code> from the card to a safe place, and keep a second copy. Never share it: it holds your Wi-Fi password and the camera's own keys.</p>
  <label class="check"><input type="checkbox" id="bkconfirm"> <span>Copy the flash to the card</span></label>
  <button id="bkgo" type="button" style="margin-top:12px" disabled>Back up</button>
  <p class="warn" id="bkerr" hidden></p>
@@ -118,11 +120,13 @@ async function load(){
   let r;
   try{r=await fetch('/api/info',{cache:'no-store'});info=await r.json()}catch(e){$('facts').textContent='The camera does not answer.';return}
   const model={indoor:'LSC 3215672',solar:'LSC 3225730 (solar)'}[info.model]||info.model||'unknown camera';
-  $('title').textContent='Set up '+model;
+  const bkcard=info.card==='backup';
+  $('title').textContent=(bkcard?'Back up ':'Set up ')+model;
   const bits=[info.mac&&'MAC '+info.mac, info.firmware&&'firmware: '+info.firmware, info.battery&&'battery '+info.battery+' %', info.aic&&'Wi-Fi chip: '+info.aic];
   $('facts').textContent=bits.filter(Boolean).join(' · ');
   if(info.problem){$('problem').textContent=info.problem;$('problem').hidden=false}
   if(info.started){progress(info.job);return}
+  if(bkcard){$('bkonly').hidden=false;$('bknext').hidden=false}
   if(info.mode==='blocked'){$('bk').hidden=false;return}
   const dl=$('ssids');(info.scan||[]).forEach(s=>{const o=document.createElement('option');o.value=s.ssid;o.label=s.rssi?s.ssid+' ('+s.rssi+')':s.ssid;dl.appendChild(o)});
   if(info.hostname)$('hostname').value=info.hostname;
@@ -166,7 +170,10 @@ async function progress(job){
       const r=await fetch('/api/status',{cache:'no-store'});const s=await r.json();misses=0;
       $('log').textContent=s.log;$('log').scrollTop=1e9;
       if(s.exit!==null){
-        if(bk){$('ptitle').textContent=s.exit===0?'Backup done — power the camera off and take the card out':'Backup stopped (code '+s.exit+')';return}
+        if(bk){
+          $('ptitle').textContent=s.exit===0?'Backup done — power the camera off and take the card out':'Backup stopped (code '+s.exit+')';
+          $('pnote').textContent=s.exit===0?'Then put the card in your computer and copy the folder backup to a safe place (two copies). Nothing was written to the camera.':'Nothing was written to the camera. The log above says what went wrong; installer/log/ on the card has it too.';
+          return}
         $('ptitle').textContent=s.exit===0?'Done — the camera restarts now':'Stopped (code '+s.exit+')';
         return;
       }

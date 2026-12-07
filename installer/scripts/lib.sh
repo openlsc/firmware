@@ -80,6 +80,50 @@ backup_dir() {
   echo "$_d"
 }
 
+# indoor_facts OUT CARD MAC: the facts setupd shows for the indoor camera, as key=value lines in OUT: model, mac, card
+# (the card's kind from its payload facts: install, backup), running (stock, ours, unknown), mode (what the card does:
+# stock = install, ours = settings only, blocked = backup only), firmware (label), problem, features, confdir, hostname.
+# INST_ROOT and INST_CFG point the tests at a fake root.
+indoor_facts() {
+  _o=$1; _F=$2/installer/payload/indoor/facts
+  _card=$(kv "$_F" CARD); [ -n "$_card" ] || _card=install
+  { echo "model=indoor"; echo "mac=$3"; echo "card=$_card"; } > "$_o"
+  _run=unknown
+  if [ "$(part APP 00500000)" != 7 ]; then
+    echo "problem=Unexpected partition table: APP is not mtd7 of 5 MiB. Nothing will be written." >> "$_o"
+    log "APP partition not found as mtd7 of 0x500000"
+  else
+    _cur=$(flash_md5 7); _img=$(kv "$_F" IMAGE_MD5)
+    _sl=; [ -z "$_cur" ] || _sl=$(kv "$_F" STOCK_"$_cur")
+    if [ -n "$_sl" ]; then
+      _run=stock; _fw="stock ($_sl)"
+    elif { [ -n "$_img" ] && [ "$_cur" = "$_img" ]; } || [ -x "${INST_ROOT:-}"/usr/sbin/openlsc_net.sh ] || [ -x "${INST_ROOT:-}"/usr/sbin/akam_net.sh ]; then
+      _run=ours; _fw="OpenLSC"     # akam_net.sh: an Akam image (for Akam installs), settings only as for ours
+    else
+      _fw="unknown ($_cur)"
+      [ "$_card" != install ] || echo "problem=This firmware is neither the known stock image nor ours, so it will not be replaced. You can copy the whole flash to this card for study." >> "$_o"
+    fi
+    log "APP md5 $_cur: $_run"
+    echo "firmware=$_fw" >> "$_o"
+  fi
+  echo "running=$_run" >> "$_o"
+  # The backup card offers the backup only, whatever runs.
+  _mode=blocked
+  [ "$_card" != install ] || [ "$_run" = unknown ] || _mode=$_run
+  echo "mode=$_mode" >> "$_o"
+  # Stock: everything the image on the card supports. Ours (settings only): what the running firmware can read.
+  _feat=; [ "$_mode" = blocked ] || _feat=$(kv "$_F" features)
+  if [ "$_mode" = ours ]; then _feat=$(indoor_features "${INST_ROOT:-}" "$_feat"); log "running firmware supports: $_feat"; fi
+  echo "features=$_feat" >> "$_o"
+  # Where the running firmware reads its settings: an Akam image (only the akam_ helpers, for Akam installs) reads
+  # /etc/config/akam; OpenLSC, and the image a stock camera gets, /etc/config/openlsc.
+  _cd=openlsc
+  if [ "$_run" = ours ] && [ ! -e "${INST_ROOT:-}"/usr/sbin/openlsc_net.sh ] && [ -e "${INST_ROOT:-}"/usr/sbin/akam_net.sh ]; then _cd=akam; fi
+  echo "confdir=$_cd" >> "$_o"
+  _h=$(cat "${INST_CFG:-/etc/config}"/$_cd/hostname 2>/dev/null) || _h=$(cat "${INST_CFG:-/etc/config}"/akam/hostname 2>/dev/null) || _h=
+  [ -z "$_h" ] || echo "hostname=$_h" >> "$_o"
+}
+
 # --- what the running firmware supports (settings-only mode). Each feature is offered only when the camera's own
 # firmware has the piece that reads that setting; the result is limited to the card's list for the model. ---
 # has_str FILE STRING: FILE (text or binary) contains STRING.

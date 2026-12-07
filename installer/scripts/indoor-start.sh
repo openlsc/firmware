@@ -68,12 +68,10 @@ EOF
 fi
 udhcpd $I/udhcpd.conf && log "udhcpd on wlan0 172.14.10.100-150"
 
-# Only the install card installs: setupd refuses POST /api/install without install.sh.
+# Only the install card installs: setupd refuses POST /api/install without install.sh. A restore card writes nothing
+# from here (the boot loader did, at power-on): its page only shows the facts above.
 [ "$card" != install ] || cp $I/scripts/install-indoor.sh $I/install.sh
 cp $I/scripts/backup-only.sh $I/backup.sh
-# Only when the facts offer it (OpenLSC running, a complete backup of this camera on the card): setupd refuses
-# POST /api/restore without restore.sh.
-[ -z "$(kv $DIR/info restore)" ] || cp $I/scripts/restore-indoor.sh $I/restore.sh
 export INST_CARD="$CARD"
 $I/bin/setupd -d $DIR -p 80 >> /tmp/inst-setupd.log 2>&1 &
 log "setupd started: http://172.14.10.1/"

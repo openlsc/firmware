@@ -30,8 +30,15 @@ OpenLSC no longer has). The development history is in the git log.
 - The hostname field follows the camera's own rule (not ending with `-`, not only digits) instead of accepting names the
   camera then replaced.
 - The indoor form no longer offers person detection (the indoor image has no NPU helper yet).
-- The restore card no longer writes CONFIG underneath a mounted, writable /etc/config: when it cannot be unmounted or
-  made read-only, only the original APP is written and the owner is told.
+- The restore card now uses the camera boot loader's own card recovery: the card carries the original APP
+  (`usr.sqsh4`) and `ht_recover_fw.conf`, and U-Boot writes the APP at power-on, before anything in the flash runs
+  ([docs/manual/flash-and-restore.md](docs/manual/flash-and-restore.md#card-recovery-by-the-boot-loader)). The card's
+  setup page only reads the flash back and says whether it matches the backup. Worked once on a 3215672.3.
+- The Linux-side restore is removed: `restore-indoor.sh`, the setup page's "Restore the original firmware" and
+  `POST /api/restore` are gone. A write from the running camera had hung once and left an APP half-written. The install
+  card no longer offers a way back to stock on its page.
+- The restore card no longer restores CONFIG and no longer carries the backup folder (no settings, no Wi-Fi password,
+  no keys on the card). After a restore the camera is set up again in its original app.
 
 ### Fixed
 

@@ -9,6 +9,8 @@
 #
 # BACKUP_DIR is the folder the backup card wrote (backup/indoor-<mac>/ on the card, copied to the computer). install
 # also takes a UART backup (mtdblock0.bin ... mtdblock7.bin); restore needs the card's backup (MD5SUMS, the MAC).
+# The restore card holds the camera's original firmware (APP) only, which the camera's boot loader writes back at
+# power-on (docs/manual/flash-and-restore.md); the backup folder itself is not put on the card.
 # install checks the backup, builds the firmware from it (tools/build/bootstrap.sh when needed, make,
 # firmware/board/av130/build_firmware.sh), the installer programs when missing or older than their sources
 # (installer/dev/container-build.sh, installer/hostapd/build.sh), then the card (installer/build-card.py).
@@ -211,9 +213,8 @@ case $KIND in
     step "Building OpenLSC from your backup (the first time downloads the toolchain)" firmware.log \
       dev "$BOOT && make -C firmware/core -j4 ak_rtsp flash_tool && rm -rf installer/out/fw && FW_DIR=/tmp/fw bash firmware/board/av130/build_firmware.sh --backup-dir '/bk/$BNAME' $UNTESTED && mkdir -p installer/out/fw && cp /tmp/fw/ak_rtsp_firmware_* /tmp/fw/build_report.txt installer/out/fw/"
     CARDARGS="--indoor-only --indoor-stock '/bk/$BNAME/${APP##*/}' --indoor-build /src/installer/out/fw" ;;
-  restore)
-    step "Building flash_tool" flash_tool.log dev "$BOOT && make -C firmware/core flash_tool"
-    CARDARGS="--restore-only '/bk/$BNAME'" ;;
+  # restore: no firmware build and no flash_tool, the card only carries the backup's APP for the boot loader.
+  restore) CARDARGS="--restore-only '/bk/$BNAME'" ;;
   backup) CARDARGS=--backup-only ;;
 esac
 step "Building the card image" card.log dev "python3 -I installer/build-card.py --image --out '/src/installer/out/$CARD' $CARDARGS"
@@ -232,7 +233,11 @@ say "  setup Wi-Fi: $SSID"
 say "  passphrase:  $PASS"
 say "(the Wi-Fi name and passphrase are also in SETUP.txt on the card)"
 case $KIND in
-  restore) say "This card image holds your backup (Wi-Fi password, the camera's keys): never share it, delete it when done." ;;
+  restore)
+    say "This card image holds your camera's original firmware and nothing personal (no settings, no Wi-Fi password)."
+    say "It is the vendor's firmware: do not publish it."
+    say "The card writes ANY indoor camera it is put in at power-on, without asking: use it only in the camera the"
+    say "backup came from. It works once; run this command again for another try." ;;
   install) say "This card image holds a firmware built from your camera's own files: never share it." ;;
 esac
 say ""

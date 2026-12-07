@@ -7,8 +7,6 @@
  *             scan           optional, "ssid<TAB>rssi" lines from a Wi-Fi scan before the AP came up
  *             install.sh     run as "sh install.sh DIR" once the form is accepted (absent: POST /api/install refused)
  *             backup.sh      run as "sh backup.sh DIR" for a flash backup without install (POST /api/backup)
- *             restore.sh     optional, run as "sh restore.sh DIR" to write the original firmware back (POST /api/restore,
- *                            refused without the file)
  * and receives answers, install.log. Nothing secret is ever logged by setupd. */
 #include <arpa/inet.h>
 #include <errno.h>
@@ -32,7 +30,7 @@ static const char *g_dir = ".";
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pid_t g_pid;          /* install job, 0 = none started */
 static int g_exit = -1;      /* exit status once finished */
-static const char *g_job = ""; /* "install", "backup" or "restore" */
+static const char *g_job = ""; /* "install" or "backup" */
 
 /* ---- small helpers ---- */
 
@@ -140,7 +138,7 @@ static void start_job(http_resp_t *r, const char *name)
         return;
     }
     g_pid = pid;
-    g_job = !strcmp(name, "backup.sh") ? "backup" : !strcmp(name, "restore.sh") ? "restore" : "install";
+    g_job = !strcmp(name, "backup.sh") ? "backup" : "install";
     pthread_mutex_unlock(&g_lock);
     send_msg(r, 202, "ok", "started");
 }
@@ -245,11 +243,11 @@ static void h_install(const http_req_t *q, http_resp_t *r, void *u)
 }
 
 /* Flash backup only: no settings, no writes to the camera. Allowed in every mode; the page offers it when the
- * firmware is unknown and on the backup card. The body must carry confirm=1 like the install form. With u set it serves
- * POST /api/restore the same way, running u ("restore.sh") instead. */
+ * firmware is unknown and on the backup card. The body must carry confirm=1 like the install form. */
 static void h_backup(const http_req_t *q, http_resp_t *r, void *u)
 {
-    const char *script = u ? (const char *)u : "backup.sh";
+    (void)u;
+    const char *script = "backup.sh";
     form_t fm;
     if (!have_script(script)) {
         send_msg(r, 409, "error", "this card cannot do that on this camera");
@@ -342,8 +340,6 @@ int main(int argc, char **argv)
     http_srv_route("/api/info", HTTP_M_GET, h_info, NULL);
     http_srv_route("/api/install", HTTP_M_POST, h_install, NULL);
     http_srv_route("/api/backup", HTTP_M_POST, h_backup, NULL);
-    /* Back to the original firmware: same confirm rule as the backup; restore.sh is there only when the facts offer it. */
-    http_srv_route("/api/restore", HTTP_M_POST, h_backup, (void *)"restore.sh");
     http_srv_route("/api/status", HTTP_M_GET, h_status, NULL);
     if (http_srv_start(port)) {
         fprintf(stderr, "setupd: cannot listen on port %d: %s\n", port, strerror(errno));

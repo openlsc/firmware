@@ -3,8 +3,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Camera setup</title>
 <style>
-:root{color-scheme:light dark;--fg:#1d1d1f;--bg:#f5f5f7;--card:#fff;--mute:#6e6e73;--acc:#0a66c2;--bad:#b3261e;--line:#d2d2d7}
-@media (prefers-color-scheme:dark){:root{--fg:#f5f5f7;--bg:#111;--card:#1c1c1e;--mute:#a1a1a6;--acc:#4ea1ff;--bad:#ff6b5e;--line:#3a3a3c}}
+:root{color-scheme:light dark;--fg:#1d1d1f;--bg:#f5f5f7;--card:#fff;--mute:#6e6e73;--acc:#0a66c2;--bad:#b3261e;--good:#1a7f37;--line:#d2d2d7}
+@media (prefers-color-scheme:dark){:root{--fg:#f5f5f7;--bg:#111;--card:#1c1c1e;--mute:#a1a1a6;--acc:#4ea1ff;--bad:#ff6b5e;--good:#4cc267;--line:#3a3a3c}}
 *{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,-apple-system,sans-serif;color:var(--fg);background:var(--bg)}
 main{max-width:560px;margin:0 auto;padding:16px}
 h1{font-size:1.4em;margin:8px 0 4px}h2{font-size:1.05em;margin:0 0 8px}
@@ -15,7 +15,7 @@ input[type=text],input[type=password],input[type=number],select{width:100%;paddi
 .row{display:flex;gap:10px}.row>div{flex:1}
 .check{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;color:var(--fg)}
 .check input{margin-top:4px}
-.warn{color:var(--bad)}.hint{color:var(--mute);font-size:.88em;margin:6px 0 0}
+.warn{color:var(--bad)}.good{color:var(--good)}.hint{color:var(--mute);font-size:.88em;margin:6px 0 0}
 button{width:100%;padding:12px;font:inherit;font-weight:600;color:#fff;background:var(--acc);border:0;border-radius:10px}
 button:disabled{opacity:.5}
 pre{white-space:pre-wrap;word-break:break-word;font-size:.8em;max-height:50vh;overflow:auto;margin:0}
@@ -100,12 +100,14 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:.8em;max-height:50vh;ov
  <p class="warn" id="bkerr" hidden></p>
 </section>
 
-<section id="rs" hidden><h2>Restore the original firmware</h2>
- <p>This card holds a complete backup of this camera made on its original firmware: <code id="rsname"></code> (<span id="rsfw"></span>).</p>
- <p>The camera writes two partitions back from that backup: its original firmware (APP) and its original settings (CONFIG). It checks each one by reading it back, then restarts with the original firmware. The OpenLSC settings are gone afterwards; the other partitions are never written. If a write does not check out, the camera puts back what it had and does not restart. Takes a few minutes: keep the camera powered.</p>
- <label class="check"><input type="checkbox" id="rsconfirm"> <span>Write the original firmware back and restart</span></label>
- <button id="rsgo" type="button" style="margin-top:12px" disabled>Restore the original firmware</button>
- <p class="warn" id="rserr" hidden></p>
+<section id="rsok" hidden><h2 class="good">The original firmware is back</h2>
+ <p>The camera's boot loader wrote the original firmware from this card when the camera was powered on. This page read the firmware back from the flash: it matches the backup this card was made from.</p>
+ <p class="warn" id="rswarn" hidden></p>
+ <p>Power the camera off and take the card out. The settings were not restored: set the camera up again in its original app (if the app does not find it, reset the camera with its button first).</p>
+</section>
+
+<section id="rsno" hidden><h2>Restore card</h2>
+ <p>This card restores the original firmware when the camera is powered on: the boot loader writes it, before anything else starts. This page only checks the result and writes nothing.</p>
 </section>
 
 <section id="progress" hidden><h2 id="ptitle">Installing…</h2>
@@ -134,8 +136,10 @@ async function load(){
   $('facts').textContent=bits.filter(Boolean).join(' · ');
   if(info.problem){$('problem').textContent=info.problem;$('problem').hidden=false}
   if(info.started){progress(info.job);return}
-  if(info.restore){$('rsname').textContent=info.restore;$('rsfw').textContent=info.restore_firmware||'stock';$('rs').hidden=false}
-  if(rscard)return;
+  if(rscard){
+    if(info.restored==='1'){$('rsok').hidden=false;if(info.warning){$('rswarn').textContent=info.warning;$('rswarn').hidden=false}}
+    else $('rsno').hidden=false;
+    return}
   if(bkcard){$('bkonly').hidden=false;$('bknext').hidden=false}
   if(info.mode==='blocked'){$('bk').hidden=false;return}
   const dl=$('ssids');(info.scan||[]).forEach(s=>{const o=document.createElement('option');o.value=s.ssid;o.label=s.rssi?s.ssid+' ('+s.rssi+')':s.ssid;dl.appendChild(o)});
@@ -162,15 +166,6 @@ $('f').addEventListener('submit',async ev=>{
   }catch(e){$('err').textContent=e.message;$('err').hidden=false;$('go').disabled=false}
 });
 $('bkconfirm').addEventListener('change',()=>{$('bkgo').disabled=!$('bkconfirm').checked});
-$('rsconfirm').addEventListener('change',()=>{$('rsgo').disabled=!$('rsconfirm').checked});
-$('rsgo').addEventListener('click',async()=>{
-  $('rserr').hidden=true;$('rsgo').disabled=true;
-  try{
-    const r=await fetch('/api/restore',{method:'POST',body:new URLSearchParams({confirm:'1'})});const j=await r.json();
-    if(!r.ok){throw new Error(j.error||('HTTP '+r.status))}
-    progress('restore');
-  }catch(e){$('rserr').textContent=e.message;$('rserr').hidden=false;$('rsgo').disabled=false}
-});
 $('bkgo').addEventListener('click',async()=>{
   $('bkerr').hidden=true;$('bkgo').disabled=true;
   try{
@@ -181,10 +176,9 @@ $('bkgo').addEventListener('click',async()=>{
 });
 let misses=0;
 async function progress(job){
-  const bk=job==='backup',rs=job==='restore';
-  $('f').hidden=true;$('bk').hidden=true;$('rs').hidden=true;$('progress').hidden=false;
+  const bk=job==='backup';
+  $('f').hidden=true;$('bk').hidden=true;$('progress').hidden=false;
   if(bk){$('ptitle').textContent='Backing up…';$('pnote').textContent='Keep the camera powered. Do not remove the card.'}
-  if(rs){$('ptitle').textContent='Restoring the original firmware…';$('pnote').textContent='Keep the camera powered. Do not remove the card.'}
   for(;;){
     try{
       const r=await fetch('/api/status',{cache:'no-store'});const s=await r.json();misses=0;
@@ -193,10 +187,6 @@ async function progress(job){
         if(bk){
           $('ptitle').textContent=s.exit===0?'Backup done — power the camera off and take the card out':'Backup stopped (code '+s.exit+')';
           $('pnote').textContent=s.exit===0?'Then put the card in your computer and copy the folder backup to a safe place (two copies). Nothing was written to the camera.':'Nothing was written to the camera. The log above says what went wrong; installer/log/ on the card has it too.';
-          return}
-        if(rs){
-          $('ptitle').textContent=s.exit===0?'Done — the camera restarts with its original firmware':'Restore stopped (code '+s.exit+')';
-          $('pnote').textContent=s.exit===0?'Take the card out once the camera runs again.':'Keep the camera powered and read the last lines of the log: they say what the camera holds now and what to do.';
           return}
         $('ptitle').textContent=s.exit===0?'Done — the camera restarts now':'Stopped (code '+s.exit+')';
         return;

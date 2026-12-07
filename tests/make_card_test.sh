@@ -176,8 +176,11 @@ check "install from a UART backup (mtdblock*.bin): uses mtdblock7.bin" bash -c "
 echo "== restore card"
 mc r1 restore "$BK"
 check "restore: status 0" test "$RC" = 0 || cat "$W/r1.out"
-check "  flash_tool built, card --restore-only /bk/<name>" bash -c "grep -q 'make -C firmware/core flash_tool' '$FAKE_LOG' && grep -q \"openlsc-restore-card.img.xz' --restore-only '/bk/indoor-0200005e1002'\" '$FAKE_LOG'"
-check "  warns that the image holds the backup" grep -q 'holds your backup' "$W/r1.out"
+check "  card --restore-only /bk/<name>" bash -c "grep -q \"openlsc-restore-card.img.xz' --restore-only '/bk/indoor-0200005e1002'\" '$FAKE_LOG'"
+check "  no firmware build, no flash_tool build" bash -c "! grep -q -e build_firmware -e 'make -C firmware/core' -e bootstrap.sh '$FAKE_LOG'"
+check "  the copy of the backup is removed afterwards" bash -c "[ ! -e '$R/installer/out/.backup' ]"
+r1_says() { has r1 "holds your camera's original firmware and nothing personal" && has r1 'do not publish it' && has r1 'ANY indoor camera' && has r1 'works once'; }
+check "  says: original firmware only, do not publish, writes any indoor camera, works once" r1_says
 cp -a "$BK" "$W/backups/renamed"; rm "$W/backups/renamed/INFO.txt"
 mc r2 restore "$W/backups/renamed"
 check "restore: renamed folder without INFO.txt: status 4" bash -c "[ $RC = 4 ] && grep -q 'cannot tell which camera' '$W/r2.out'"

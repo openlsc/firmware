@@ -21,9 +21,9 @@ Status: this file is a list of gaps, not a promise or a schedule.
 | Pri | Gap | Detail |
 |---|---|---|
 | P0 | No bootloader or U-Boot recovery path | Only APP is rewritten. A damaged bootloader, kernel or flash needs an external SPI programmer or UART work; nothing in OpenLSC rebuilds or restores UBOOT, KERNEL, ROOTFS or DTB |
-| P0 | Restore to stock never rehearsed | `restore.sh` (indoor) has never run on a camera; a return to stock from the installer card is planned |
-| P1 | A flash from the running camera (network update or maintenance telnet) can only be recovered by UART if interrupted half way | By design; a UART adapter should be at hand for the first flash |
-| P1 | Installer card not proven end to end | Only the indoor access point ran on hardware (a stock 3215672.2); see `installer/README.md` |
+| P0 | Restore to stock barely rehearsed | The restore card (the boot loader's card recovery) worked once on a 3215672.3; not tried on a broken APP or on a 3215672.2. `restore.sh` (indoor, UART) has never run on a camera |
+| P1 | A flash from the running camera (network update or maintenance telnet) that is interrupted half way needs the restore card or UART | The boot loader's card recovery was run once on a 3215672.3 and never on a broken APP; keep a UART adapter at hand for the first flash |
+| P1 | Installer card proven on one camera only | Backup and install cards ran on one 3215672.3; the boot loader's card recovery ran there once; the solar path and the 3215672.2 are open; see `installer/README.md` |
 | P2 | SD firmware update is unsigned | With the maintenance flag on a card, any `*.bin` flashes the camera. Accepted as physical access; no in-camera signature check is planned |
 | P2 | Secrets in backups | The CONFIG dump holds the Wi-Fi password, the stream hash and the clear-text copy of the stream password. Backups are private by permissions only |
 

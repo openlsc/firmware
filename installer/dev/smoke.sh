@@ -39,8 +39,10 @@ trap 'kill $PID $PID2 2>/dev/null; rm -rf "$D" "$D2"' EXIT
 i=0; until wget -qO- http://127.0.0.1:18081/api/info > /dev/null 2>&1; do i=$((i+1)); [ $i -lt 50 ] || exit 1; sleep 0.2; done
 # no install.sh in the directory (backup card, unknown firmware): the install is refused, nothing starts
 if wget -qO- --post-data 'confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18081/api/install 2>/dev/null; then echo "install accepted without install.sh"; exit 1; fi
-# no restore.sh (the facts offer no restore): refused, nothing starts
-if wget -qO- --post-data 'confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18081/api/restore 2>/dev/null; then echo "restore accepted without restore.sh"; exit 1; fi
+# there is no restore job any more (the restore card is written by the boot loader): even with a restore.sh in the
+# directory POST /api/restore is refused and nothing starts
+printf 'echo restore-ran\nexit 0\n' > "$D2/restore.sh"
+if wget -qO- --post-data 'confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18081/api/restore 2>/dev/null; then echo "POST /api/restore accepted"; exit 1; fi
 wget -qO- http://127.0.0.1:18081/api/status | grep -q '"started":false'
 if wget -qO- --post-data 'x=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18081/api/backup 2>/dev/null; then echo "backup without confirm"; exit 1; fi
 wget -qO- --post-data 'confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18081/api/backup | grep -q started
@@ -48,19 +50,18 @@ i=0; until wget -qO- http://127.0.0.1:18081/api/status | grep -q '"exit":0'; do 
 wget -qO- http://127.0.0.1:18081/api/status | grep -q '"job":"backup"' && wget -qO- http://127.0.0.1:18081/api/status | grep -q backup-ran
 wget -qO- http://127.0.0.1:18081/api/info | grep -q '"job":"backup"'
 if wget -qO- --post-data 'confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18081/api/backup 2>/dev/null; then echo "second job accepted"; exit 1; fi
-# restore job on a third instance (OpenLSC running, a backup of this camera on the card): confirm, restore.sh, job=restore
+# a restore card's facts reach the page as they are (restored, warning); the page has no restore job
 D3=$(mktemp -d)
-printf 'model=indoor\nmac=02:00:00:5e:10:04\ncard=restore\nrunning=ours\nmode=blocked\nfirmware=OpenLSC\nfeatures=\nrestore=indoor-0200005e1004\n' > "$D3/info"
-printf 'echo restore-ran\nexit 0\n' > "$D3/restore.sh"
+printf 'model=indoor\nmac=02:00:00:5e:10:04\ncard=restore\nfirmware=stock (test)\nrunning=stock\nmode=blocked\nfeatures=\nrestored=1\nwarning=This card was made for another camera\n' > "$D3/info"
 printf 'echo backup-ran\nexit 0\n' > "$D3/backup.sh"
 $CMD -d "$D3" -p 18082 &
 PID3=$!
 trap 'kill $PID $PID2 $PID3 2>/dev/null; rm -rf "$D" "$D2" "$D3"' EXIT
-i=0; until wget -qO- http://127.0.0.1:18082/api/info > /dev/null 2>&1; do i=$((i+1)); [ $i -lt 50 ] || exit 1; sleep 0.2; done
-wget -qO- http://127.0.0.1:18082/api/info | grep -q '"restore":"indoor-0200005e1004"'
-if wget -qO- --post-data 'x=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18082/api/restore 2>/dev/null; then echo "restore without confirm"; exit 1; fi
-wget -qO- --post-data 'confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18082/api/restore | grep -q started
-i=0; until wget -qO- http://127.0.0.1:18082/api/status | grep -q '"exit":0'; do i=$((i+1)); [ $i -lt 50 ] || exit 1; sleep 0.2; done
-wget -qO- http://127.0.0.1:18082/api/status | grep -q '"job":"restore"' && wget -qO- http://127.0.0.1:18082/api/status | grep -q restore-ran
-if wget -qO- --post-data 'confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18082/api/backup 2>/dev/null; then echo "second job accepted"; exit 1; fi
+i=0; until wget -qO- http://127.0.0.1:18082/api/info > "$D3/out.json" 2>/dev/null; do i=$((i+1)); [ $i -lt 50 ] || exit 1; sleep 0.2; done
+{ grep -q '"card":"restore"' "$D3/out.json" && grep -q '"restored":"1"' "$D3/out.json" && grep -q '"warning":"This card was made for another camera"' "$D3/out.json"; } || { cat "$D3/out.json"; exit 1; }
+if wget -qO- --post-data 'confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18082/api/restore 2>/dev/null; then echo "POST /api/restore accepted on a restore card"; exit 1; fi
+wget -qO- http://127.0.0.1:18082/api/status | grep -q '"started":false'
+wget -qO- http://127.0.0.1:18082/ > "$D3/page.html"
+if grep -q -e '/api/restore' -e 'rsgo' "$D3/page.html"; then echo "the page still has a restore button"; exit 1; fi
+grep -q 'id="rsok"' "$D3/page.html"
 echo "smoke ok: $CMD"

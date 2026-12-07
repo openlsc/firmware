@@ -13,17 +13,24 @@ no image, no stock APP needed to build it, nothing written to the camera. It is 
 camera's card path needs `hbfeed` and `osl` from a firmware build and its access point is not proven on hardware, so
 the backup card carries no solar hook.
 
-**Back to the original firmware (indoor).** On a camera that runs OpenLSC (the card's `OPENLSC_MAINTENANCE` lets the
-hook run, as for settings), the page offers "Restore the original firmware" when the card holds a complete backup of
-this camera made on its original firmware (`lib.sh` `backup_check`: `MD5SUMS` lists every partition and every file
-matches, the MAC in `INFO.txt` or the folder name `indoor-<mac>` is this camera's, model indoor, the APP one of the
-stock digests in the payload facts; that list is never empty, so a backup of another stock firmware needs the UART
-route). `restore-indoor.sh` writes back only APP (mtd7) and CONFIG (mtd6) with `flash_tool` and a read-back check,
-never UBOOT, ENV, ENVBK, DTB, KERNEL or ROOTFS. It keeps the running APP and CONFIG in RAM first: when the original APP
-does not verify (3 tries) it writes OpenLSC back, when the original CONFIG does not verify it writes the previous CONFIG
-back, and after any failed write it neither disarms the card nor restarts. Once both verify it disarms the hooks and
-restarts. The **restore card** (`build-card.py --restore-only BACKUP_DIR`) carries the owner's backup folder and
-`flash_tool`, and nothing to install; the install card offers the same restore when its `backup/` holds the backup.
+**Back to the original firmware (indoor).** The **restore card** (`build-card.py --restore-only BACKUP_DIR`) uses the
+camera boot loader's own card recovery
+([how it works](../docs/manual/flash-and-restore.md#card-recovery-by-the-boot-loader)). The card root carries
+`usr.sqsh4` (the APP from the owner's backup, `mtd7-APP.bin`) and `ht_recover_fw.conf` (an 80-byte header: type 100 =
+APP only, the size, a new random version per build). At power-on, before anything in the flash runs, U-Boot reads the
+header, erases APP and writes the file. Nothing on the card writes the flash from Linux: there is no restore script,
+no `flash_tool` and no `/api/restore`. The card does not carry the backup folder: no CONFIG, no Wi-Fi password, no
+keys. `build-card.py` checks the backup folder on the computer first (`MD5SUMS` lists the 8 partitions and every file
+matches, the MAC is in `INFO.txt` or the folder name `indoor-<mac>`, model indoor, the APP is one of the pinned stock
+digests; a backup of another stock firmware needs the UART route).
+
+The card also has the hook and the setup page. Once the restored firmware runs, `indoor_facts` (`lib.sh`) reads the
+APP back and compares it with `RESTORE_MD5` from the card's facts: the page says the original firmware is back and
+matches the backup (`restored=1`), warns when the card was made for another camera (`RESTORE_MAC`), or says that the
+boot loader did not write (the camera still runs OpenLSC, or another firmware). The page of a restore card has no
+button. CONFIG is not restored: the owner sets the camera up again in the original app. The card writes any indoor
+camera it is put in at power-on, without asking. The install card no longer offers a way back to stock on its page.
+
 | | Indoor (LSC 3215672.3 and .2, AV130) | Solar (LSC 3225730, AV100) |
 |---|---|---|
 | Stock hook | `_ht_ap_mode.conf` + `hostapd` (service.sh / wifi_driver.sh ap) | `test_shell/go` (check_test_shell.sh) |
@@ -39,7 +46,7 @@ Owners build every card with one command, all steps in containers (podman or doc
 
     installer/make-card.sh backup                 # installer/out/openlsc-backup-card.img.xz (+ .sha256)
     installer/make-card.sh install BACKUP_DIR     # checks the backup, builds the firmware, setupd, hostapd and the card
-    installer/make-card.sh restore BACKUP_DIR     # restore card with this backup
+    installer/make-card.sh restore BACKUP_DIR     # restore card: the backup's APP, written back by the boot loader
 
 It builds the `openlsc-dev` image from `tools/ci/dev.Containerfile` when it is missing, builds the firmware inside the
 container (the unpacked stock APP never lands on the host disk), rebuilds setupd and hostapd only when they are missing
@@ -58,16 +65,17 @@ or older than their sources, and prints the card file, its SHA-256 and the setup
 
 Tests: `installer/dev/container-build.sh` runs them all in a throwaway alpine:3.21 container (BusyBox ash for the
 camera scripts, xxd, zig and qemu-arm come from apk; the openlsc-dev image has none of the first three): `dev/test_scripts.sh`
-(install-indoor.sh, install-solar.sh, backup-only.sh, restore-indoor.sh, the facts per card kind and the feature
-detection against fake flash partitions),
+(install-indoor.sh, install-solar.sh, backup-only.sh, the facts per card kind, a restore card's four outcomes, and the
+feature detection against fake flash partitions),
 `setupd/test/test_setupd.c` (form parsing, field validation, DHCP), and `dev/smoke.sh` against setupd built for
 the host and for ARM (under qemu-arm). It mounts the whole repository, since setupd is built with
 `firmware/core/http_srv.c` and `firmware/common/time32_shim.c` and the script tests read the solar image's main.sh.
 
 The build prints the setup network's name and passphrase (also in SETUP.txt on the card). `--out` names the image file.
 Every card says what it is in `installer/payload/indoor/facts` (`CARD=install|backup|restore`); `indoor-start.sh` reads it
-(`lib.sh` `indoor_facts`), and setupd refuses an install or a restore when the card put no `install.sh` /
-`restore.sh` in place.
+(`lib.sh` `indoor_facts`), and setupd refuses an install when the card put no `install.sh` in place. A restore card's
+facts also hold `RESTORE_MD5`, `RESTORE_MAC` and `RECOVER_VERSION` (the version in `ht_recover_fw.conf`).
+`tests/installer_card_test.sh` checks the restore card's two boot loader files field by field.
 `--indoor-stock` accepts the .3 and the .2 stock APP (both digests pinned). Inputs default to this
 repository's build outputs: the indoor image from `firmware/board/av130/build_firmware.sh`, `firmware/core/flash_tool`,
 the solar image from `firmware/board/av100/compose.py` (`build/av100/app2-candidate/`) and `dist/aux/{hbfeed,osl}`
@@ -80,8 +88,8 @@ Every input is checked against pinned digests.
 - `setupd/` static C web UI (the firmware's `firmware/core/http_srv.c`), form validation (`fields.c`), DHCP server, `ui.html`.
 - `scripts/` camera-side shell: `indoor-start.sh`/`solar-start.sh` (facts, AP, setupd) and
   `install-indoor.sh`/`install-solar.sh` (backup, settings, flash, disarm, restart), `backup-only.sh` (flash backup
-  for unknown firmware and the backup card, no writes), `restore-indoor.sh` (APP and CONFIG back from the owner's
-  backup). indoor-start.sh also leaves Wi-Fi diagnostics in `installer/log/diag/`.
+  for unknown firmware and the backup card, no writes). There is no restore script: the boot loader writes a restore
+  card's firmware. indoor-start.sh also leaves Wi-Fi diagnostics in `installer/log/diag/`.
 - `hostapd/` static hostapd build (pinned hostapd 2.11 tarball and libnl-tiny commit).
 - `card/` the hook files that go to the card root.
 - `dev/` container build, script tests with fake flash, setupd smoke test.
@@ -105,8 +113,15 @@ Not offered (yet): the camera relay identity (it goes onto the card as `openlsc/
 - Solar: battery parsing from `osl` output.
 - Indoor backup card and install card: proven on a stock LSC 3215672.3 (6.2802.78.158) on 2026-12-07: backup, second
   backup, settings, APP written and verified on the first try, OpenLSC up on Wi-Fi with the RTSP login.
-- Indoor restore: worked once on a 3215672.3 on 2026-12-07 (APP and CONFIG written back and verified, `/etc/config`
-  unmounts on OpenLSC); the page froze at step 4 because the killed video service is restarted by the stock watchdog and
-  takes the access point down, while the restore carried on. A variant that paused the service instead hung the write on
-  the same camera and left its APP broken (UART repair). The restore erases the whole APP before writing it: an
-  interrupted restore always needs UART.
+- Indoor restore card (boot loader card recovery): worked once on a 3215672.3 (U-Boot `2019.10.0-V4.0.27`) on
+  2026-12-07. The camera ran OpenLSC; after power off and on with the card the original firmware started within about
+  a minute, and the card's setup script read the APP back with the backup's md5. Afterwards `ht_recover_fw.conf` was
+  gone from the card (we do not know whether the boot loader or the original firmware removes it), so a card works
+  once. Not tried: a camera whose APP is really broken (same code path, nothing from APP runs), the same-version skip,
+  and the 3215672.2 (its boot loader is unknown). The boot loader does not read the flash back; only the card's page
+  does, after the firmware has started. The UART repair in
+  [flash and restore](../docs/manual/flash-and-restore.md#recovery-when-the-app-is-bad-no-network-no-shell) stays the
+  fallback.
+- The earlier restore that wrote APP and CONFIG from the running OpenLSC (removed) worked once and hung once on the same
+  camera, leaving its APP half-written. That is why nothing on the cards writes the original firmware from Linux any
+  more.

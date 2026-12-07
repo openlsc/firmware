@@ -103,9 +103,10 @@ in a file only root can read (`/etc/config/openlsc/credentials`), which no servi
 ## Back to the stock firmware
 
 - Indoor, from a card ([step by step](guide/indoor-camera.md#going-back-to-the-original-firmware)): `installer/make-card.sh restore` with the backup folder the installer or backup card made of
-  this camera. On the camera running OpenLSC the page offers "Restore the original firmware": APP and CONFIG are written
-  back from the backup with a read-back check, nothing else
-  ([installer](../installer/README.md)). Tested on fake flash, not yet on a camera.
+  this camera. The card carries the original firmware (APP) only. Power the camera on with it: the boot loader writes
+  the APP back, before anything else starts. The settings (CONFIG) are not restored
+  ([how it works](manual/flash-and-restore.md#card-recovery-by-the-boot-loader)). Worked once on a 3215672.3; not
+  tried on a 3215672.2.
 - Indoor, over UART: `restore.sh` writes your stock APP back from the UART console
   ([restore](manual/flash-and-restore.md#5-restore)). It has never been rehearsed on a camera: no guarantee, see
   [risks](../README.md#risks).

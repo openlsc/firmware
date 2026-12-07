@@ -7,9 +7,10 @@ differ, a box says so.
 
 > **Status, honestly.** OpenLSC has no official release yet. The backup card and the install card of this guide have
 > worked on a 3215672.3 (December 2026: backup, install, video in VLC). The setup Wi-Fi has also worked on a stock
-> 3215672.2, but OpenLSC has never run on a 3215672.2 (the build asks you to accept that risk). The restore card has
-> brought that 3215672.3 back to its original firmware once; a second attempt with a changed script broke the camera's
-> firmware and needed a UART repair. Treat the restore card as experimental.
+> 3215672.2, but OpenLSC has never run on a 3215672.2 (the build asks you to accept that risk). The restore card of this
+> guide lets the camera's own boot loader write the original firmware back. That has worked once, on that 3215672.3. It
+> has not been tried on a 3215672.2 (its boot loader may not support it), and not yet on a camera whose firmware is
+> broken.
 
 ## What this does and does not do
 
@@ -29,9 +30,11 @@ It **does not**:
 
 **What can go wrong.** Writing a camera's flash always carries a small risk. The card checks every write by reading it
 back. If the new firmware does not check out, the card writes the original firmware back by itself. But if the power is
-cut while the camera writes, or if the new firmware does not start at all, the cards cannot help any more: the camera
-then needs a repair through its serial port (UART), which means opening it and soldering or clipping wires. Keep the
-camera powered while it writes, and keep your backup safe.
+cut while the camera writes, or if the new firmware does not start at all, the first thing to try is the restore card:
+the camera's boot loader writes the original firmware back from it, and the boot loader is never touched by OpenLSC.
+That has not been tried on a broken camera yet. If it does not work, the camera needs a repair through its serial port
+(UART), which means opening it and holding or clipping wires to it. Keep the camera powered while it writes, and keep
+your backup safe.
 
 **Time:** about an hour the first time, most of it waiting: setting up the computer, the first build (it downloads the
 build tools) and three card runs of a few minutes each.
@@ -209,9 +212,15 @@ Never forward the camera's ports to the internet.
 
 ## Going back to the original firmware
 
-The restore card writes the original firmware back onto **the camera the backup came from**. It writes two of the
-camera's eight flash parts from your backup: the firmware (APP) and the settings (CONFIG), each checked by reading it
-back; it never touches the others. The camera then starts as it was when you made the backup.
+The restore card puts the original firmware back onto **the camera the backup came from**. There is no page to press:
+the camera's boot loader (the small program that runs first at power-on) finds the card and writes the original
+firmware from it, before anything else starts. It writes one of the camera's eight flash parts: the firmware (APP).
+
+**Your settings are not restored.** The card does not carry them. After the restore, set the camera up again in its
+original app, as you did when it was new.
+
+> **The card writes any indoor camera it is put in**, at power-on, without asking. Use it only in the camera the
+> backup came from, and take it out when you are done.
 
 1. Make the card, with the same backup folder as in step 2 (drag it in after the space):
 
@@ -219,26 +228,31 @@ back; it never touches the others. The camera then starts as it was when you mad
 
    It needs the backup folder exactly as the backup or install card wrote it (`MD5SUMS` in it, the folder name or
    `INFO.txt` naming the camera). A backup made over UART cannot be used for this.
-2. Write `openlsc-restore-card.img.xz` to the microSD card. This image and the card hold your backup: wipe the card
-   and delete the file (`installer/out/openlsc-restore-card.img.xz`) when you are done.
-3. Power the camera off, insert the card, power it on, wait 1 to 2 minutes, join the setup Wi-Fi, open
-   **http://172.14.10.1/**. You should now see **Restore LSC 3215672** and **Restore the original firmware** with the
-   name of the backup. (If the page says the card holds no complete backup of this camera, the backup is from another
-   camera or damaged: nothing is written.)
-4. Tick **Write the original firmware back and restart** and press **Restore the original firmware**. Six steps; keep
-   the camera powered. If a write does not check out, the camera puts back what it had and does not restart; the page
-   says so.
-5. You should now see **Done — the camera restarts with its original firmware**. Take the card out once it runs. If
-   the page stops updating instead, wait 2 minutes: the camera may simply have restarted. The card's
-   `installer/log/indoor.log` says how far it got (`done; the camera restarts with its original firmware` is the last
-   line of a complete restore).
+2. Write `openlsc-restore-card.img.xz` to the microSD card. The card holds the camera's original firmware and
+   nothing personal (no Wi-Fi password, no keys). It is the vendor's firmware: do not publish the image.
+3. Power the camera off (unplug it). Insert the card. Power the camera on.
+4. Wait, and **keep it powered**. After about a minute the camera starts with its original firmware (you hear its
+   start-up chime).
+5. Optional check: after another 1 to 2 minutes the camera opens the setup Wi-Fi. Join it and open
+   **http://172.14.10.1/**. You should now see **Restore LSC 3215672** and **The original firmware is back**: the page
+   read the firmware from the camera and it matches your backup. The page has no button; it only reports.
+6. Power the camera off and take the card out. Set the camera up in its original app. If the app does not find it,
+   reset the camera with its button first.
+
+The card works **once**: after the run its recovery file is gone from the card. For another try, write the image to the
+card again (or run `installer/make-card.sh restore` again).
+
+If the page says **The boot loader did not write the original firmware**, the camera still runs OpenLSC. Write the
+card again and power the camera off and on with it. If the result is the same,
+this camera's boot loader cannot do this (possible on a 3215672.2, where it was never tried): the way back is then the
+[serial port (UART)](../manual/flash-and-restore.md#recovery-when-the-app-is-bad-no-network-no-shell).
 
 ## Troubleshooting
 
 **The setup Wi-Fi does not appear.** Wait 3 minutes after power-on (it usually appears after 1 to 2), then look again (and refresh the phone's Wi-Fi
 list). Check that the card was written completely (write it again) and sits fully in the slot. Power the camera off and
 on with the card in. The card leaves its log in the folder `installer/log` on the card: look at `indoor.log` on the
-computer. After a successful install or restore the card is disarmed on purpose: build a new card for a new run.
+computer. After a successful install the card is disarmed on purpose: build a new card for a new run.
 
 **The page does not open.** Use `http://172.14.10.1/`, not `https`; turn off mobile data; stay connected to the
 setup Wi-Fi even when the phone says "no internet"; try another browser, or a laptop.
@@ -264,11 +278,18 @@ The log on the page and `installer/log/indoor.log` on the card say which partiti
    settings** (button **Save and restart**) instead of Install, and you can correct the Wi-Fi there. (This settings-only
    run has not been tried on a camera yet.)
 4. To give up on OpenLSC: use the restore card (section above).
-5. If the camera shows no sign of life (no setup Wi-Fi with a card, nothing on the network) the firmware does not start,
-   and no card can help: the last resort is the serial port (UART). The bootloader and system are never written by
+5. If the camera shows no sign of life (no setup Wi-Fi with a card, nothing on the network), the firmware does not
+   start. Try the restore card first (section above): the boot loader writes the original firmware from it and needs
+   no working firmware for that. This has not been tried on a broken camera yet. Give it a few minutes with the card
+   in and the power on.
+6. If that does not help, the last resort is the serial port (UART). The bootloader and system are never written by
    OpenLSC, so the bootloader can write the original firmware back from your backup on a microSD card: see
    [recovery when the APP is bad](../manual/flash-and-restore.md#recovery-when-the-app-is-bad-no-network-no-shell).
    It needs a 3.3 V USB-serial adapter and opening the camera, but no soldering: the contacts only have to hold for a
    few seconds per command.
+
+**The restore card did nothing.** The camera starts as before (OpenLSC) and the page says the boot loader did not write
+the original firmware. Write the card image again (the card works once) and unplug the camera before you power it on
+with the card. See the end of [going back](#going-back-to-the-original-firmware).
 
 More: [troubleshooting](../troubleshooting.md), [the installer card in detail](../../installer/README.md).

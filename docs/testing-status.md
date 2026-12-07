@@ -48,10 +48,11 @@ server pulling RTSP.
 | MQTT client with Home Assistant discovery | codec (with fuzzing), discovery, fake broker tests | **Not yet.** No camera, no real broker | Off by default |
 | Opt-in NTP | `openlsc_ntp_test.sh` | Yes, both cameras | The clock starts in 1970 without it |
 | First install from a stock camera: backup, `install_with_flash_tool.sh` over the toolkit telnet | `build_from_kit_test.sh`, `flash_guard_test.sh`, `preflight_test.sh` | Yes, two cameras: backup, flash through the maintenance telnet, boots without the card | Driven at the time by a PC program that is no longer part of OpenLSC; the scripts on the camera are the same |
-| Installer card (backup, settings, flash, stock written back on a failed verify) | `installer_setupd_test.sh`, `installer/dev/test_scripts.sh`, `installer/dev/smoke.sh` | The indoor access point, on a stock `3215672.2`. Nothing else yet | [installer card](../installer/README.md#not-proven-on-hardware-yet) |
+| Installer card (backup, settings, flash, stock written back on a failed verify) | `installer_setupd_test.sh`, `installer/dev/test_scripts.sh`, `installer/dev/smoke.sh` | The indoor access point on a stock `3215672.2`; on one `3215672.3` the backup card, the install card (three installs) and the boot loader's card recovery (once, with files placed by hand). The solar path and the restore card as built: not yet | [installer card](../installer/README.md#not-proven-on-hardware-yet) |
 | Update OpenLSC to OpenLSC (signed network update, `openlsc-ota`) | `ota_test.sh`, `openlsc_ota_indoor_test.sh`, `flash_diff_test.sh`, `flash_guard_test.sh` | Not recorded here | The earlier update over SSH (removed) was validated on two cameras |
 | Telnet and FTP off | `patch_service_test.sh`, `no_remote_shell_test.sh` | Yes, two cameras (ports closed; that build also had a runtime watchdog, since removed) | Not re-run on hardware without the watchdog |
-| Restore to stock (`restore.sh`) | `flash_guard_test.sh` | **Never rehearsed** | No guarantee |
+| Restore card (the boot loader's card recovery writes the original APP) | `installer_card_test.sh` (the two files on the card), `installer/dev/test_scripts.sh` (the check after the write), `make_card_test.sh` | Once, on a `3215672.3`: original firmware back, APP md5 equal to the backup | Not on a broken APP, not on a `3215672.2`. [Details](manual/flash-and-restore.md#card-recovery-by-the-boot-loader) |
+| Restore to stock over UART (`restore.sh`) | `flash_guard_test.sh` | **Never rehearsed** | No guarantee |
 | Encoder-stall self-exit, Wi-Fi supervisor | `swdog_test.sh`, `openlsc_net_test.sh` | In the image; never triggered | |
 | Wrapper respawn backoff | `wrapper_backoff_test.sh` | Not yet | |
 | Kernel log filter | `klog_test.sh` | Yes | |

@@ -9,14 +9,16 @@
 > already runs OpenLSC, and the restore. The solar camera has its own card scripts (section 4 and 5).
 
 > **RISK.** Writing the SPI NOR can brick the camera. Restoring is **not guaranteed** to work (section
-> 5). Do not start without a verified 8-partition backup ([backup guide](backup-uart.md)). A UART
-> connection ([hacking guide](../hacking.md#uart-access)) is the only way back from an APP that does
-> not boot; the [no-UART variant](#first-flash-without-uart-from-the-stock-firmware) below exists, but
+> 5). Do not start without a verified 8-partition backup ([backup guide](backup-uart.md)). The ways back
+> from an APP that does not boot are the [boot loader's card recovery](#card-recovery-by-the-boot-loader) (it worked
+> on a camera with a working APP; not yet tried on a broken one) and a UART
+> connection ([hacking guide](../hacking.md#uart-access)); the [no-UART variant](#first-flash-without-uart-from-the-stock-firmware) below exists, but
 > read what it can and cannot recover (section 5) before choosing it.
 >
 > Status: `flash_tool` and `install_with_flash_tool.sh` were run on real cameras through the stock
 > telnet and the OpenLSC maintenance telnet, with no chunk retries and a matching read-back md5 each time.
-> **Restoring has not been rehearsed on a camera.**
+> The restore card ([card recovery by the boot loader](#card-recovery-by-the-boot-loader)) brought one 3215672.3 back
+> to its original firmware on 2026-12-07. **`restore.sh` has not been rehearsed on a camera.**
 
 ---
 
@@ -42,7 +44,8 @@ exact size).
 
 - Only `/dev/mtd7` (APP, 5 242 880 bytes at `0x300000`) is written by the install script.
 - **UBOOT, ENV, ENVBK, DTB, KERNEL and ROOTFS are never written by OpenLSC.** CONFIG is only written
-  by the camera itself at runtime (its settings, Wi-Fi).
+  by the camera itself at runtime (its settings, Wi-Fi). One exception that is not OpenLSC's doing: during a
+  [card recovery](#card-recovery-by-the-boot-loader) the boot loader saves one variable in its own environment (ENV).
 - Do not use `dd` to write `/dev/mtdblock7` on a running system: upstream documents silent corruption
   from SPI-NOR DMA contention ([details](../how-it-works.md#flash-writing-why-flash_tool-exists)).
   `flash_tool` writes 4 KiB blocks to the raw `/dev/mtd7` and reads each back, retrying on mismatch.
@@ -154,7 +157,8 @@ This is the variant for a camera that has only been opened through the microSD t
 [SD backup guide](backup-sd.md); it is the route that was used for the first installs, and it was
 validated on hardware. The flashing itself is the upstream path (`install_with_flash_tool.sh` run live
 over the toolkit's Telnet on **stock** firmware), so the stock `/usr` (APP) is mounted and in use while it
-is erased: if the write dies half-way, only UART or an SPI programmer recovers the APP.
+is erased: if the write dies half-way, the APP has to be written from outside the running system: the boot loader's
+card recovery (section 5; not yet tried on a broken APP), UART or an SPI programmer.
 
 **1. Card for the flash** (the toolkit card from the backup, with its hook files left as they are, so
 that the camera boots stock and opens `telnet CAMERA_IP 24`). Add, on the PC, in these exact places:
@@ -296,7 +300,8 @@ the fact that killing the watchdog stops the hardware timer from being fed; not 
 - `watchdog` or another process can fault when its pages are read back from a half-erased partition,
   and the hardware watchdog can then reset the board mid-write.
 
-A partly written APP is recoverable only through UART (section 5), so prefer UART for every re-flash:
+A partly written APP is recoverable only from the boot loader (its card recovery or UART, section 5), so prefer UART
+for every re-flash:
 
 1. Attach UART and boot the `init=/bin/sh` shell as in section 4. APP is expected not to be mounted
    there (`rc.local` does not run), so nothing is executing from the partition being written.
@@ -364,8 +369,8 @@ update below) has no safety net. **Read the risks first.** Running the writer fr
 dependency on `/usr`, but it cannot make the write itself safe:
 
 - **Residual risk 1, no safety net.** If power fails or the board resets while `/dev/mtd7` is half
-  written, the APP does not boot and nothing on the SD card runs (section 5, "Without UART"). Only UART
-  (`init=/bin/sh`) or an SPI programmer recovers it.
+  written, the APP does not boot and none of the card's hooks run (section 5, "Without UART"). The boot loader's
+  card recovery (not yet tried on a broken APP), UART or an SPI programmer recovers it.
 - **Residual risk 2, `/usr` is still the partition being rewritten, and the stock watchdog runs from
   it.** A plain `flash_tool` run erases the whole range first and writes afterwards (`--diff`, used by the
   network update, rewrites only the 4 KiB blocks that differ), so during the write any `/usr` page of a
@@ -382,7 +387,8 @@ dependency on `/usr`, but it cannot make the write itself safe:
     cache unless RAM runs out (about 29 MB free before staging, roughly 10 MB less after). That is the likely
     reason the live flashes survived.
   - If the daemon takes a fault (a page evicted, then re-read from erased flash: SIGBUS) the hardware
-    resets the board within the timeout, in the middle of the write, and only UART recovers it.
+    resets the board within the timeout, in the middle of the write, and only the boot loader (card recovery or UART,
+    section 5) recovers it.
   - Cold paths also read `/usr`: a respawned child (`/usr/bin/ak_rtsp_wrapper.sh`) and
     `openlsc_net.sh`, which runs every 30 s. They can fail or run garbage; that hurts that child, not
     the write.
@@ -430,7 +436,84 @@ camera keeps running from RAM: send the update again, **without powering it off*
 
 ## 5. Restore
 
-### Back to the stock APP
+### Card recovery by the boot loader
+
+The first route back to the original firmware, and the first repair to try when the APP is bad. It needs no UART and
+no working firmware: the camera's boot loader does the write. This is what the installer's **restore card** uses.
+
+How it works (decoded from the boot loader, U-Boot `2019.10.0-V4.0.27` of a 3215672.3):
+
+- At every power-on, before autoboot, U-Boot reads the file `ht_recover_fw.conf` from the root of the FAT card.
+- The file is a header of 0x50 bytes (80), little endian:
+
+  | Offset | Type | Meaning |
+  |---|---|---|
+  | `0x00` | char[8] | magic, must be `HT_FW` (NUL padded) |
+  | `0x08` | u32 | type. Its decimal digits choose the parts: ones = kernel (file `uImage`), tens = system (`root.sqsh4`), hundreds = APP (`usr.sqsh4`). `100` = APP only |
+  | `0x0c` | u32 | kernel size |
+  | `0x10` | u32 | rootfs size |
+  | `0x14` | u32 | usrfs (APP) size. The file read from the card must be exactly this long |
+  | `0x18` | u32 | check bundle: 0 = skip; non-zero compares the next field with the U-Boot variable `ht_fw_bundle` |
+  | `0x1c` | char[36] | bundle |
+  | `0x40` | char[16] | version. If the U-Boot variable `ht_fw_version` equals it, nothing is written |
+
+- For each chosen part U-Boot loads the file into RAM, erases the part's whole flash range (APP: `0x300000` to
+  `0x7FFFFF`) and writes the file.
+- Every refusal (bad magic, missing file, wrong size, same version) happens before any erase.
+- The boot loader does **not** read the flash back. The restore card's setup page does that afterwards, from the
+  restored firmware.
+- After a successful APP write U-Boot saves `ht_fw_version` in its environment, then boots normally. A failed write
+  does not save the version, so the next power-on tries again.
+
+**ENV.** Saving `ht_fw_version` writes the ENV partition. It is the only write outside APP, and the boot loader does
+it, not OpenLSC. A backup made after a card recovery therefore differs from an earlier one in ENV.
+
+**The card writes any indoor camera it is put in**, at power-on, without asking. The boot loader does not know which
+camera the file came from. Use the card only in the camera whose backup it was made from, and take it out afterwards.
+
+Make the card with the installer (it checks the backup folder first; the card gets the APP only, no settings and no
+keys):
+
+    installer/make-card.sh restore BACKUP_DIR
+
+Or by hand: two files in the root of a FAT32 card. `usr.sqsh4` is the camera's own original APP (exactly
+5 242 880 bytes: `mtd7-APP.bin` of the card's backup, or `mtdblock7.bin` of a UART backup). The header:
+
+```sh
+cp mtd7-APP.bin "$SD/usr.sqsh4"
+python3 -c "import struct,sys; open(sys.argv[1],'wb').write(struct.pack('<8sIIIII36s16s', b'HT_FW', 100, 0, 0, 5242880, 0, b'', sys.argv[2].encode()))" "$SD/ht_recover_fw.conf" r0000000001
+```
+
+The last argument is the version (up to 15 characters). Use a new one for every try: a version the boot loader has
+already saved is skipped. `make-card.sh` picks a random one for each card.
+
+Then: power the camera off, insert the card, power it on, keep it powered. The original firmware starts (chime) within
+about a minute. The restore card then opens its setup Wi-Fi; its page at `http://172.14.10.1/` reads the APP back from
+the flash and says whether it matches the backup. A card made by hand has no such page.
+
+CONFIG is not written. The original firmware starts with whatever settings are there, OpenLSC's included (harmless
+for it). Set the camera up again in its original app; reset it with its button if the app does not find it.
+
+What is proven, and what is not:
+
+- **Proven** on a 3215672.3 (2026-12-07): a card with `ht_recover_fw.conf` (type 100) and `usr.sqsh4` (the camera's
+  own original APP), put into the camera while it ran OpenLSC. After power off and on the original firmware started
+  within about a minute. The card's setup script read the APP back from the flash: its md5 equalled the backup's.
+- Afterwards `ht_recover_fw.conf` was gone from the card (`usr.sqsh4` was still there). Something on the camera
+  removes it; we do not know whether the boot loader or the original firmware. So a card works **once**: make it again
+  for another try.
+- **Not tried:** a camera whose APP is really broken. The code path is the same and nothing from the APP runs before
+  the write, so it should repair such a camera, but nobody has done it yet.
+- **Not tried:** the same-version skip.
+- **Not tried:** the 3215672.2. Its boot loader is unknown; it may have no card recovery at all.
+
+If the camera still runs OpenLSC after power-on with the card: make the card again (it works once), power the camera
+off and on rather than restarting it, and if that changes nothing, this boot loader has no card recovery. If the
+camera does not start at all: power it off and on once more with the card in (after a failed write the boot loader
+tries again while `ht_recover_fw.conf` is still on the card), then make the card again and retry, then use the
+[UART route](#recovery-when-the-app-is-bad-no-network-no-shell).
+
+### Back to the stock APP (UART shell)
 
 Needs `original_firmware/mtdblock7.bin` on the card (section 3). From the UART `init=/bin/sh` shell
 (upstream states `restore.sh` has only ever been run that way):
@@ -451,9 +534,11 @@ your backup, then power cycle by hand.
 Restoring the APP leaves CONFIG alone, so the OpenLSC and Wi-Fi settings stay. That is
 harmless for stock.
 
-A return to stock from a card: the installer's restore card writes APP and CONFIG back from the backup the card made
-of this camera, on a camera running OpenLSC ([installer](../../installer/README.md)). Experimental: it worked once on a
-3215672.3, and a second run with a changed script left the APP half-written (repaired with the U-Boot route below). The card also writes the stock APP back by itself when the new image does not verify during an install.
+A return to stock from a card: the installer's restore card (`installer/make-card.sh restore BACKUP_DIR`) carries the
+original APP from the backup the card made of this camera, and the boot loader writes it at power-on
+([card recovery by the boot loader](#card-recovery-by-the-boot-loader), [installer](../../installer/README.md)). It
+writes APP only, not CONFIG. It worked once, on a 3215672.3. The install card also writes the stock APP back by itself
+when the new image does not verify during an install.
 
 ### Solar camera: back to the stock APP2
 
@@ -470,10 +555,14 @@ likely way to hard-brick the camera. OpenLSC never needs it unless something oth
 
 ### Recovery when the APP is bad (no network, no shell)
 
+**Try the card first:** the [card recovery by the boot loader](#card-recovery-by-the-boot-loader) above needs no UART
+and runs before anything from the APP. It has not been tried on a broken APP yet; if it does not bring the camera
+back, the UART procedure below is the fallback.
+
 OpenLSC rebuilds only APP, so the bootloader, kernel and ROOTFS are untouched and U-Boot stays reachable over UART.
-The simplest repair runs entirely in **U-Boot**: it reads the original APP from the microSD card and writes it to the
-flash itself. Done on a 3215672.3 (U-Boot `2019.10.0-V4.0.27`) on 2026-12-07 after an interrupted restore had left
-its APP half-written.
+The UART repair runs entirely in **U-Boot**: you type the commands that read the original APP from the microSD card and
+write it to the flash. Done on a 3215672.3 (U-Boot `2019.10.0-V4.0.27`) on 2026-12-07 after an interrupted write from
+the running system (an earlier restore card that wrote from Linux, since removed) had left its APP half-written.
 
 Why U-Boot and not the `init=/bin/sh` shell: on that camera the bare shell does not see the microSD card at all (no
 `/dev/mmcblk0`; the card reader's driver is a module on the broken APP), so `restore.sh` cannot be reached, and the
@@ -484,7 +573,7 @@ You need:
 - a 3.3 V USB-UART adapter on the TX, RX and GND pads ([hacking guide](../hacking.md#uart-access)). The contact only has
   to hold while a command is typed and answered, a few seconds each: hand-held needles were enough;
 - a FAT32 microSD card with the camera's **original APP** on it, exactly 5 242 880 bytes, for example
-  `backup/indoor-<mac>/mtd7-APP.bin` from the [installer's backup card](../guide/indoor-camera.md) or
+  `usr.sqsh4` in the root of a restore card (then use that name in step 3), `backup/indoor-<mac>/mtd7-APP.bin` from the [installer's backup card](../guide/indoor-camera.md) or
   `mtdblock7.bin` from a UART backup; the card is in the camera before power-on;
 - the file's CRC32, computed on the computer: `crc32 mtd7-APP.bin` on macOS, or
   `python3 -c "import zlib,sys; print('%08x' % zlib.crc32(open(sys.argv[1],'rb').read()))" mtd7-APP.bin`.
@@ -541,7 +630,7 @@ is in place. Consequences, stated plainly:
 | Situation after the flash | Recovery without UART |
 |---|---|
 | The write reported an error, the camera is still running | Rerun `install_with_flash_tool.sh`, or run `restore.sh` (stock APP) from the same shell. Do not power cycle before one of them succeeds. |
-| The APP image is corrupt or does not mount (no boot to `service.sh`) | **None.** Nothing on the SD card runs. UART (`init=/bin/sh`, section 5 below) or an external SPI programmer is required. |
+| The APP image is corrupt or does not mount (no boot to `service.sh`) | None of these hooks run. The [boot loader's card recovery](#card-recovery-by-the-boot-loader) does not need the APP and should write the original one back (proven on a working APP, **not yet tried on a broken one**; the 3215672.2 is unknown). Otherwise UART or an external SPI programmer is required. |
 | The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** `OPENLSC_MAINTENANCE` re-enables the card's hook in `service.sh`, so a toolkit-style telnet hook runs again (nothing in the image kills it). This path is covered by host tests, **not yet proven on hardware**, and it needs a working network to be of any use. |
 | You need a shell on a running OpenLSC camera (there is no remote shell by design) | Insert a card carrying `OPENLSC_MAINTENANCE` (the first-boot card) and power cycle: the toolkit telnet on port 24 gives a root shell. Needs the camera on the network. |
 | `*.bin` OTA-style upgrade from the card | Allowed only with `OPENLSC_MAINTENANCE`; OpenLSC does not provide an OTA-format file, so this is not a recovery path. |
@@ -560,8 +649,9 @@ These procedures reuse upstream scripts that have worked for upstream, but:
 - in that case the only remaining option is an external SPI programmer clipped or soldered to the
   flash chip (for example a CH341A) written with your backup.
 
-OpenLSC has not rehearsed a restore on any camera. Whether you rehearse one before relying on it is
-your decision; a rehearsal is itself a flash write.
+The restore card (card recovery by the boot loader) has brought one 3215672.3 back to its original firmware, once.
+`restore.sh` and `restore_full_firmware.sh` have not been rehearsed on any camera. Whether you rehearse a restore
+before relying on it is your decision; a rehearsal is itself a flash write.
 
 ## 6. Checklist
 

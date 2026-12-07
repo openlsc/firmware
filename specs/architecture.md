@@ -32,7 +32,7 @@ The camera has no real-time clock: it boots with a date in the past (see section
 | MTD | Name | Offset | Size (bytes) | Type | OpenLSC |
 |---|---|---|---|---|---|
 | mtd0 | UBOOT | `0x000000` | 204800 | raw | never written |
-| mtd1 | ENV | `0x032000` | 4096 | raw | never written |
+| mtd1 | ENV | `0x032000` | 4096 | raw | never written by OpenLSC (the boot loader saves `ht_fw_version` here during a card restore) |
 | mtd2 | ENVBK | `0x033000` | 4096 | raw | never written |
 | mtd3 | DTB | `0x034000` | 65536 | raw | never written |
 | mtd4 | KERNEL | `0x044000` | 1572864 | uImage | never written |

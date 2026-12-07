@@ -107,7 +107,7 @@ if [ "$mode" = stock ]; then
       /tmp/flash_tool "$B/mtd7-APP.bin" "$DEV"/mtd7 > /tmp/flash_tool.log 2>&1
       [ "$(flash_md5 7)" = "$stockmd5" ] && die "stock APP restored and verified; the camera is unchanged apart from its settings"
     done
-    die "APP is neither image. KEEP THE CAMERA POWERED and restore it over UART (restore.sh with ${B#"$CARD"/})"
+    die "APP is neither image. Make a restore card on the computer (installer/make-card.sh restore, from ${B#"$CARD"/} on this card) and power the camera on with it. If that does not bring the original firmware back: UART (docs/manual/flash-and-restore.md)"
   fi
   log "firmware verified ($want)"
 fi

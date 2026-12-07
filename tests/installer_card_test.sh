@@ -82,16 +82,47 @@ mkbackup() {
     (cd "$1" && md5sum mtd*.bin >MD5SUMS)
     printf '# flash backup\nmodel=indoor\nmac=02:00:00:5e:10:02\nmode=stock\n' >"$1/INFO.txt"
 }
-RS=(--flash-tool "$W/in/flash_tool" "${COMMON[@]}")
+# A restore card needs no flash_tool: the default path does not exist in this test (none is built), and it still builds.
+RS=(--flash-tool "$W/in/no-flash_tool" "${COMMON[@]}")
 mkbackup "$W/bk/indoor-0200005e1002"
 mkdir "$W/r1"
-check "--restore-only builds" bc --dir "$W/r1" --restore-only "$W/bk/indoor-0200005e1002" "${RS[@]}"
+check "--restore-only builds (without a flash_tool)" bc --dir "$W/r1" --restore-only "$W/bk/indoor-0200005e1002" "${RS[@]}"
 F=$W/r1/installer/payload/indoor/facts
-check "  the whole backup folder under backup/, identical" bash -c "diff -r '$W/bk/indoor-0200005e1002' '$W/r1/backup/indoor-0200005e1002'"
-check "  facts: CARD=restore, flash_tool digest, no image, no features" bash -c "grep -qx CARD=restore '$F' && grep -q '^FLASH_TOOL_MD5=' '$F' && ! grep -q '^IMAGE_MD5=' '$F' && grep -qx 'features=' '$F' && [ -f '$W/r1/installer/payload/indoor/flash_tool' ] && [ -f '$W/r1/installer/scripts/restore-indoor.sh' ]"
+# conf_fields FILE: the fields of ht_recover_fw.conf, one "name=value" per line (the layout U-Boot reads)
+conf_fields() {
+    python3 -I -c '
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+print("len=%d" % len(d))
+magic, typ, ksz, rsz, usz, chk, bundle, ver = struct.unpack("<8sIIIII36s16s", d)
+print("magic=%s" % magic.rstrip(b"\0").decode()); print("magicpad=%d" % (magic[5:] == b"\0" * 3))
+print("type=%d" % typ); print("kernel=%d" % ksz); print("rootfs=%d" % rsz); print("usrfs=%d" % usz)
+print("check=%d" % chk); print("bundle=%s" % bundle.hex()); print("version=%s" % ver.rstrip(b"\0").decode())
+print("verpad=%d" % (ver[len(ver.rstrip(b"\0")):] == b"\0" * (16 - len(ver.rstrip(b"\0")))))
+' "$1"
+}
+conf_fields "$W/r1/ht_recover_fw.conf" >"$W/r1.conf" 2>&1 || true
+cf() { awk -F= -v k="$1" '$1 == k { print $2 }' "$W/r1.conf"; }
+RV=$(awk -F= '$1 == "RECOVER_VERSION" { print $2 }' "$F")
+check "  ht_recover_fw.conf: exactly 80 bytes, magic HT_FW (NUL padded)" bash -c "[ \"\$(stat -c %s '$W/r1/ht_recover_fw.conf')\" = 80 ] && [ '$(cf len)' = 80 ] && [ '$(cf magic)' = HT_FW ] && [ '$(cf magicpad)' = 1 ]"
+check "  ht_recover_fw.conf: type 100 (APP only), kernel and rootfs sizes 0, usrfs size 5242880" bash -c "[ '$(cf type)' = 100 ] && [ '$(cf kernel)' = 0 ] && [ '$(cf rootfs)' = 0 ] && [ '$(cf usrfs)' = 5242880 ]"
+check "  ht_recover_fw.conf: check bundle 0, bundle empty" bash -c "[ '$(cf check)' = 0 ] && [ '$(cf bundle)' = '$(printf '%072d' 0)' ]"
+check "  ht_recover_fw.conf: version = RECOVER_VERSION (r + 10 hex digits, NUL padded)" bash -c "[ -n '$RV' ] && [ '$(cf version)' = '$RV' ] && [ '$(cf verpad)' = 1 ] && echo '$RV' | grep -Eqx 'r[0-9a-f]{10}'"
+check "  usr.sqsh4 is the backup's APP, 5242880 bytes, md5 = RESTORE_MD5" bash -c "cmp -s '$W/in/stock.bin' '$W/r1/usr.sqsh4' && [ \"\$(stat -c %s '$W/r1/usr.sqsh4')\" = 5242880 ] && grep -qx \"RESTORE_MD5=\$(md5sum '$W/r1/usr.sqsh4' | cut -d' ' -f1)\" '$F'"
+check "  facts: CARD=restore, RESTORE_MAC, no image, no flash_tool digest, no features" bash -c "grep -qx CARD=restore '$F' && grep -qx RESTORE_MAC=02:00:00:5e:10:02 '$F' && ! grep -q '^IMAGE_MD5=' '$F' && ! grep -q '^FLASH_TOOL_MD5=' '$F' && grep -qx 'features=' '$F'"
 check "  facts: both pinned stock digests" has_stocks "$F"
-check "  SETUP.txt names the camera and warns about the secrets" bash -c "grep -q 'MAC 02:00:00:5e:10:02' '$W/r1/SETUP.txt' && grep -q 'Never share it' '$W/r1/SETUP.txt'"
-check "  hooks, no image, no solar, no *.bin at the root" bash -c "[ -f '$W/r1/hostapd' ] && [ -f '$W/r1/OPENLSC_MAINTENANCE' ] && [ ! -e '$W/r1/installer/payload/indoor/app.squashfs' ] && [ ! -e '$W/r1/test_shell' ] && [ -z \"\$(find '$W/r1' -maxdepth 1 -name '*.bin')\" ]"
+check "  no kernel or system part: no uImage, no root.sqsh4" bash -c "[ -z \"\$(find '$W/r1' -name uImage -o -name root.sqsh4)\" ]"
+check "  no backup folder on the card: no CONFIG, no other partition, no MD5SUMS, no INFO.txt" bash -c "[ ! -e '$W/r1/backup' ] && [ -z \"\$(find '$W/r1' -name 'mtd*' -o -name MD5SUMS -o -name INFO.txt)\" ] && ! find '$W/r1' -type f -exec cmp -s '$W/bk/indoor-0200005e1002/mtd6-CONFIG.bin' {} \\; -print | grep -q ."
+check "  no flash_tool and no Linux-side restore script on the card" bash -c "[ -z \"\$(find '$W/r1' -name 'flash_tool*' -o -name 'restore*')\" ]"
+check "  the APP is on the card once (usr.sqsh4 only)" bash -c "[ \"\$(find '$W/r1' -type f -exec cmp -s '$W/in/stock.bin' {} \\; -print | wc -l)\" = 1 ]"
+check "  SETUP.txt: the camera, power-on, APP only, settings not restored, any camera, works once, UART" bash -c "grep -q 'MAC 02:00:00:5e:10:02' '$W/r1/SETUP.txt' && grep -q 'boot loader' '$W/r1/SETUP.txt' && grep -q 'settings (CONFIG) are not touched' '$W/r1/SETUP.txt' && grep -q 'whatever indoor camera' '$W/r1/SETUP.txt' && grep -q 'works once' '$W/r1/SETUP.txt' && grep -q 'flash-and-restore.md' '$W/r1/SETUP.txt' && grep -q 'http://172.14.10.1/' '$W/r1/SETUP.txt'"
+check "  hooks and the page, no image, no solar, no *.bin at the root" bash -c "[ -f '$W/r1/hostapd' ] && [ -f '$W/r1/_ht_ap_mode.conf' ] && [ -f '$W/r1/OPENLSC_MAINTENANCE' ] && [ -f '$W/r1/installer/bin/setupd' ] && [ ! -e '$W/r1/installer/payload/indoor/app.squashfs' ] && [ ! -e '$W/r1/test_shell' ] && [ -z \"\$(find '$W/r1' -maxdepth 1 -name '*.bin')\" ]"
+check "  MANIFEST lists every file" bash -c "cd '$W/r1' && [ \"\$(find . -type f ! -name MANIFEST.txt | wc -l)\" = \"\$(grep -c '^[0-9a-f]\{64\}  ' installer/MANIFEST.txt)\" ]"
+mkdir "$W/r1b"
+check "a second build of the same backup builds" bc --dir "$W/r1b" --restore-only "$W/bk/indoor-0200005e1002" "${RS[@]}"
+RV2=$(awk -F= '$1 == "RECOVER_VERSION" { print $2 }' "$W/r1b/installer/payload/indoor/facts")
+check "  two builds give different versions (a remade card is never skipped as the same version)" bash -c "[ -n '$RV2' ] && [ '$RV' != '$RV2' ] && ! cmp -s '$W/r1/ht_recover_fw.conf' '$W/r1b/ht_recover_fw.conf' && cmp -s '$W/r1/usr.sqsh4' '$W/r1b/usr.sqsh4'"
+check "the install and backup cards carry no boot loader recovery files" bash -c "[ -z \"\$(find '$W/b1' '$W/i1' -name 'ht_recover_fw.conf' -o -name '*.sqsh4')\" ]"
 cp -a "$W/bk/indoor-0200005e1002" "$W/bk/renamed"
 mkdir "$W/r2"
 check "a renamed folder with mac= in INFO.txt builds" bc --dir "$W/r2" --restore-only "$W/bk/renamed" "${RS[@]}"
@@ -124,6 +155,10 @@ if command -v mformat >/dev/null 2>&1 && command -v mcopy >/dev/null 2>&1 && com
     check "  .sha256 matches" bash -c "cd '$W/out' && [ \"\$(sha256sum backup.img.xz | cut -d' ' -f1)\" = \"\$(cut -d' ' -f1 backup.img.xz.sha256)\" ]"
     xz -dc "$W/out/backup.img.xz" >"$W/out/backup.img"
     check "  256 MiB image, FAT partition at 1 MiB holds SETUP.txt and the hooks" bash -c "[ \"\$(stat -c %s '$W/out/backup.img')\" = 268435456 ] && mdir -i '$W/out/backup.img@@1048576' -b ::/ | grep -q SETUP.txt && mdir -i '$W/out/backup.img@@1048576' -b ::/ | grep -q _ht_ap_mode.conf"
+    check "--image builds a restore card" bc --image --out "$W/out/restore.img.xz" --restore-only "$W/bk/indoor-0200005e1002" "${RS[@]}"
+    xz -dc "$W/out/restore.img.xz" >"$W/out/restore.img"
+    mcopy -i "$W/out/restore.img@@1048576" ::/ht_recover_fw.conf ::/usr.sqsh4 "$W/out/" 2>/dev/null || true
+    check "  the FAT root holds ht_recover_fw.conf (80 bytes, under that exact name) and usr.sqsh4 (the backup's APP)" bash -c "mdir -i '$W/out/restore.img@@1048576' -b ::/ | grep -qx '::/ht_recover_fw.conf' && [ \"\$(stat -c %s '$W/out/ht_recover_fw.conf')\" = 80 ] && cmp -s '$W/in/stock.bin' '$W/out/usr.sqsh4'"
 else
     echo "skip-part: no mtools/xz (the dev container has them)"
 fi

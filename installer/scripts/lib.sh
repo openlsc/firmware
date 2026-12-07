@@ -74,7 +74,7 @@ backup_flash() {
 }
 
 # backup_info DEST HEADLINE: DEST/INFO.txt with the facts (model, mac, firmware, ...), /proc/mtd and the kernel's view
-# of the camera. restore-indoor.sh finds this camera's backup by the mac= line.
+# of the camera. build-card.py (the restore card) reads which camera the backup belongs to from the mac= line.
 backup_info() {
   mkdir -p "$1" || die "cannot create $1"
   {
@@ -95,65 +95,23 @@ backup_dir() {
   echo "$_d"
 }
 
-# backup_check DIR MAC FACTS: status 0 when DIR is a complete flash backup of the indoor camera with MAC whose APP is
-# one of the stock APPs in FACTS (STOCK_<md5>=label); otherwise prints the reason (one line, no secret) and fails.
-# Complete: MD5SUMS (written last by backup_flash) lists every partition of /proc/mtd and every listed file matches.
-# This camera: mac= in INFO.txt (written by backup-only.sh and install-indoor.sh), else the folder name indoor-<mac>[.N].
-backup_check() {
-  [ -f "$1/MD5SUMS" ] || { echo "no MD5SUMS: the backup is incomplete"; return 1; }
-  _want=$(echo "$2" | awk '{ gsub(":", ""); print tolower($0) }')
-  [ -n "$_want" ] || { echo "the camera's MAC address is unknown"; return 1; }
-  _bm=; _bmod=
-  if [ -f "$1/INFO.txt" ]; then
-    _bm=$(kv "$1/INFO.txt" mac | awk '{ gsub(":", ""); print tolower($0) }'); _bmod=$(kv "$1/INFO.txt" model)
-  fi
-  [ -z "$_bmod" ] || [ "$_bmod" = indoor ] || { echo "a backup of another camera model ($_bmod)"; return 1; }
-  if [ -n "$_bm" ]; then
-    [ "$_bm" = "$_want" ] || { echo "a backup of another camera"; return 1; }
-  else
-    case ${1##*/} in indoor-"$_want" | indoor-"$_want".[0-9]*) ;; *) echo "not a backup of this camera"; return 1 ;; esac
-  fi
-  [ "$(awk 'END { print NR }' "$1/MD5SUMS")" = "$(awk '/^mtd[0-9]+:/ { n++ } END { print n + 0 }' "$MTD")" ] ||
-    { echo "MD5SUMS does not list every partition of this camera"; return 1; }
-  _am=$(awk '$2 == "mtd7-APP.bin" { print $1 }' "$1/MD5SUMS"); _cm=$(awk '$2 == "mtd6-CONFIG.bin" { print $1 }' "$1/MD5SUMS")
-  { [ -n "$_am" ] && [ -n "$_cm" ]; } || { echo "no APP (mtd7) or CONFIG (mtd6) in the backup"; return 1; }
-  [ -n "$(kv "$3" STOCK_"$_am")" ] || { echo "its APP is not a known stock firmware"; return 1; }
-  # shellcheck disable=SC2034 # _x: the rest of the line
-  while read -r _m _f _x; do
-    [ "$(md5 "$1/$_f")" = "$_m" ] || { echo "$_f is damaged or missing"; return 1; }
-  done < "$1/MD5SUMS"
-  [ $(($(wc -c < "$1/mtd6-CONFIG.bin"))) -eq $(($(wc -c < "$DEV/mtdblock6"))) ] || { echo "its CONFIG has another size than this camera's"; return 1; }
-  [ $(($(wc -c < "$1/mtd7-APP.bin"))) -eq $(($(wc -c < "$DEV/mtdblock7"))) ] || { echo "its APP has another size than this camera's"; return 1; }
-  return 0
-}
-
-# restore_pick CARD MAC FACTS: the first folder in CARD/backup/ (sorted, so the first backup of a camera, made on its
-# original firmware, before indoor-<mac>.2 ...) that backup_check accepts; each refusal goes to the log (stderr).
-restore_pick() {
-  for _d in "$1"/backup/*/; do
-    _d=${_d%/}
-    [ -d "$_d" ] || continue
-    if _why=$(backup_check "$_d" "$2" "$3"); then echo "$_d"; return 0; fi
-    log "restore: ${_d##*/} not usable: $_why" >&2
-  done
-  return 1
-}
-
 # indoor_facts OUT CARD MAC: the facts setupd shows for the indoor camera, as key=value lines in OUT: model, mac, card
 # (the card's kind from its payload facts: install, backup, restore), running (stock, ours, unknown), mode (what the
 # card does: stock = install, ours = settings only, blocked = no install), firmware (label), problem, features,
-# confdir, hostname, and restore / restore_firmware when the camera runs OpenLSC and the card holds a complete backup
-# of it on stock firmware (restore-indoor.sh). INST_ROOT and INST_CFG point the tests at a fake root.
+# confdir, hostname. A restore card (the boot loader wrote the original firmware at power-on, before this ran) adds
+# restored=1 when the flash holds the firmware the card was made from (RESTORE_MD5), warning when the card was made
+# for another camera (RESTORE_MAC), and a problem otherwise. Nothing is written to the flash here. INST_ROOT and
+# INST_CFG point the tests at a fake root.
 indoor_facts() {
   _o=$1; _F=$2/installer/payload/indoor/facts
   _card=$(kv "$_F" CARD); [ -n "$_card" ] || _card=install
   { echo "model=indoor"; echo "mac=$3"; echo "card=$_card"; } > "$_o"
-  _run=unknown
+  _run=unknown; _cur=; _pt=
   if [ "$(part APP 00500000)" != 7 ]; then
     echo "problem=Unexpected partition table: APP is not mtd7 of 5 MiB. Nothing will be written." >> "$_o"
     log "APP partition not found as mtd7 of 0x500000"
   else
-    _cur=$(flash_md5 7); _img=$(kv "$_F" IMAGE_MD5)
+    _pt=1; _cur=$(flash_md5 7); _img=$(kv "$_F" IMAGE_MD5)
     _sl=; [ -z "$_cur" ] || _sl=$(kv "$_F" STOCK_"$_cur")
     if [ -n "$_sl" ]; then
       _run=stock; _fw="stock ($_sl)"
@@ -182,20 +140,29 @@ indoor_facts() {
   echo "confdir=$_cd" >> "$_o"
   _h=$(cat "${INST_CFG:-/etc/config}"/$_cd/hostname 2>/dev/null) || _h=$(cat "${INST_CFG:-/etc/config}"/akam/hostname 2>/dev/null) || _h=
   [ -z "$_h" ] || echo "hostname=$_h" >> "$_o"
-  # Back to stock (install and restore cards): only from OpenLSC, only with a complete backup of this camera.
-  if [ "$_run" = ours ] && [ "$_card" != backup ]; then
-    if _rb=$(restore_pick "$2" "$3" "$_F"); then
-      _am=$(awk '$2 == "mtd7-APP.bin" { print $1 }' "$_rb/MD5SUMS")
-      echo "restore=${_rb##*/}" >> "$_o"; echo "restore_firmware=$(kv "$_F" STOCK_"$_am")" >> "$_o"
-      log "restore offered from ${_rb##*/}"
-    elif [ "$_card" = restore ]; then
-      echo "problem=This card holds no complete backup of this camera (MAC $3) made on its original firmware, so nothing will be written. Make the restore card from this camera's own backup folder." >> "$_o"
-    fi
-  fi
-  if [ "$_card" = restore ]; then
+  # Restore card: the boot loader's card recovery ran (or did not) at power-on. Only compare and say what happened.
+  if [ "$_card" = restore ] && [ -n "$_pt" ]; then
+    _rm=$(kv "$_F" RESTORE_MD5)
     case $_run in
-      stock) echo "problem=This camera already runs its original firmware: there is nothing to restore." >> "$_o" ;;
-      unknown) echo "problem=This camera runs a firmware this card does not know, so nothing will be written." >> "$_o" ;;
+      stock)
+        if [ -n "$_rm" ] && [ "$_cur" = "$_rm" ]; then
+          echo "restored=1" >> "$_o"
+          log "original firmware verified ($_cur)"
+          _wm=$(kv "$_F" RESTORE_MAC | awk '{ gsub(":", ""); print tolower($0) }'); _tm=$(echo "$3" | awk '{ gsub(":", ""); print tolower($0) }')
+          if [ -n "$_wm" ] && [ -n "$_tm" ] && [ "$_wm" != "$_tm" ]; then
+            echo "warning=This card was made for another camera (MAC $(kv "$_F" RESTORE_MAC)). This camera now holds that camera's original firmware. Use a restore card only in the camera its backup came from." >> "$_o"
+            log "the card was made for another camera ($(kv "$_F" RESTORE_MAC))"
+          fi
+        else
+          echo "problem=This camera runs an original firmware, but not the one on this card: the boot loader did not write this card's firmware. Nothing was written. Make the card again from this camera's own backup (installer/make-card.sh restore) and power the camera off and on with it." >> "$_o"
+          log "stock APP, but not the card's ($_rm): not written by the boot loader"
+        fi ;;
+      ours)
+        echo "problem=The boot loader did not write the original firmware: this camera still runs OpenLSC. Possible reasons: the card works once (make it again with installer/make-card.sh restore and write it to the card again); the card must be in the camera when it is powered on; or this camera's boot loader has no card recovery (then use the UART route, docs/manual/flash-and-restore.md)." >> "$_o"
+        log "restore card, but OpenLSC is running: the boot loader did not write the original firmware" ;;
+      *)
+        echo "problem=The firmware in the flash is neither the original firmware on this card nor OpenLSC. Make the card again (installer/make-card.sh restore) and power the camera off and on with it. If that does not help, use the UART route (docs/manual/flash-and-restore.md)." >> "$_o"
+        log "restore card, unknown APP ($_cur; the card holds $_rm)" ;;
     esac
   fi
 }

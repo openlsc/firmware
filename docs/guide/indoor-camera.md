@@ -111,7 +111,7 @@ open a new Terminal window later, type `cd firmware` first.
 
 3. **Power the camera off** (unplug it). Insert the card into the camera. Power it on.
 
-4. Wait **2 to 3 minutes**. The camera starts as usual, then opens its own Wi-Fi network.
+4. Wait **1 to 2 minutes**. The camera starts as usual, then opens its own Wi-Fi network.
 
 5. On your phone (or laptop), open the Wi-Fi settings and join the network **camera-setup-xxxx** with the passphrase.
    You should now be connected; the phone may say "no internet": that is expected, stay connected. Tip: turn off mobile
@@ -122,7 +122,7 @@ open a new Terminal window later, type `cd firmware` first.
    down the MAC address; you need its last four letters and digits (without the colons) later.
 
 7. Tick **Copy the flash to the card** and press **Back up**. The page shows the progress, one line per partition
-   (`backup mtd0 UBOOT ok` ... `backup mtd7 APP ok`). It takes a few minutes. Nothing is written to the
+   (`backup mtd0 UBOOT ok` ... `backup mtd7 APP ok`). It takes less than a minute. Nothing is written to the
    camera. You should now see **Backup done — power the camera off and take the card out**.
 
 8. Power the camera off. Take the card out and put it into the computer. On the card (it is called **CAMSETUP**) there is
@@ -161,7 +161,7 @@ The camera still runs its original firmware and works as before.
 
 ## Step 3: install
 
-1. Power the camera off, insert the install card, power it on. Wait 2 to 3 minutes.
+1. Power the camera off, insert the install card, power it on. Wait 1 to 2 minutes.
 2. Join the new setup Wi-Fi from your phone and open **http://172.14.10.1/**. You should now see **Set up LSC 3215672**
    and a form.
 3. Fill in the form:
@@ -220,7 +220,7 @@ back; it never touches the others. The camera then starts as it was when you mad
    `INFO.txt` naming the camera). A backup made over UART cannot be used for this.
 2. Write `openlsc-restore-card.img.xz` to the microSD card. This image and the card hold your backup: wipe the card
    and delete the file (`installer/out/openlsc-restore-card.img.xz`) when you are done.
-3. Power the camera off, insert the card, power it on, wait 2 to 3 minutes, join the setup Wi-Fi, open
+3. Power the camera off, insert the card, power it on, wait 1 to 2 minutes, join the setup Wi-Fi, open
    **http://172.14.10.1/**. You should now see **Restore LSC 3215672** and **Restore the original firmware** with the
    name of the backup. (If the page says the card holds no complete backup of this camera, the backup is from another
    camera or damaged: nothing is written.)
@@ -231,7 +231,7 @@ back; it never touches the others. The camera then starts as it was when you mad
 
 ## Troubleshooting
 
-**The setup Wi-Fi does not appear.** Wait 3 minutes after power-on, then look again (and refresh the phone's Wi-Fi
+**The setup Wi-Fi does not appear.** Wait 3 minutes after power-on (it usually appears after 1 to 2), then look again (and refresh the phone's Wi-Fi
 list). Check that the card was written completely (write it again) and sits fully in the slot. Power the camera off and
 on with the card in. The card leaves its log in the folder `installer/log` on the card: look at `indoor.log` on the
 computer. After a successful install or restore the card is disarmed on purpose: build a new card for a new run.

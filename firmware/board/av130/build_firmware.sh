@@ -86,7 +86,6 @@ PATCHED="$FW_DIR/app_patched"
 BINARY="${AK_RTSP_BIN:-$CORE/ak_rtsp}"
 COMP_ARG="${OPENLSC_SQUASHFS_COMP:-${OPENLSC_SQUASH_COMP:-}}"
 EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || true)}"
-[ -n "$EPOCH" ] || die "no git history to take the image timestamp from: set SOURCE_DATE_EPOCH (seconds since 1970)"
 IMAGE_FILES="$ROOT/kit/image_files.txt"
 
 die() { echo "FATAL: $*" >&2; exit 1; }
@@ -122,7 +121,8 @@ while [ $# -gt 0 ]; do
 done
 
 case "$COMP_ARG" in '' | gzip | xz) ;; *) die "--comp / OPENLSC_SQUASHFS_COMP must be gzip or xz (got '$COMP_ARG')" ;; esac
-case "$EPOCH" in '' | *[!0-9]*) die "SOURCE_DATE_EPOCH must be an integer" ;; esac
+[ -n "$EPOCH" ] || die "no git history to take the image timestamp from: set SOURCE_DATE_EPOCH (seconds since 1970)"
+case "$EPOCH" in *[!0-9]*) die "SOURCE_DATE_EPOCH must be an integer" ;; esac
 for t in mksquashfs unsquashfs sha256sum; do
     command -v "$t" >/dev/null 2>&1 || die "required tool '$t' not found"
 done

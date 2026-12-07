@@ -34,7 +34,7 @@ done
     echo "repro_check: note: uncommitted changes are not built; checking HEAD $(git -C "$ROOT" rev-parse --short HEAD)"
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/openlsc-repro.XXXXXX")
-# shellcheck disable=SC2317 # called by the EXIT trap
+# shellcheck disable=SC2317,SC2329 # called by the EXIT trap
 cleanup() { if [ "$KEEP" = 1 ]; then echo "work directory kept: $WORK"; else rm -rf "$WORK"; fi; }
 trap cleanup EXIT
 

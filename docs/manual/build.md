@@ -291,8 +291,9 @@ releases are **planned**.
 
 ## 11. The installer card
 
-The installer card puts the image on a stock camera, with a backup first. It is built from the outputs above and your
-own stock APP partition:
+The installer card puts the image on a stock camera, with a backup first. `installer/make-card.sh install BACKUP_DIR`
+does everything below (and sections 2 to 8) in containers with one command. By hand, it is built from the outputs above
+and your own stock APP partition:
 
 ```bash
 sh installer/dev/container-build.sh      # podman or docker: tests + static ARM setupd in installer/out/

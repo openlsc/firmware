@@ -32,6 +32,17 @@ restarts. The **restore card** (`build-card.py --restore-only BACKUP_DIR`) carri
 
 ## Build
 
+Owners build every card with one command, all steps in containers (podman or docker; macOS, Linux, Windows in WSL2):
+
+    installer/make-card.sh backup                 # installer/out/openlsc-backup-card.img.xz (+ .sha256)
+    installer/make-card.sh install BACKUP_DIR     # checks the backup, builds the firmware, setupd, hostapd and the card
+    installer/make-card.sh restore BACKUP_DIR     # restore card with this backup
+
+It builds the `openlsc-dev` image from `tools/ci/dev.Containerfile` when it is missing, builds the firmware inside the
+container (the unpacked stock APP never lands on the host disk), rebuilds setupd and hostapd only when they are missing
+or older than their sources, and prints the card file, its SHA-256 and the setup network. Exit status: 2 command line,
+3 container engine, 4 backup folder, 5 a build step (log in `installer/out/logs/`). The steps by hand:
+
     sh installer/dev/container-build.sh      # podman or docker: tests + static ARM setupd in installer/out/
     sh installer/hostapd/build.sh            # podman or docker: static hostapd 2.11 (+ libnl-tiny) in installer/out/
     python3 -I installer/build-card.py --image --indoor-stock INDOOR-APP.bin       # installer/out/camera-installer.img.xz (+ .sha256)

@@ -21,6 +21,7 @@ native auth_thread_test.sh
 shell bootstrap_test.sh
 shell build_firmware_test.sh
 shell installer_card_test.sh
+shell make_card_test.sh
 shell build_from_kit_test.sh
 native control_test.sh
 native cred_test.sh

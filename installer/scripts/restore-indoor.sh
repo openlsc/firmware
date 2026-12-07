@@ -77,11 +77,21 @@ fi
 log "original APP verified ($appmd5)"
 
 next "writing the original settings (CONFIG, do not unplug)"
-# /etc/config is this partition: nothing may write it during or after the write (the camera restarts right after).
+# /etc/config is this partition, a flash file system that writes in the background (garbage collection, and every
+# sync). Writing the raw partition underneath a writable mount can be undone or corrupted by the next such write, so
+# CONFIG is only written once it is unmounted or read-only. The OpenLSC helpers that write settings are stopped first
+# (the access point and setupd stay: the owner is watching this page).
+kill9 openlsc_net.sh; kill9 openlsc_ntp.sh; kill9 openlsc_relay.sh; kill9 openlsc_mqtt.sh
 sync
+cfg_free=1
 if umount "$CFG" 2>/dev/null; then log "CONFIG unmounted"
 elif mount -o remount,ro "$CFG" 2>/dev/null; then log "CONFIG remounted read-only"
-else log "CONFIG stays mounted; it is written underneath and the camera restarts right after"; fi
+else cfg_free=0; fi
+if [ "$cfg_free" = 0 ]; then
+  # The original APP is back and verified; it starts fine with this CONFIG (it still holds the stock files, OpenLSC
+  # only added its own). Safer than a write the file system may overwrite.
+  log "CONFIG is in use and could not be made read-only: left as it is. The original firmware starts with the settings OpenLSC left (Wi-Fi included); nothing is lost. If the original app cannot reach the camera, reset it with its button and pair it again."
+else
 [ -c "$DEV"/mtd6 ] || mknod "$DEV"/mtd6 c 90 12 || die "cannot create $DEV/mtd6. The original APP is back: power the camera off and on, it starts the original firmware with the settings it had under OpenLSC"
 if ! write_part 6 "$T"/config.bin "$cfgmd5" 3; then
   log "the original CONFIG did not verify: writing the previous one back"
@@ -90,6 +100,7 @@ if ! write_part 6 "$T"/config.bin "$cfgmd5" 3; then
   die "CONFIG is neither. The original APP is back; power the camera off and on. If it does not start, restore it over UART (docs/manual/flash-and-restore.md) with ${B#"$CARD"/}"
 fi
 log "original CONFIG verified ($cfgmd5)"
+fi
 
 next "disarming the card and restarting"
 # AKAM_MAINTENANCE: the flag name an Akam image honours (for Akam installs)

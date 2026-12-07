@@ -67,6 +67,15 @@ static int all_in(const char *s, const char *set)
 
 #define ALNUM "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
+/* The camera's own rule (firmware/core/hostname.c hostname_valid): letters, digits and '-', not starting or ending
+ * with '-', not only digits. A name the camera would refuse is refused here, not silently replaced on the camera. */
+static int valid_hostname(const char *v)
+{
+    size_t l = strlen(v);
+    if (l == 0 || !all_in(v, ALNUM "-") || v[0] == '-' || v[l - 1] == '-') return 0;
+    return strspn(v, "0123456789") != l;
+}
+
 static int printable(const char *s)
 {
     for (; *s; s++)
@@ -105,7 +114,7 @@ static int valid(const field_t *f, const char *v)
     case K_HOST:     return all_in(v, ALNUM ".-");
     case K_NAME:     return all_in(v, ALNUM "._@+-") && strcmp(v, "-");
     case K_ID:       return all_in(v, ALNUM "_-");
-    case K_HOSTNAME: return all_in(v, ALNUM "-") && v[0] != '-';
+    case K_HOSTNAME: return valid_hostname(v);
     case K_NTP:      return all_in(v, ALNUM ".:-");
     case K_INT:      return valid_int(v, f->min, f->max);
     case K_BOOL:     return (!strcmp(v, "0") || !strcmp(v, "1")) && valid_int(v, f->min, f->max);
@@ -163,6 +172,9 @@ const char *answers_write(const char *dir, const form_t *fm, const char *feature
     }
     if (!given(fm, "confirm")) return "confirm: tick the box to go ahead";
     if (feature_on(features, "wifi") && !given(fm, "wifi_ssid")) return "wifi_ssid: required";
+    /* The stream login is mandatory: a camera installed from this card never serves an open stream. */
+    if (feature_on(features, "rtsp") && !(given(fm, "rtsp_user") && given(fm, "rtsp_pass")))
+        return "rtsp_pass: a stream user and password are required";
     /* Groups that only make sense complete. */
     static const char *const groups[][6] = {
         {"mqtt_host", "mqtt_user", NULL},

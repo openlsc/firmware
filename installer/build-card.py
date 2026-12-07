@@ -68,7 +68,8 @@ if os.environ.get("OPENLSC_TEST_INDOOR_STOCK"):
     _t = Path(os.environ["OPENLSC_TEST_INDOOR_STOCK"]).read_bytes()
     INDOOR_STOCKS.append((hashlib.sha256(_t).hexdigest(), hashlib.md5(_t).hexdigest(), "test stock"))
 
-INDOOR_FEATURES = "wifi,hostname,mqtt,ntp,rtsp,md,person"
+# No "person": person detection needs the NPU helper (openlsc_npu), which the indoor image does not have yet.
+INDOOR_FEATURES = "wifi,hostname,mqtt,ntp,rtsp,md"
 # The solar image's main.sh imports Wi-Fi, MQTT, NTP, power and AIC MQTT from the card.
 SOLAR_FEATURES = "wifi,mqtt,ntp,aic_mqtt,power"
 

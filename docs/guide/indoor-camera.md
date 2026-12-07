@@ -176,9 +176,11 @@ The camera still runs its original firmware and works as before.
      together, or leave the whole section empty.
    - **Time servers** (optional, up to 3): for example `pool.ntp.org` or your router's address. The camera has no
      clock battery and sets no time unless you give a server here.
-   - **Stream login** (optional, recommended): a user name (up to 32: letters, digits, `. _ @ + -`) and a password
-     (8 to 128 characters) that every viewer must give. Both or neither. Empty: anyone on your network can watch.
-   - **Detection**: motion detection and person detection on the camera, both on by default.
+   - **Stream login** (required): a user name (up to 32: letters, digits, `. _ @ + -`) and a password (8 to 128
+     characters). Every viewer (VLC, Home Assistant, a recorder) must give them; the page does not install without
+     them, so the camera never shows its picture to anyone on your network who asks. Write them down.
+   - **Detection**: motion detection on the camera, on by default. (Person detection exists only on the solar camera
+     so far; the indoor camera's form does not offer it.)
 4. Tick **Back up the flash and install the new firmware** and press **Install**. The page shows six steps:
    checking the card; backing up the whole flash to the card again (read twice); writing the settings; **writing the
    firmware (do not unplug)**; disarming the card; restarting. It takes a few minutes. **Keep the camera powered.**
@@ -198,8 +200,8 @@ back by itself and says so. The camera does not restart after a stop: power it o
   `openlsc-` with the last four letters and digits of its MAC address (the Wi-Fi chip's maker shows as AltoBeam). Give
   it a fixed address in the router if you can.
 - **Watch it in VLC.** *File* (Mac) or *Media* (Windows, Linux) → **Open Network** / **Open Network Stream**, and enter
-  `rtsp://CAMERA-ADDRESS:554/`, for example `rtsp://192.0.2.50:554/`. With a stream login:
-  `rtsp://USER:PASSWORD@CAMERA-ADDRESS:554/`. The camera serves one viewer at a time.
+  `rtsp://USER:PASSWORD@CAMERA-ADDRESS:554/` with the stream login from step 3, for example
+  `rtsp://viewer:YOUR-PASSWORD@192.0.2.50:554/`. The camera serves one viewer at a time.
 - **Home Assistant:** see [MQTT and Home Assistant](../mqtt.md). For everything else: [using OpenLSC](../using_openlsc.md).
 
 Never forward the camera's ports to the internet.

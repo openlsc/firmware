@@ -24,7 +24,7 @@ i=0; until wget -qO- http://127.0.0.1:18080/api/info > "$D/out.json" 2>/dev/null
 wget -qO- http://127.0.0.1:18080/ | grep -q '<title>Camera setup</title>'
 # rejected: no confirm
 if wget -qO- --post-data 'wifi_ssid=Home' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18080/api/install 2>/dev/null; then echo "accepted without confirm"; exit 1; fi
-wget -qO- --post-data 'wifi_ssid=Home&wifi_pass=secret123&md_enabled=0&confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18080/api/install | grep -q started
+wget -qO- --post-data 'wifi_ssid=Home&wifi_pass=secret123&rtsp_user=viewer&rtsp_pass=longpassword&md_enabled=0&confirm=1' --header 'Content-Type: application/x-www-form-urlencoded' http://127.0.0.1:18080/api/install | grep -q started
 i=0; until wget -qO- http://127.0.0.1:18080/api/status | grep -q '"exit":0'; do i=$((i+1)); [ $i -lt 50 ] || exit 1; sleep 0.2; done
 wget -qO- http://127.0.0.1:18080/api/status | grep -q answers-ok
 # a second install is refused

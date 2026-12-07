@@ -23,6 +23,16 @@ OpenLSC no longer has). The development history is in the git log.
   AKSG trailer) and the control commands on port 8091 are unchanged. The older camyn aliases are gone.
 - `docs/using_akam.md` is now `docs/using_openlsc.md`.
 
+### Changed (installer)
+
+- The installer card's setup page requires the stream login (RTSP user and password); a camera installed from the card
+  never serves an open stream.
+- The hostname field follows the camera's own rule (not ending with `-`, not only digits) instead of accepting names the
+  camera then replaced.
+- The indoor form no longer offers person detection (the indoor image has no NPU helper yet).
+- The restore card no longer writes CONFIG underneath a mounted, writable /etc/config: when it cannot be unmounted or
+  made read-only, only the original APP is written and the owner is told.
+
 ### Fixed
 
 - The indoor image build stopped with "sbin/service.sh is group/other-writable" on stock firmware that ships

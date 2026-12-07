@@ -52,9 +52,16 @@ static void test_form(void)
 
 static void test_fields(const char *dir)
 {
-    const char *indoor = "wifi,hostname,mqtt,ntp,rtsp,md,person";
+    const char *indoor = "wifi,hostname,mqtt,ntp,rtsp,md";
     const char *solar = "wifi,mqtt,ntp,aic_mqtt,md,person,power,rec";
-    CHECK(try(dir, "wifi_ssid=Home&confirm=1", indoor) == NULL);
+    const char *rl = "&rtsp_user=viewer&rtsp_pass=longpassword";   /* the mandatory stream login */
+    char ok_body[160];
+    snprintf(ok_body, sizeof ok_body, "wifi_ssid=Home%s&confirm=1", rl);
+    CHECK(try(dir, ok_body, indoor) == NULL);
+    CHECK(try(dir, "wifi_ssid=Home&confirm=1", indoor) != NULL);                /* no stream login */
+    CHECK(try(dir, "wifi_ssid=Home&rtsp_user=viewer&confirm=1", indoor) != NULL);  /* user without password */
+    CHECK(try(dir, "wifi_ssid=Home&rtsp_pass=longpassword&confirm=1", indoor) != NULL);
+    CHECK(try(dir, "wifi_ssid=Home&rtsp_user=viewer&rtsp_pass=short&confirm=1", indoor) != NULL);
     CHECK(try(dir, "wifi_ssid=Home", indoor) != NULL);                         /* no confirm */
     CHECK(try(dir, "confirm=1", indoor) != NULL);                              /* no ssid */
     CHECK(try(dir, "wifi_ssid=Home&wifi_pass=short&confirm=1", indoor) != NULL);
@@ -68,9 +75,12 @@ static void test_fields(const char *dir)
     CHECK(try(dir, "wifi_ssid=Home&mqtt_host=b.lan&confirm=1", indoor) != NULL); /* group incomplete */
     CHECK(try(dir, "wifi_ssid=Home&mqtt_host=b.lan&mqtt_user=cam&mqtt_port=70000&confirm=1", indoor) != NULL);
     CHECK(try(dir, "wifi_ssid=Home&hostname=-x&confirm=1", indoor) != NULL);
+    CHECK(try(dir, "wifi_ssid=Home&hostname=x-&confirm=1", indoor) != NULL);            /* ends with '-' */
+    CHECK(try(dir, "wifi_ssid=Home&hostname=1234&confirm=1", indoor) != NULL);          /* only digits */
+    CHECK(try(dir, "wifi_ssid=Home&hostname=Garage-1&rtsp_user=viewer&rtsp_pass=longpassword&confirm=1", indoor) == NULL);
     CHECK(try(dir, "wifi_ssid=Home&aic_host=192.0.2.256&aic_port=1&aic_client=a&aic_user=u&aic_pass=p&confirm=1", solar) != NULL);
     CHECK(try(dir, "wifi_ssid=Home&aic_host=192.0.2.01&aic_port=1&aic_client=a&aic_user=u&aic_pass=p&confirm=1", solar) != NULL);
-    /* MQTT is optional (the indoor camera needs it only for Home Assistant). */
+    /* MQTT is optional (the indoor camera needs it only for Home Assistant); the solar form has no stream login. */
     CHECK(try(dir, "wifi_ssid=Home&rtsp_user=v&rtsp_pass=longpassword&confirm=1", indoor) == NULL);
     CHECK(try(dir, "wifi_ssid=Home&confirm=1", solar) == NULL);
     const char *e = try(dir, "wifi_ssid=My+Net&wifi_pass=secret123&mqtt_host=b.lan&mqtt_user=cam-1&mqtt_pass=p%3Dq"

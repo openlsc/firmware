@@ -66,9 +66,9 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:.8em;max-height:50vh;ov
 </section>
 
 <section data-feature="rtsp"><h2>Stream login</h2>
- <div class="row"><div><label for="rtsp_user">User</label><input type="text" id="rtsp_user" name="rtsp_user" maxlength="32"></div>
- <div><label for="rtsp_pass">Password (8+)</label><input type="password" id="rtsp_pass" name="rtsp_pass" maxlength="128"></div></div>
- <p class="hint">Leave empty for no RTSP password.</p>
+ <div class="row"><div><label for="rtsp_user">User</label><input type="text" id="rtsp_user" name="rtsp_user" maxlength="32" required></div>
+ <div><label for="rtsp_pass">Password (8+)</label><input type="password" id="rtsp_pass" name="rtsp_pass" minlength="8" maxlength="128" required></div></div>
+ <p class="hint">Required. Every viewer (VLC, Home Assistant, a recorder) logs in with this user and password.</p>
 </section>
 
 <section data-feature="md"><h2>Detection</h2>

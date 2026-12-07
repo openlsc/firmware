@@ -45,7 +45,7 @@ indoor_setup() {   # $1 = case dir; $2 = flash_tool mode (good|bad)
   # shellcheck disable=SC2016 # a fake flash_tool script
   if [ "$2" = good ]; then printf '#!/bin/sh\ncat "$1" > "$2"\n' > "$D"/card/installer/payload/indoor/flash_tool
   else printf '#!/bin/sh\ncase "$1" in *app.squashfs) head -c 1000 /dev/urandom > "$2"; exit 1 ;; *) cat "$1" > "$2" ;; esac\n' > "$D"/card/installer/payload/indoor/flash_tool; fi
-  printf 'STOCK_MD5=%s\nIMAGE_MD5=%s\nFLASH_TOOL_MD5=%s\nfeatures=wifi,hostname,mqtt,ntp,rtsp,md,person\n' \
+  printf 'STOCK_MD5=%s\nIMAGE_MD5=%s\nFLASH_TOOL_MD5=%s\nfeatures=wifi,hostname,mqtt,ntp,rtsp,md\n' \
     "$(md5of "$D"/dev/mtdblock7)" "$(md5of "$D"/card/installer/payload/indoor/app.squashfs)" "$(md5of "$D"/card/installer/payload/indoor/flash_tool)" \
     > "$D"/card/installer/payload/indoor/facts
   echo "STOCK_$(md5of "$D"/dev/mtdblock7)=test stock" >> "$D"/card/installer/payload/indoor/facts
@@ -204,7 +204,7 @@ setcard() {  # setcard CASE_DIR KIND: the card's payload facts say CARD=KIND (no
   awk -v k="$2" 'BEGIN { print "CARD=" k } !/^(IMAGE_MD5|FLASH_TOOL_MD5|features)=/ { print } END { print "features=" }' "$F" > "$F".new && mv "$F".new "$F"
 }
 D=$T/facts1; indoor_setup "$D" good; facts "$D"
-check "facts: install card on stock: card=install, mode=stock, label, features" "[ \"\$(fk $D card)\" = install ] && [ \"\$(fk $D mode)\" = stock ] && [ \"\$(fk $D firmware)\" = 'stock (test stock)' ] && [ \"\$(fk $D features)\" = wifi,hostname,mqtt,ntp,rtsp,md,person ]"
+check "facts: install card on stock: card=install, mode=stock, label, features" "[ \"\$(fk $D card)\" = install ] && [ \"\$(fk $D mode)\" = stock ] && [ \"\$(fk $D firmware)\" = 'stock (test stock)' ] && [ \"\$(fk $D features)\" = wifi,hostname,mqtt,ntp,rtsp,md ]"
 D=$T/facts2; indoor_setup "$D" good; setcard "$D" backup; facts "$D"
 check "facts: backup card on stock: backup only (mode=blocked), firmware named, no problem, no features" "[ \"\$(fk $D card)\" = backup ] && [ \"\$(fk $D mode)\" = blocked ] && [ \"\$(fk $D running)\" = stock ] && [ \"\$(fk $D firmware)\" = 'stock (test stock)' ] && [ -z \"\$(fk $D problem)\" ] && [ -z \"\$(fk $D features)\" ]"
 sums=$(cat "$D"/dev/mtdblock* | md5sum)
@@ -277,6 +277,17 @@ check "restore damaged: flash untouched" "[ \"\$(md5of $D/dev/mtdblock7)\" = $ap
 D=$T/restore5; restore_setup "$D"; F5=$D/card/installer/payload/indoor/facts; awk '!/^STOCK_[0-9a-f]+=/' "$F5" > "$F5".new && mv "$F5".new "$F5"; app=$(md5of "$D"/dev/mtdblock7)
 if restore_run "$D"; then bad "restore: APP not a known stock refused"; else ok "restore: APP not a known stock refused"; fi
 check "restore unknown stock: flash untouched" "[ \"\$(md5of $D/dev/mtdblock7)\" = $app ] && awk '/not a known stock firmware/{f=1} END{exit !f}' $D/out.log"
+# CONFIG busy (neither unmount nor read-only remount works): the original APP is written, CONFIG is NOT written
+# underneath the live file system, and the camera still restarts into the original firmware.
+D=$T/restore10; restore_setup "$D"; mkdir -p "$D"/busybin; printf '#!/bin/sh\nexit 1\n' > "$D"/busybin/umount
+cp "$D"/busybin/umount "$D"/busybin/mount; chmod 755 "$D"/busybin/umount "$D"/busybin/mount; cfg=$(md5of "$D"/dev/mtdblock6)
+rm -f /tmp/inst-test-rebooted
+if PATH=$D/busybin:$PATH restore_run "$D"; then ok "restore, CONFIG busy: exits 0"; else bad "restore, CONFIG busy: exits 0"; cat "$D"/out.log; fi
+check "restore, CONFIG busy: APP is the backup's" "cmp -s $D/dev/mtdblock7 $D/$BK/mtd7-APP.bin"
+check "restore, CONFIG busy: CONFIG not written underneath the mount" "[ \"\$(md5of $D/dev/mtdblock6)\" = $cfg ] && ! awk '/flash_tool mtd6/{f=1} END{exit !f}' $D/out.log"
+check "restore, CONFIG busy: the owner is told" "awk '/CONFIG is in use/{f=1} END{exit !f}' $D/out.log"
+check "restore, CONFIG busy: disarmed" "[ -e $D/card/_ht_ap_mode.conf.done ] && [ -e $D/card/OPENLSC_MAINTENANCE.done ]"
+sleep 5; check "restore, CONFIG busy: reboot requested" "[ -f /tmp/inst-test-rebooted ]"; rm -f /tmp/inst-test-rebooted
 D=$T/restore6; restore_setup "$D"; sed -i 's/^running=.*/running=stock/' "$D"/inst/info
 if restore_run "$D"; then bad "restore: refused when the camera does not run OpenLSC"; else ok "restore: refused when the camera does not run OpenLSC"; fi
 

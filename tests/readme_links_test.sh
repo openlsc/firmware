@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Documentation checks: every relative link and #anchor in README.md and docs/*.md resolves.
+# Documentation checks: every relative link and #anchor in README.md, docs/*.md and docs/guide/*.md resolves.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -21,7 +21,7 @@ links() {
 }
 
 N=0
-for f in README.md docs/*.md; do
+for f in README.md docs/*.md docs/guide/*.md; do
     dir=$(dirname "$f")
     while IFS= read -r target; do
         [ -n "$target" ] || continue

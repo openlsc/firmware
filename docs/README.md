@@ -1,8 +1,8 @@
 # Documentation index
 
 OpenLSC is pre-release: there is no published release, installer card image or browser builder yet. Read the
-[README](../README.md) first. Today the firmware, the image and the installer card are built from source, by people who
-can recover a camera over UART.
+[README](../README.md) first. Owners of the indoor camera build the cards on their own computer with
+[the guide](guide/indoor-camera.md); everything else is built from source, by people who can recover a camera over UART.
 
 ## Understand OpenLSC
 
@@ -14,6 +14,8 @@ can recover a camera over UART.
 
 ## Install and use
 
+- [Install on the indoor camera (LSC 3215672)](guide/indoor-camera.md): the step-by-step guide for beginners: backup,
+  install and the way back, on a Mac, Linux or Windows.
 - [The installer card](../installer/README.md): one SD card for both cameras: backup, settings, flash.
 - [Using OpenLSC](using_openlsc.md): ports, the stream, changing settings, updates, security notes.
 - [Troubleshooting](troubleshooting.md): real problems and their fixes.

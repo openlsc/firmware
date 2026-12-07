@@ -1,5 +1,8 @@
 # Camera installer card
 
+Owners of the indoor camera: follow [the step-by-step guide](../docs/guide/indoor-camera.md). This page is the
+reference behind it.
+
 One SD card for both LSC cameras. In a camera on stock firmware it opens a Wi-Fi access point with a setup page, asks for
 the settings that camera supports, backs up the whole flash to the card, writes OpenLSC and restarts. On a
 camera that already runs OpenLSC it only writes the settings. On a camera whose firmware it does not know, it

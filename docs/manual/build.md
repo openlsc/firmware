@@ -3,6 +3,9 @@
 OpenLSC has no published release yet, so building from source is the way to get an image today. A static browser page
 that builds the image from your backup and a signed kit is **planned**, not built yet.
 
+> **Indoor camera owners:** you do not need this page. [The guide](../guide/indoor-camera.md) builds the image and the
+> card with one command (`installer/make-card.sh`). This page is the manual route behind it.
+
 All build steps run on the PC (Arch Linux x86-64 is the reference host) and never touch the camera.
 Nothing here ships a vendor image: the indoor APP tree comes from **your own** `mtdblock7.bin`
 ([backup guide](backup-uart.md)), and the solar image from your own partitions (section 9).

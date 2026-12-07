@@ -1,5 +1,8 @@
 # Flashing and Restoring (manual procedures)
 
+> **Indoor camera owners:** follow [the guide](../guide/indoor-camera.md) instead: its cards back up, install and
+> [go back to the original firmware](../guide/indoor-camera.md#going-back-to-the-original-firmware) without UART.
+>
 > **Advanced / manual procedure.** On a stock camera, the [installer card](../../installer/README.md) backs up the
 > flash, writes the image with read-back verification, and writes the stock firmware back when the new image does not
 > verify. This page is for the indoor camera (LSC 3215672): the manual routes behind that, the reflash of a camera that

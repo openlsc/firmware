@@ -3,9 +3,11 @@
 Open, local-only firmware for LSC Smart Connect cameras (sold at Action), built on Anyka SoCs.
 No cloud, no account, no vendor app: the camera streams, records and is configured on your own network.
 
-> **Status: pre-release.** OpenLSC is being assembled from a working private firmware and is not yet installable by
-> the public: there is no release, no installer card image and no browser builder yet. Do not flash anything from this
-> repository unless you know how to recover a camera over UART or with an SPI programmer.
+> **Status: pre-release.** OpenLSC is being assembled from a working private firmware: there is no release, no
+> published card image and no browser builder yet. The indoor camera can be installed with cards you build on your own
+> computer ([Install on your camera](#install-on-your-camera)); that flow is still being tested on hardware, and when the
+> new firmware does not start at all, the last way back is UART. The solar camera is for people who can recover a
+> camera over UART or with an SPI programmer.
 
 ## Cameras
 
@@ -16,6 +18,12 @@ No cloud, no account, no vendor app: the camera streams, records and is configur
 | LSC Solar/battery outdoor PTZ | 3225730 | Anyka AK3918AV100 + AIC8800MC | firmware runs on one unit |
 
 Other LSC/Anyka models can be added: see [CONTRIBUTING](CONTRIBUTING.md).
+
+## Install on your camera
+
+**LSC Smart Indoor 1080p (3215672.3, 3215672.2):** follow [the step-by-step guide](docs/guide/indoor-camera.md), written
+for a Mac, with Linux and Windows (WSL2) notes. Three commands build three microSD cards: one backs up the camera,
+one installs OpenLSC, one puts the original firmware back. You need no screwdriver and no cables.
 
 ## What it does
 

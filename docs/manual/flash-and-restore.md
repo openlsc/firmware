@@ -452,8 +452,8 @@ Restoring the APP leaves CONFIG alone, so the OpenLSC and Wi-Fi settings stay. T
 harmless for stock.
 
 A return to stock from a card: the installer's restore card writes APP and CONFIG back from the backup the card made
-of this camera, on a camera running OpenLSC ([installer](../../installer/README.md)); tested on fake flash, not yet on a
-camera. The card also writes the stock APP back by itself when the new image does not verify during an install.
+of this camera, on a camera running OpenLSC ([installer](../../installer/README.md)). Experimental: it worked once on a
+3215672.3, and a second run with a changed script left the APP half-written (repaired with the U-Boot route below). The card also writes the stock APP back by itself when the new image does not verify during an install.
 
 ### Solar camera: back to the stock APP2
 
@@ -470,16 +470,67 @@ likely way to hard-brick the camera. OpenLSC never needs it unless something oth
 
 ### Recovery when the APP is bad (no network, no shell)
 
-OpenLSC rebuilds only APP, so the bootloader, kernel and ROOTFS are untouched and U-Boot should stay
-reachable:
+OpenLSC rebuilds only APP, so the bootloader, kernel and ROOTFS are untouched and U-Boot stays reachable over UART.
+The simplest repair runs entirely in **U-Boot**: it reads the original APP from the microSD card and writes it to the
+flash itself. Done on a 3215672.3 (U-Boot `2019.10.0-V4.0.27`) on 2026-12-07 after an interrupted restore had left
+its APP half-written.
 
-1. Attach UART (115200 8N1, 3.3 V) and interrupt U-Boot at power-on (the window is about one second; the upstream ESP32 bridge helps: [hacking guide](../hacking.md#uart-access)).
-2. Boot the `init=/bin/sh` root shell as in [section 6 of that guide](../hacking.md#uart-access).
-   It uses `root=/dev/mtdblock5` (ROOTFS), which does not depend on APP.
-3. Mount `/proc` and the SD card, then run `restore.sh` as above.
+Why U-Boot and not the `init=/bin/sh` shell: on that camera the bare shell does not see the microSD card at all (no
+`/dev/mmcblk0`; the card reader's driver is a module on the broken APP), so `restore.sh` cannot be reached, and the
+shell's BusyBox has no `head` or `tail`. U-Boot has its own SD driver.
 
-A card holding `original_firmware/` and the scripts is therefore your out-of-band recovery medium;
-the UART is the other half.
+You need:
+
+- a 3.3 V USB-UART adapter on the TX, RX and GND pads ([hacking guide](../hacking.md#uart-access)). The contact only has
+  to hold while a command is typed and answered, a few seconds each: hand-held needles were enough;
+- a FAT32 microSD card with the camera's **original APP** on it, exactly 5 242 880 bytes, for example
+  `backup/indoor-<mac>/mtd7-APP.bin` from the [installer's backup card](../guide/indoor-camera.md) or
+  `mtdblock7.bin` from a UART backup; the card is in the camera before power-on;
+- the file's CRC32, computed on the computer: `crc32 mtd7-APP.bin` on macOS, or
+  `python3 -c "import zlib,sys; print('%08x' % zlib.crc32(open(sys.argv[1],'rb').read()))" mtd7-APP.bin`.
+
+Steps (115200 8N1, for example `picocom -b 115200 /dev/ttyUSB0`):
+
+1. **Stop U-Boot.** It prints `Hit CTRL+C to stop autoboot` and waits about one second. Hold **Ctrl+C** down in the
+   terminal (the key repeat floods it) while you power the camera on, until the prompt (`=>` on this U-Boot) appears.
+   The RX pad must have contact at that moment: it carries your Ctrl+C.
+2. **Check the partition table** (read only): `printenv mtdparts` must list `5120K@0x300000(APP)` (or
+   `13312K@0x300000(APP)`, which the kernel truncates to the 8 MiB chip: APP is `0x300000`-`0x7FFFFF`). The kernel's
+   boot log shows the same range as `0x000000300000-0x000000800000 : "APP"`. Use your own numbers if they differ.
+3. **Load the original APP into RAM** (nothing written yet):
+
+   ```
+   fatload mmc 0:1 0x82000000 backup/indoor-<mac>/mtd7-APP.bin
+   crc32 0x82000000 0x500000
+   ```
+
+   `5242880 bytes read`, and the CRC32 must equal the one from the computer. If not, stop.
+4. **Write it** (the only write; APP only, everything below `0x300000` is left alone):
+
+   ```
+   sf probe 0
+   sf update 0x82000000 0x300000 0x500000
+   ```
+
+   `sf update` erases and writes the 4 KiB sectors that differ and prints `Updating, N%`. On the 3215672.3 it took
+   about **28 minutes** for a fully changed APP. It needs no UART once it has started: let go of the pads, keep the
+   camera powered, and **never press Ctrl+C while it runs**. Check now and then with Enter only: while it writes you see
+   `Updating`, when it is done the `=>` prompt.
+5. **Verify** (read only):
+
+   ```
+   sf read 0x82800000 0x300000 0x500000
+   crc32 0x82800000 0x500000
+   ```
+
+   The CRC32 must again equal the computer's. If it does not, run step 4 again (the image is still in RAM at
+   `0x82000000` until the camera loses power).
+6. **Restart**: `reset`. The original firmware plays its start-up chime. Take any armed installer card out of the
+   camera first, or it runs its setup again.
+
+CONFIG is not touched: the original firmware starts with whatever settings are there (also OpenLSC's). The route that
+the upstream project documents, `restore.sh` from the `init=/bin/sh` shell, still works when that shell sees the
+card ([section 6 of the hacking guide](../hacking.md#uart-access)).
 
 ### Without UART: what can be recovered
 

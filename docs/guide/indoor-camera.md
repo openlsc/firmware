@@ -265,9 +265,10 @@ The log on the page and `installer/log/indoor.log` on the card say which partiti
    run has not been tried on a camera yet.)
 4. To give up on OpenLSC: use the restore card (section above).
 5. If the camera shows no sign of life (no setup Wi-Fi with a card, nothing on the network) the firmware does not start,
-   and no card can help: the last resort is the serial port (UART), see
-   [backup over UART](../manual/backup-uart.md) and [flash and restore](../manual/flash-and-restore.md). The camera's
-   bootloader and system are never written by OpenLSC, so a UART repair with your backup is possible, but it needs
-   opening the camera and some soldering skill.
+   and no card can help: the last resort is the serial port (UART). The bootloader and system are never written by
+   OpenLSC, so the bootloader can write the original firmware back from your backup on a microSD card: see
+   [recovery when the APP is bad](../manual/flash-and-restore.md#recovery-when-the-app-is-bad-no-network-no-shell).
+   It needs a 3.3 V USB-serial adapter and opening the camera, but no soldering: the contacts only have to hold for a
+   few seconds per command.
 
 More: [troubleshooting](../troubleshooting.md), [the installer card in detail](../../installer/README.md).

@@ -134,14 +134,15 @@ Use any 3.3 V USB-UART adapter and any terminal (`picocom -b 115200 /dev/ttyUSB0
 adapter RX to camera TX, adapter TX to camera RX, and join the grounds. Use thin enamel or silicone wire and Kapton tape
 to avoid tearing the pads.
 
-U-Boot only waits about one second for a key at power-up, so catching it by hand is hard. The upstream project built an
+U-Boot only waits about one second for a key at power-up. Holding Ctrl+C down in the terminal while you power the
+camera on (the key repeat floods it) usually catches it. The upstream project built an
 ESP32 bridge that floods Ctrl+C when it sees the `U-Boot` banner, and a Windows serial console. Both were removed from
 this repository: get them from
 [the upstream repository](https://github.com/FluxAlchemist/LSC_AK3918AV130_cam_custom_firmware).
 
 ### A root shell from U-Boot (no password needed)
 
-At the `AK3918AV130 #` prompt:
+At the U-Boot prompt (`AK3918AV130 #` on older boot loaders, `=>` on U-Boot 2019.10 seen on a 3215672.3):
 
 ```sh
 setenv bootargs console=ttySAK0,115200n8 root=/dev/mtdblock5 rootfstype=squashfs init=/bin/sh ${mtdparts} ${mem} ${memsize}

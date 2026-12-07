@@ -105,5 +105,7 @@ Not offered (yet): the camera relay identity (it goes onto the card as `openlsc/
 - Solar: battery parsing from `osl` output.
 - Indoor backup card and install card: proven on a stock LSC 3215672.3 (6.2802.78.158) on 2026-12-07: backup, second
   backup, settings, APP written and verified on the first try, OpenLSC up on Wi-Fi with the RTSP login.
-- Indoor restore: tested on fake flash only (`dev/test_scripts.sh`). It writes CONFIG only once `/etc/config` is
-  unmounted or read-only; whether either works on the running camera is not known yet (otherwise only APP is restored).
+- Indoor restore: proven on the same 3215672.3 on 2026-12-07: APP and CONFIG written back and verified (`/etc/config`
+  unmounts on OpenLSC), the camera restarted into the original firmware. On that run the page froze at step 4: the killed
+  video service was restarted by the stock watchdog and took the access point down; it is now paused instead (not yet
+  re-run on hardware).

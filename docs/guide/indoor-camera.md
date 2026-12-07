@@ -7,8 +7,8 @@ differ, a box says so.
 
 > **Status, honestly.** OpenLSC has no official release yet. The backup card and the install card of this guide have
 > worked on a 3215672.3 (December 2026: backup, install, video in VLC). The setup Wi-Fi has also worked on a stock
-> 3215672.2, but OpenLSC has never run on a 3215672.2 (the build asks you to accept that risk). The way back to the
-> original firmware with the restore card has been tested on the computer only, not yet on a camera.
+> 3215672.2, but OpenLSC has never run on a 3215672.2 (the build asks you to accept that risk). The restore card has
+> brought that 3215672.3 back to its original firmware once.
 
 ## What this does and does not do
 
@@ -227,7 +227,10 @@ back; it never touches the others. The camera then starts as it was when you mad
 4. Tick **Write the original firmware back and restart** and press **Restore the original firmware**. Six steps; keep
    the camera powered. If a write does not check out, the camera puts back what it had and does not restart; the page
    says so.
-5. You should now see **Done — the camera restarts with its original firmware**. Take the card out once it runs.
+5. You should now see **Done — the camera restarts with its original firmware**. Take the card out once it runs. If
+   the page stops updating instead, wait 2 minutes: the camera may simply have restarted. The card's
+   `installer/log/indoor.log` says how far it got (`done; the camera restarts with its original firmware` is the last
+   line of a complete restore).
 
 ## Troubleshooting
 

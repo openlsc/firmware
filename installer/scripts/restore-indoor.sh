@@ -67,7 +67,12 @@ cur7=$(save_part 7) || die "mtd7: cannot read it twice the same; nothing was wri
 cur6=$(save_part 6) || die "mtd6: cannot read it twice the same; nothing was written"
 
 next "writing the original firmware (APP, do not unplug)"
-kill9 ak_rtsp_wrapper; kill9 ak_rtsp; kill9 anyka_ipc
+# OpenLSC's video service is PAUSED (SIGSTOP), not killed: the stock /usr/bin/watchdog restarts ak_rtsp_wrapper the
+# moment it exits, from the APP being rewritten, and the restarted wrapper starts wpa_supplicant on wlan0, which takes
+# the setup access point down (seen on a 3215672.3: the page froze at this step). A stopped process has not exited, so
+# nothing is restarted; the camera restarts after step 6 anyway. ak_rtsp does not feed the hardware watchdog (swdog.h).
+for _n in ak_rtsp_wrapper ak_rtsp; do for _p in $(pids "$_n"); do kill -STOP "$_p" 2>/dev/null; done; done
+kill9 anyka_ipc
 [ -c "$DEV"/mtd7 ] || mknod "$DEV"/mtd7 c 90 14 || die "cannot create $DEV/mtd7; nothing was written"
 if ! write_part 7 "$T"/app.bin "$appmd5" 3; then
   log "the original APP did not verify: writing OpenLSC back"

@@ -288,6 +288,15 @@ check "restore, CONFIG busy: CONFIG not written underneath the mount" "[ \"\$(md
 check "restore, CONFIG busy: the owner is told" "awk '/CONFIG is in use/{f=1} END{exit !f}' $D/out.log"
 check "restore, CONFIG busy: disarmed" "[ -e $D/card/_ht_ap_mode.conf.done ] && [ -e $D/card/OPENLSC_MAINTENANCE.done ]"
 sleep 5; check "restore, CONFIG busy: reboot requested" "[ -f /tmp/inst-test-rebooted ]"; rm -f /tmp/inst-test-rebooted
+# OpenLSC's video service is paused, not killed (a killed wrapper is restarted by the stock watchdog and takes the AP down)
+D=$T/restore11; restore_setup "$D"; mkdir -p "$D"/svc
+printf '#!/bin/sh\nwhile :; do sleep 1; done\n' > "$D"/svc/ak_rtsp_wrapper; chmod 755 "$D"/svc/ak_rtsp_wrapper
+"$D"/svc/ak_rtsp_wrapper & WPID=$!; sleep 1
+rm -f /tmp/inst-test-rebooted
+if restore_run "$D"; then ok "restore, video service: exits 0"; else bad "restore, video service: exits 0"; fi
+check "restore, video service: wrapper paused (stopped), not killed" "awk '{ exit \$3 != \"T\" }' /proc/$WPID/stat"
+kill -CONT "$WPID" 2>/dev/null; kill "$WPID" 2>/dev/null; wait "$WPID" 2>/dev/null || true
+sleep 5; rm -f /tmp/inst-test-rebooted
 D=$T/restore6; restore_setup "$D"; sed -i 's/^running=.*/running=stock/' "$D"/inst/info
 if restore_run "$D"; then bad "restore: refused when the camera does not run OpenLSC"; else ok "restore: refused when the camera does not run OpenLSC"; fi
 

@@ -499,6 +499,8 @@ What is proven, and what is not:
 - **Proven** on a 3215672.3 (2026-12-07): a card with `ht_recover_fw.conf` (type 100) and `usr.sqsh4` (the camera's
   own original APP), put into the camera while it ran OpenLSC. After power off and on the original firmware started
   within about a minute. The card's setup script read the APP back from the flash: its md5 equalled the backup's.
+  Done twice: first with the two files copied by hand, then (2026-12-08) with the card exactly as
+  `installer/make-card.sh restore` builds it; its page reported the original firmware verified.
 - Afterwards `ht_recover_fw.conf` was gone from the card (`usr.sqsh4` was still there). Something on the camera
   removes it; we do not know whether the boot loader or the original firmware. So a card works **once**: make it again
   for another try.
@@ -537,7 +539,7 @@ harmless for stock.
 A return to stock from a card: the installer's restore card (`installer/make-card.sh restore BACKUP_DIR`) carries the
 original APP from the backup the card made of this camera, and the boot loader writes it at power-on
 ([card recovery by the boot loader](#card-recovery-by-the-boot-loader), [installer](../../installer/README.md)). It
-writes APP only, not CONFIG. It worked once, on a 3215672.3. The install card also writes the stock APP back by itself
+writes APP only, not CONFIG. It worked twice on a 3215672.3, the second time as built by `make-card.sh`. The install card also writes the stock APP back by itself
 when the new image does not verify during an install.
 
 ### Solar camera: back to the stock APP2

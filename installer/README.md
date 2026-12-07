@@ -113,8 +113,9 @@ Not offered (yet): the camera relay identity (it goes onto the card as `openlsc/
 - Solar: battery parsing from `osl` output.
 - Indoor backup card and install card: proven on a stock LSC 3215672.3 (6.2802.78.158) on 2026-12-07: backup, second
   backup, settings, APP written and verified on the first try, OpenLSC up on Wi-Fi with the RTSP login.
-- Indoor restore card (boot loader card recovery): worked once on a 3215672.3 (U-Boot `2019.10.0-V4.0.27`) on
-  2026-12-07. The camera ran OpenLSC; after power off and on with the card the original firmware started within about
+- Indoor restore card (boot loader card recovery): worked twice on a 3215672.3 (U-Boot `2019.10.0-V4.0.27`): on
+  2026-12-07 with the two files placed by hand, on 2026-12-08 with the card as `make-card.sh restore` builds it (the
+  page reported the original firmware verified). The camera ran OpenLSC; after power off and on with the card the original firmware started within about
   a minute, and the card's setup script read the APP back with the backup's md5. Afterwards `ht_recover_fw.conf` was
   gone from the card (we do not know whether the boot loader or the original firmware removes it), so a card works
   once. Not tried: a camera whose APP is really broken (same code path, nothing from APP runs), the same-version skip,

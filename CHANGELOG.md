@@ -33,7 +33,8 @@ OpenLSC no longer has). The development history is in the git log.
 - The restore card now uses the camera boot loader's own card recovery: the card carries the original APP
   (`usr.sqsh4`) and `ht_recover_fw.conf`, and U-Boot writes the APP at power-on, before anything in the flash runs
   ([docs/manual/flash-and-restore.md](docs/manual/flash-and-restore.md#card-recovery-by-the-boot-loader)). The card's
-  setup page only reads the flash back and says whether it matches the backup. Worked once on a 3215672.3.
+  setup page only reads the flash back and says whether it matches the backup. Worked twice on a 3215672.3 (once with
+  the files placed by hand, once with the card as built).
 - The Linux-side restore is removed: `restore-indoor.sh`, the setup page's "Restore the original firmware" and
   `POST /api/restore` are gone. A write from the running camera had hung once and left an APP half-written. The install
   card no longer offers a way back to stock on its page.

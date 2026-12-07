@@ -24,7 +24,7 @@ anything you post. **Never attach a backup, a dump or an image.**
 | 12 | No Internet dependency | Put the camera on a segment with no route out; everything above still works | [ ] |
 | 13 | Memory acceptable | Free memory and RSS in `openlsc_hwcheck.sh` (section 4) | [x]|
 | 14 | Image fits in APP | `build_report.txt` free bytes, and a successful flash | [x]|
-| 15 | Restore documented and (your decision) rehearsed | [Flash and restore](manual/flash-and-restore.md) | [ ] documented; done once on a 3215672.3 (boot loader card recovery, and the UART route on a broken APP) |
+| 15 | Restore documented and (your decision) rehearsed | [Flash and restore](manual/flash-and-restore.md) | [ ] documented; done on a 3215672.3 (the restore card twice, and the UART route on a broken APP) |
 
 
 ### MQTT (optional, needs a camera and a broker)

@@ -253,6 +253,68 @@ run_build "$WORK/o7" || true
 check "stale file gone" test ! -e "$WORK/o7/app_patched/sbin/stale.sh"
 check "patch applied" grep -q 'OPENLSC-DISABLED' "$WORK/o7/app_patched/sbin/service.sh"
 
+echo "== 8. the stock APP dump instead of a tree (unpacked by the build)"
+if [ -d "$REPO/firmware/board/av130/app_extracted" ] && [ ! -f "$REPO/firmware/board/av130/.app_extracted.auto" ]; then
+    echo "  skip-part: firmware/board/av130/app_extracted/ exists in the checkout (a tree given by hand wins)"
+else
+    # A stand-in for the stock APP partition: the fixture as xz squashfs, padded with 0xFF to the partition size.
+    mksquashfs "$FIXTURE" "$WORK/stock.sq" -comp xz -b 131072 -all-root -noappend -no-xattrs >/dev/null
+    { cat "$WORK/stock.sq"; head -c $((TARGET - $(stat -c %s "$WORK/stock.sq"))) /dev/zero | tr '\000' '\377'; } >"$WORK/stockapp.bin"
+    # run_auto <outdir> [build args]: no APP_EXTRACTED in the environment
+    run_auto() {
+        local out=$1
+        shift
+        mkdir -p "$out"
+        (cd "$WORK" && env -u APP_EXTRACTED FW_DIR="$out" bash "$BUILD" "$@") >"$out.log" 2>&1
+    }
+    check "--stock-app without a tree: build exits 0" run_auto "$WORK/o8" --stock-app "$WORK/stockapp.bin" --i-understand-untested
+    check "  tree unpacked into FW_DIR/app_extracted" test -f "$WORK/o8/app_extracted/sbin/service.sh"
+    check "  marker written" test -f "$WORK/o8/.app_extracted.auto"
+    check "  image built" test -n "$(find "$WORK/o8" -maxdepth 1 -name 'ak_rtsp_firmware_*.squashfs' | head -1)"
+    check "  log names the unpack" grep -q 'Unpacking the stock APP' "$WORK/o8.log"
+    echo stale >"$WORK/o8/app_extracted/stale.txt"
+    check "second run exits 0" run_auto "$WORK/o8" --stock-app "$WORK/stockapp.bin" --i-understand-untested
+    check "  the unpacked tree is made afresh (stale file gone)" test ! -e "$WORK/o8/app_extracted/stale.txt"
+    mkdir -p "$WORK/o8b"
+    (cd "$WORK" && env APP_EXTRACTED="$FIXTURE" FW_DIR="$WORK/o8b" bash "$BUILD" --stock-app "$WORK/stockapp.bin" --i-understand-untested) >"$WORK/o8b.log" 2>&1 || true
+    check "APP_EXTRACTED wins over --stock-app (nothing unpacked)" bash -c "[ ! -e '$WORK/o8b/app_extracted' ] && ! grep -q 'Unpacking' '$WORK/o8b.log' && grep -q '^stock APP sha256' '$WORK/o8b/build_report.txt'"
+    check "a short stock APP is refused before unpacking" bash -c "head -c 4096 '$WORK/stockapp.bin' >'$WORK/short.bin'; ! (cd '$WORK' && env -u APP_EXTRACTED FW_DIR='$WORK/o8c' bash '$BUILD' --stock-app '$WORK/short.bin' --i-understand-untested) >'$WORK/o8c.log' 2>&1 && grep -q 'MTD layout differs' '$WORK/o8c.log' && [ ! -e '$WORK/o8c/app_extracted' ]"
+
+    echo "== 9. --backup-dir in the installer card's naming (mtdN-NAME.bin + MD5SUMS)"
+    BKI=$WORK/bk_inst
+    mkdir -p "$BKI"
+    n=0
+    for p in UBOOT:8 ENV:4 ENVBK:4 DTB:4 KERNEL:16 ROOTFS:16 CONFIG:8; do
+        head -c $((${p##*:} * 1024)) /dev/urandom >"$BKI/mtd$n-${p%%:*}.bin"
+        n=$((n + 1))
+    done
+    cp "$WORK/stockapp.bin" "$BKI/mtd7-APP.bin"
+    (cd "$BKI" && md5sum mtd*.bin >MD5SUMS)
+    check "installer naming: build exits 0" run_auto "$WORK/o9" --backup-dir "$BKI" --i-understand-untested
+    check "  APP taken from mtd7-APP.bin" grep -q '(from mtd7-APP.bin)' "$WORK/o9/build_report.txt"
+    check "  tree unpacked from it" test -f "$WORK/o9/app_extracted/sbin/service.sh"
+    cp -a "$BKI" "$WORK/bk_bad"
+    printf 'x' | dd of="$WORK/bk_bad/mtd6-CONFIG.bin" bs=1 seek=10 conv=notrunc 2>/dev/null
+    if run_auto "$WORK/o9a" --backup-dir "$WORK/bk_bad" --i-understand-untested; then ko "damaged file (MD5SUMS) refused"; else ok "damaged file (MD5SUMS) refused"; fi
+    check "  message names MD5SUMS" grep -q 'does not match its MD5SUMS' "$WORK/o9a.log"
+    cp -a "$BKI" "$WORK/bk_nosums"
+    rm "$WORK/bk_nosums/MD5SUMS"
+    if run_auto "$WORK/o9b" --backup-dir "$WORK/bk_nosums" --i-understand-untested; then ko "installer backup without MD5SUMS refused"; else ok "installer backup without MD5SUMS refused"; fi
+    check "  message: incomplete" grep -q 'incomplete' "$WORK/o9b.log"
+    cp -a "$BKI" "$WORK/bk_mixed"
+    cp "$BKI/mtd0-UBOOT.bin" "$WORK/bk_mixed/mtdblock0.bin"
+    if run_auto "$WORK/o9c" --backup-dir "$WORK/bk_mixed" --i-understand-untested; then ko "mixed namings refused"; else ok "mixed namings refused"; fi
+    cp -a "$BKI" "$WORK/bk_seven"
+    rm "$WORK/bk_seven/mtd3-DTB.bin"
+    (cd "$WORK/bk_seven" && md5sum mtd*.bin >MD5SUMS)
+    if run_auto "$WORK/o9d" --backup-dir "$WORK/bk_seven" --i-understand-untested; then ko "7 partitions refused"; else ok "7 partitions refused"; fi
+    check "  message: expected 8" grep -q 'expected 8' "$WORK/o9d.log"
+    mkdir -p "$WORK/bk_block"
+    for i in 0 1 2 3 4 5 6 7; do cp "$BKI/mtd$i-"*.bin "$WORK/bk_block/mtdblock$i.bin"; done
+    check "mtdblockN.bin naming still builds" run_auto "$WORK/o9e" --backup-dir "$WORK/bk_block" --i-understand-untested
+    check "  APP taken from mtdblock7.bin" grep -q '(from mtdblock7.bin)' "$WORK/o9e/build_report.txt"
+fi
+
 echo
 echo "passed: $PASS  failed: $FAIL"
 [ "$FAIL" -eq 0 ]

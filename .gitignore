@@ -60,6 +60,7 @@ obj/
 # the Makefile's "../smolrtsp" include paths are relative to firmware/core/.
 /firmware/smolrtsp
 /firmware/board/av130/app_extracted/
+/firmware/board/av130/.app_extracted.auto
 /firmware/board/av130/app_patched/
 /firmware/board/av130/new_app_gzip.squashfs
 # build_firmware.sh outputs when FW_DIR is the default (they quote the stock service.sh)

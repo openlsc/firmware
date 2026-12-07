@@ -107,6 +107,10 @@ bash firmware/relay/build_camera_relay.sh   # dist/camera-relay/camera-relay, th
 
 ## 5. Extract your APP partition
 
+`build_firmware.sh` does this itself when it gets your dump (`--stock-app` or `--backup-dir`, section 7) and neither
+`APP_EXTRACTED` nor `firmware/board/av130/app_extracted/` exists: it unpacks the APP into a fresh
+`$FW_DIR/app_extracted`, removed and made again on every run. To unpack it by hand instead:
+
 ```bash
 mkdir -p ~/openlsc-work
 unsquashfs -d ~/openlsc-work/app_extracted ~/openlsc-backup/mtdblock7.bin
@@ -149,9 +153,19 @@ is cheap: `OPENLSC_SQUASHFS_COMP=gzip` with a different `FW_DIR`.
 ## 7. Build the image
 
 ```bash
+FW_DIR=~/openlsc-work/out bash firmware/board/av130/build_firmware.sh --backup-dir ~/openlsc-backup
+```
+
+`--backup-dir` takes either backup naming: `mtdblock0.bin` ... `mtdblock7.bin` (UART or manual backup) or
+`mtd0-UBOOT.bin` ... `mtd7-APP.bin` with `MD5SUMS` (the installer card's `backup/indoor-<mac>/` folder, checked
+against its `MD5SUMS`; a folder without it is an incomplete backup and refused). It fingerprints the APP for the
+hardware check, reads the kernel name from partition 4 and, without a tree, unpacks the APP (section 5).
+`--stock-app FILE` gives only the APP dump. With a tree of your own:
+
+```bash
 APP_EXTRACTED=~/openlsc-work/app_extracted \
 FW_DIR=~/openlsc-work/out \
-    bash firmware/board/av130/build_firmware.sh
+    bash firmware/board/av130/build_firmware.sh --stock-app ~/openlsc-backup/mtdblock7.bin
 ```
 
 (`make -C firmware/core firmware` is the same script, with the default `APP_EXTRACTED=firmware/board/av130/app_extracted`
@@ -161,7 +175,7 @@ Environment variables (all optional), from the script header:
 
 | Variable | Meaning |
 |---|---|
-| `APP_EXTRACTED` | Your unsquashed APP tree (default `firmware/board/av130/app_extracted`) |
+| `APP_EXTRACTED` | Your unsquashed APP tree (default `firmware/board/av130/app_extracted`, else unpacked from `--stock-app` / `--backup-dir`) |
 | `FW_DIR` | Output directory (default `firmware/board/av130`) |
 | `AK_RTSP_BIN` | `ak_rtsp` binary (default `firmware/core/ak_rtsp`) |
 | `ZIG_LICENSE`, `MUSL_COPYRIGHT` | Licence texts shipped in the image (default: from the pinned Zig tarball) |
@@ -203,7 +217,7 @@ your dump** (the stock `anyka_ipc`, about 5.9 MB uncompressed, is removed; `ak_r
 | `ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs.sha256` | `sha256sum` line for the image |
 | `build_report.txt` | Compression, SquashFS size, free bytes and %, size of each added file, 10 largest files, SHA-256 of image and binaries, warnings |
 | `service_sh.diff` | Exact diff the Telnet/FTP patch applied to `sbin/service.sh` |
-| `new_app_<comp>.squashfs`, `app_patched/` | Intermediate files |
+| `new_app_<comp>.squashfs`, `app_patched/`, `app_extracted/` | Intermediate files (`app_extracted/` only when the build unpacked your APP itself) |
 
 Read `build_report.txt` and `service_sh.diff` completely. In particular check the `warnings:` count and
 that the diff shows the telnet/FTP launch lines commented out with `# OPENLSC-DISABLED:`.

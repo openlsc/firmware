@@ -6,8 +6,9 @@
 #
 # This script does NOT ship a stock APP partition dump -- that's your
 # camera's proprietary Tuya firmware and can't be redistributed. You must
-# supply your own unsquashed dump as app_extracted/ (see
-# docs/manual/build.md). Steps:
+# supply your own dump: either the APP partition itself (--stock-app FILE or
+# --backup-dir DIR, unpacked here into $FW_DIR/app_extracted) or an unsquashed
+# tree as app_extracted/ / APP_EXTRACTED (see docs/manual/build.md). Steps:
 #   1. copy APP_EXTRACTED to $FW_DIR/app_patched/ (always from scratch, unless
 #      KEEP_PATCHED=1; the OpenLSC install/patch steps below run in both cases)
 #   2. de-Tuyafication: remove anyka_ipc, install ak_rtsp + wrapper + ini
@@ -33,8 +34,13 @@
 #   --recheck-time64        kit mode: replay the time64 gate on the installed binaries (done by default
 #                           for a release kit when gdb is installed; otherwise MANIFEST + sha256 are trusted)
 #   --stock-app FILE        the dump of the stock APP partition (mtdblock7.bin): fingerprint it
-#   --backup-dir DIR        the backup directory (mtdblock*.bin); implies --stock-app DIR/mtdblock7.bin
-#                           and reads the kernel name from DIR/mtdblock4.bin
+#   --backup-dir DIR        the backup directory, in either naming: mtdblock0.bin ... mtdblock7.bin
+#                           (UART/manual backup) or mtd0-UBOOT.bin ... mtd7-APP.bin (the installer card's
+#                           backup, checked against its MD5SUMS when present); implies --stock-app with the
+#                           APP dump (partition 7) and reads the kernel name from partition 4
+#   With --stock-app or --backup-dir and neither APP_EXTRACTED nor app_extracted/ next to this script,
+#   the stock APP is unpacked (unsquashfs) into a fresh $FW_DIR/app_extracted, removed and recreated
+#   on every run (marker: $FW_DIR/.app_extracted.auto).
 #   --stock-info FILE       key=value file (compression=, block_size=, bcj=, app_sha256=) recorded
 #                           when only an extracted tree is available
 #   --comp gzip|xz          override the compression (default: the stock APP's, else xz); a
@@ -50,7 +56,8 @@
 # No private key of any kind is ever put in the image (only the public OTA key).
 #
 # Env vars (all optional):
-#   APP_EXTRACTED   unsquashed stock APP dump (default: app_extracted/ next to this script)
+#   APP_EXTRACTED   unsquashed stock APP dump (default: app_extracted/ next to this script, else
+#                   unpacked from --stock-app / --backup-dir)
 #   FW_DIR          output directory (default: this script's directory)
 #   AK_RTSP_BIN     ak_rtsp binary (default: firmware/core/ak_rtsp)
 #   SMOLRTSP_DIR    SmolRTSP checkout for licence texts (default: firmware/smolrtsp)
@@ -80,6 +87,7 @@ TEMPLATES="$SCRIPT_DIR"
 CORE="$ROOT/firmware/core"
 PARTITION=5242880   # mtd7 (APP) size
 
+APP_EXTRACTED_GIVEN="${APP_EXTRACTED:+1}"
 APP_EXTRACTED="${APP_EXTRACTED:-$SCRIPT_DIR/app_extracted}"
 FW_DIR="${FW_DIR:-$SCRIPT_DIR}"
 PATCHED="$FW_DIR/app_patched"
@@ -127,6 +135,74 @@ for t in mksquashfs unsquashfs sha256sum; do
     command -v "$t" >/dev/null 2>&1 || die "required tool '$t' not found"
 done
 
+# rm_tree <dir>...: rm -rf that also removes trees unpacked by a normal user from a squashfs with
+# read-only directories (rm cannot delete inside them).
+rm_tree() {
+    local d
+    for d in "$@"; do
+        [ -e "$d" ] || continue
+        chmod -R u+rwX "$d" 2>/dev/null || true
+        rm -rf "$d"
+    done
+}
+
+# --- backup directory: two namings -------------------------------------------------------------
+# mtdblockN.bin (UART/manual backups) or mtdN-NAME.bin (the installer card, installer/scripts/lib.sh backup_flash).
+# bk_part N: the dump of partition N in BACKUP_DIR, or nothing.
+bk_part() {
+    if [ "$BK_NAMING" = mtdblock ]; then
+        [ -f "$BACKUP_DIR/mtdblock$1.bin" ] && echo "$BACKUP_DIR/mtdblock$1.bin"
+    else
+        set -- "$BACKUP_DIR/mtd$1-"*.bin
+        [ "$#" = 1 ] && [ -f "$1" ] && echo "$1"
+    fi
+    return 0
+}
+BK_NAMING="" BK_KERNEL=""
+if [ -n "$BACKUP_DIR" ]; then
+    [ -d "$BACKUP_DIR" ] || die "--backup-dir $BACKUP_DIR is not a directory"
+    NB="$(find "$BACKUP_DIR" -maxdepth 1 -name 'mtdblock*.bin' | wc -l | tr -d ' ')"
+    NI="$(find "$BACKUP_DIR" -maxdepth 1 -name 'mtd[0-9]*-*.bin' | wc -l | tr -d ' ')"
+    if [ "$NB" != 0 ] && [ "$NI" != 0 ]; then
+        die "$BACKUP_DIR mixes the two backup namings (mtdblockN.bin and mtdN-NAME.bin): keep one backup per directory. Refusing."
+    fi
+    if [ "$NI" != 0 ]; then BK_NAMING=installer NPART=$NI; else BK_NAMING=mtdblock NPART=$NB; fi
+    # MTD layout: exactly 8 dumps, partitions 0 ... 7, none empty (their sizes are not listed in
+    # supported_hardware.txt: only the APP size is compared, below).
+    [ "$NPART" = 8 ] || die "MTD layout differs from the supported one: $NPART partition dumps in $BACKUP_DIR, expected 8 (mtdblock0.bin ... mtdblock7.bin or mtd0-UBOOT.bin ... mtd7-APP.bin). Refusing."
+    for i in 0 1 2 3 4 5 6 7; do
+        f="$(bk_part "$i")"
+        if [ "$BK_NAMING" = mtdblock ]; then want="mtdblock$i.bin"; else want="mtd$i-NAME.bin"; fi
+        [ -s "$f" ] || die "MTD layout differs from the supported one: $BACKUP_DIR/$want is missing or empty. Refusing."
+    done
+    # The installer card writes MD5SUMS last, after reading every partition twice: check the copy against it.
+    if [ -f "$BACKUP_DIR/MD5SUMS" ]; then
+        command -v md5sum >/dev/null 2>&1 || die "required tool 'md5sum' not found (to check $BACKUP_DIR/MD5SUMS)"
+        (cd "$BACKUP_DIR" && md5sum -c --quiet MD5SUMS) >/dev/null 2>&1 ||
+            die "$BACKUP_DIR does not match its MD5SUMS: a file is damaged or missing. Copy the backup again from the card. Refusing."
+    elif [ "$BK_NAMING" = installer ]; then
+        die "$BACKUP_DIR has no MD5SUMS: the installer card writes it last, so this backup is incomplete. Refusing."
+    fi
+    [ -n "$STOCK_APP" ] || STOCK_APP="$(bk_part 7)"
+    BK_KERNEL="$(bk_part 4)"
+fi
+
+# --- the APP tree: given, or unpacked here from the stock APP dump -------------------------------------
+AUTO_MARK="$FW_DIR/.app_extracted.auto"
+if [ -z "$APP_EXTRACTED_GIVEN" ] && [ -n "$STOCK_APP" ] &&
+    { [ ! -d "$SCRIPT_DIR/app_extracted" ] || [ -f "$SCRIPT_DIR/.app_extracted.auto" ]; }; then
+    [ -f "$STOCK_APP" ] || die "stock APP dump $STOCK_APP not found"
+    [ "$(stat -c %s "$STOCK_APP")" = "$PARTITION" ] || die "MTD layout differs: $STOCK_APP is $(stat -c %s "$STOCK_APP") bytes, the APP partition (mtd7) is $PARTITION. Refusing."
+    APP_EXTRACTED="$FW_DIR/app_extracted"
+    mkdir -p "$FW_DIR"
+    rm -f "$AUTO_MARK"
+    rm_tree "$APP_EXTRACTED"
+    echo "Unpacking the stock APP $STOCK_APP into $APP_EXTRACTED ..."
+    UQ="$(unsquashfs -no-xattrs -d "$APP_EXTRACTED" "$STOCK_APP" 2>&1)" ||
+        die "cannot unpack $STOCK_APP (unsquashfs failed; is it the APP partition, and are you root?): $(tail -n 3 <<<"$UQ" | tr '\n' ' ')"
+    : >"$AUTO_MARK"
+fi
+
 if [ ! -d "$APP_EXTRACTED" ]; then
     echo "FATAL: $APP_EXTRACTED not found." >&2
     echo "This must be your own unsquashed dump of the camera's stock APP" >&2
@@ -143,16 +219,6 @@ done
 
 mkdir -p "$FW_DIR"
 TMP="$(mktemp -d)"
-# rm_tree <dir>...: rm -rf that also removes trees unpacked by a normal user from a squashfs with
-# read-only directories (rm cannot delete inside them).
-rm_tree() {
-    local d
-    for d in "$@"; do
-        [ -e "$d" ] || continue
-        chmod -R u+rwX "$d" 2>/dev/null || true
-        rm -rf "$d"
-    done
-}
 trap 'rm_tree "$TMP"' EXIT
 
 # --- inputs: kit or sources ---------------------------------------------------------
@@ -300,20 +366,12 @@ done <"$IMAGE_FILES"
 # --- stock APP fingerprint, hardware verdict, compression ---------------------------------
 STOCK_COMP="" STOCK_BLOCK="" STOCK_BCJ="" STOCK_SHA="" STOCK_KERNEL="" STOCK_SRC="" KERNEL_EXPECTED=0
 if [ -n "$BACKUP_DIR" ]; then
-    [ -d "$BACKUP_DIR" ] || die "--backup-dir $BACKUP_DIR is not a directory"
-    [ -n "$STOCK_APP" ] || STOCK_APP="$BACKUP_DIR/mtdblock7.bin"
-    # MTD layout: exactly the 8 dumps mtdblock0.bin ... mtdblock7.bin, none empty (their sizes are
-    # not listed in supported_hardware.txt: only the APP size is compared, below).
-    NPART="$(find "$BACKUP_DIR" -maxdepth 1 -name 'mtdblock*.bin' | wc -l | tr -d ' ')"
-    [ "$NPART" = 8 ] || die "MTD layout differs from the supported one: $NPART mtdblock*.bin in $BACKUP_DIR, expected 8. Refusing."
-    for i in 0 1 2 3 4 5 6 7; do
-        [ -s "$BACKUP_DIR/mtdblock$i.bin" ] || die "MTD layout differs from the supported one: $BACKUP_DIR/mtdblock$i.bin is missing or empty. Refusing."
-    done
+    # (directory, naming, partition count and MD5SUMS were checked above)
     # u-boot legacy uImage header (64 bytes): magic 27051956 at offset 0, image name at offset 32
     # (32 bytes), e.g. "Linux-4.4.302-cip94". Anything else leaves the kernel unknown.
-    KMAGIC="$(dd if="$BACKUP_DIR/mtdblock4.bin" bs=1 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+    KMAGIC="$(dd if="$BK_KERNEL" bs=1 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')"
     if [ "$KMAGIC" = 27051956 ]; then
-        STOCK_KERNEL="$(dd if="$BACKUP_DIR/mtdblock4.bin" bs=1 skip=32 count=32 2>/dev/null | tr -d '\000' | LC_ALL=C tr -cd 'A-Za-z0-9._+ -')"
+        STOCK_KERNEL="$(dd if="$BK_KERNEL" bs=1 skip=32 count=32 2>/dev/null | tr -d '\000' | LC_ALL=C tr -cd 'A-Za-z0-9._+ -')"
         case "$STOCK_KERNEL" in Linux-?*) STOCK_KERNEL="${STOCK_KERNEL#Linux-}" ;; *) STOCK_KERNEL="" ;; esac
     fi
     KERNEL_EXPECTED=1
@@ -378,7 +436,7 @@ else
             continue
         fi
         if [ "$KERNEL_EXPECTED" = 1 ] && [ -z "$STOCK_KERNEL" ] && [ "$kern" != - ]; then
-            HW_DETAIL="stock APP matches '$dev' but the kernel of the backup could not be read (mtdblock4.bin is not a uImage)"
+            HW_DETAIL="stock APP matches '$dev' but the kernel of the backup could not be read (the dump of partition 4 is not a uImage)"
             continue
         fi
         if [ -n "$STOCK_KERNEL" ] && [ "$kern" != - ] && [ "${kern%% *}" != "$STOCK_KERNEL" ]; then

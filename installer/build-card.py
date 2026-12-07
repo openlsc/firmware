@@ -10,6 +10,8 @@ digests below before it is staged, and listed with its SHA-256 in installer/MANI
   build-card.py --image --indoor-only --indoor-stock APP.bin   the same without the solar camera's hook and payload
   build-card.py --image --backup-only                     backup card: indoor camera only, offers the flash backup and
                                                           nothing else (no image, no stock APP needed, writes nothing)
+  build-card.py --image --restore-only BACKUP_DIR         restore card: carries the owner's backup of one indoor camera;
+                                                          on that camera running OpenLSC it writes APP and CONFIG back
 
 Inputs (each can be given explicitly; the defaults are this repository's build outputs):
   indoor image      the newest ak_rtsp_firmware_*.squashfs in --indoor-build (firmware/board/av130/build_firmware.sh)
@@ -21,7 +23,11 @@ The indoor camera's stock APP comes only from --indoor-stock, a dump of the owne
 pinned digest of the stock firmware and is not put on the card (only its digest is).
 
 The setup access point gets a fresh random passphrase per build, written to SETUP.txt on the card.
-Every card says what it is in installer/payload/indoor/facts (CARD=install|backup); indoor-start.sh reads it.
+Every card says what it is in installer/payload/indoor/facts (CARD=install|backup|restore); indoor-start.sh reads it.
+The restore card holds the owner's backup folder (backup/indoor-<mac>/, made by an installer or backup card: MD5SUMS,
+INFO.txt) and flash_tool. It is checked here as on the camera (installer/scripts/lib.sh backup_check): complete, of an
+indoor camera whose MAC is known, APP one of the pinned stock digests. A backup of another stock firmware cannot be
+restored by the card (the pinned list is never empty): that needs the UART route.
 The backup card is for the indoor camera only: the solar camera's card path needs hbfeed and osl (a firmware build) and its
 access point is not proven on hardware, so the backup card carries no solar hook and that camera ignores it.
 """
@@ -29,6 +35,7 @@ import argparse
 import hashlib
 import lzma
 import os
+import re
 import secrets
 import shutil
 import string
@@ -132,8 +139,62 @@ def stage_solar(args, st, inst):
         f"features={SOLAR_FEATURES}\nIMAGE_FROM={Path(args.solar_build).name}\n")
 
 
-def setup_text(kind, ssid, passphrase, port, solar):
+def check_backup(bdir):
+    """The restore card's backup, checked as the camera does (lib.sh backup_check). Returns (mac, stock label)."""
+    bdir = Path(bdir)
+    if not bdir.is_dir():
+        sys.exit(f"{bdir} is not a directory")
+    sums = bdir / "MD5SUMS"
+    if not sums.is_file():
+        sys.exit(f"{bdir} has no MD5SUMS: the backup is incomplete (the card writes MD5SUMS last)")
+    listed = {}
+    for line in sums.read_text().splitlines():
+        if line.strip():
+            m, name = line.split(None, 1)
+            listed[name.strip()] = m
+    for name, m in listed.items():
+        if "/" in name or not (bdir / name).is_file() or md5(bdir / name) != m:
+            sys.exit(f"{bdir}/{name} is damaged or missing (MD5SUMS): copy the backup from the card again")
+    if len(listed) != 8 or "mtd7-APP.bin" not in listed or "mtd6-CONFIG.bin" not in listed:
+        sys.exit(f"{bdir}: MD5SUMS does not list the 8 partitions of an indoor camera (mtd0 ... mtd7-APP.bin)")
+    info = {}
+    if (bdir / "INFO.txt").is_file():
+        for line in (bdir / "INFO.txt").read_text(errors="replace").splitlines():
+            if "=" in line and not line.startswith("#"):
+                k, v = line.split("=", 1)
+                info.setdefault(k, v)
+    model, mac = info.get("model", ""), info.get("mac", "").replace(":", "").lower()
+    name = re.fullmatch(r"indoor-([0-9a-f]{12})(\.[0-9]+)?", bdir.name)
+    if model and model != "indoor":
+        sys.exit(f"{bdir} is a backup of another camera model ({model})")
+    if not mac and name:
+        mac = name.group(1)
+    if not re.fullmatch(r"[0-9a-f]{12}", mac):
+        sys.exit(f"{bdir}: cannot tell which camera this backup belongs to (no mac= in INFO.txt, folder not indoor-<mac>)")
+    if not model and not name:
+        sys.exit(f"{bdir}: cannot tell that this is a backup of the indoor camera (no model= in INFO.txt, folder not indoor-<mac>)")
+    labels = {m: label for _, m, label in INDOOR_STOCKS}
+    if listed["mtd7-APP.bin"] not in labels:
+        sys.exit(f"{bdir}: its APP is not a known stock firmware, so the card will not write it back (UART route: "
+                 "docs/manual/flash-and-restore.md)")
+    if (bdir / "mtd7-APP.bin").stat().st_size != 5242880:
+        sys.exit(f"{bdir}/mtd7-APP.bin is not 5 MiB")
+    return ":".join(mac[i:i + 2] for i in range(0, 12, 2)), labels[listed["mtd7-APP.bin"]]
+
+
+def setup_text(kind, ssid, passphrase, port, solar, extra=""):
     join = f"Join the Wi-Fi network  {ssid}  with the password  {passphrase}"
+    if kind == "restore":
+        return ("OpenLSC restore card (indoor camera LSC 3215672)\n"
+                "=================================================\n\n"
+                f"This card puts the original firmware back on ONE camera: {extra}.\n"
+                "That camera must run OpenLSC. Only its APP and CONFIG partitions are written, from the backup in backup/.\n\n"
+                "1. Power the camera off, insert this card, power the camera on.\n"
+                f"2. Wait 2 to 3 minutes. {join}\n"
+                "3. Open  http://172.14.10.1/  and press Restore the original firmware.\n"
+                "4. When the page says done, the camera restarts with its original firmware. Take the card out.\n\n"
+                "This card holds your backup: your Wi-Fi password and the camera's own keys. Never share it, and wipe the\n"
+                "card when you are done. Logs: installer/log/.\n")
     if kind == "backup":
         return ("OpenLSC backup card (indoor camera LSC 3215672)\n"
                 "================================================\n\n"
@@ -156,7 +217,7 @@ def setup_text(kind, ssid, passphrase, port, solar):
 
 
 def stage(args, work):
-    kind = "backup" if args.backup_only else "install"
+    kind = "backup" if args.backup_only else "restore" if args.restore_only else "install"
     solar = kind == "install" and not args.indoor_only
     st = work / "stage"
     inst = st / "installer"
@@ -186,8 +247,22 @@ def stage(args, work):
     (st / "AKAM_MAINTENANCE").write_text("Lets an Akam image run the installer hook (settings only).\n")
     if args.hostapd:
         shutil.copyfile(need(args.hostapd, "hostapd (installer/hostapd/build.sh)"), inst / "bin/hostapd")
+    extra = ""
     if kind == "install":
         image_name = stage_indoor_install(args, inst)
+    elif kind == "restore":
+        mac, label = check_backup(args.restore_only)
+        bdir = Path(args.restore_only)
+        dest = st / "backup" / bdir.name
+        dest.mkdir(parents=True)
+        for p in sorted(bdir.iterdir()):
+            if p.is_file() and not p.name.startswith("."):
+                shutil.copyfile(p, dest / p.name)
+        shutil.copyfile(need(args.flash_tool, "flash_tool (make -C firmware/core flash_tool)"), inst / "payload/indoor/flash_tool")
+        (inst / "payload/indoor/facts").write_text(
+            "CARD=restore\n" + stock_facts() + f"FLASH_TOOL_MD5={md5(inst / 'payload/indoor/flash_tool')}\nfeatures=\n")
+        extra = f"the camera with MAC {mac} ({label})"
+        image_name = f"none (restore card for {mac}, backup {bdir.name})"
     else:
         # backup card: the stock digests only name the firmware on the page; no image, no flash_tool.
         (inst / "payload/indoor/facts").write_text("CARD=backup\n" + stock_facts() + "features=\n")
@@ -196,7 +271,7 @@ def stage(args, work):
     if solar:
         stage_solar(args, st, inst)
 
-    (st / "SETUP.txt").write_text(setup_text(kind, ssid, passphrase, args.port, solar))
+    (st / "SETUP.txt").write_text(setup_text(kind, ssid, passphrase, args.port, solar, extra))
 
     lines = [f"Camera {kind} card", f"indoor image: {image_name}",
              f"solar image: {Path(args.solar_build).name if solar else 'none'}", "SHA-256:"]
@@ -208,7 +283,7 @@ def stage(args, work):
         visible = [p.name for p in (st / "test_shell").iterdir() if not p.name.startswith(".")]
         assert visible == ["go"], visible
     assert not list(st.glob("*.bin")), "a *.bin at the card root would be flashed by the indoor stock tf_update.sh"
-    return st, ssid, passphrase
+    return st, ssid, passphrase, extra
 
 
 def inventory(root):
@@ -261,6 +336,9 @@ def main():
     kind = ap.add_mutually_exclusive_group()
     kind.add_argument("--backup-only", action="store_true",
                       help="backup card for the indoor camera: offers the flash backup only, writes nothing to the camera")
+    kind.add_argument("--restore-only", metavar="BACKUP_DIR",
+                      help="restore card for one indoor camera: carries this backup folder (backup/indoor-<mac>/ from an "
+                           "installer or backup card) and writes its APP and CONFIG back on that camera running OpenLSC")
     ap.add_argument("--indoor-only", action="store_true", help="leave the solar camera's hook and payload out")
     ap.add_argument("--ssid", help="setup network name (default camera-setup-XXXX)")
     ap.add_argument("--port", type=int, default=80, help="setupd port on the solar camera (default 80)")
@@ -279,13 +357,13 @@ def main():
     ap.add_argument("--hbfeed", default=REPO / "dist/aux/hbfeed", help="hbfeed for the solar camera (firmware/aux/build.sh)")
     ap.add_argument("--osl", default=REPO / "dist/aux/osl", help="osl for the solar camera (firmware/aux/build.sh)")
     args = ap.parse_args()
-    if not args.backup_only and not args.indoor_stock:
-        ap.error("--indoor-stock is needed for an install card (or build a --backup-only card)")
-    if args.backup_only and args.indoor_stock:
-        ap.error("--backup-only takes no --indoor-stock: the backup card carries no image")
+    if not args.backup_only and not args.restore_only and not args.indoor_stock:
+        ap.error("--indoor-stock is needed for an install card (or build a --backup-only or --restore-only card)")
+    if (args.backup_only or args.restore_only) and args.indoor_stock:
+        ap.error("--backup-only and --restore-only take no --indoor-stock: those cards carry no image")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        st, ssid, passphrase = stage(args, work)
+        st, ssid, passphrase, extra = stage(args, work)
         if args.image:
             out = args.out.resolve()
             make_image(st, work, out)
@@ -294,6 +372,8 @@ def main():
             copy_to_dir(st, args.dir)
             print(f"card ready at {args.dir}")
     print(f"setup network: {ssid}  password: {passphrase}")
+    if args.restore_only:
+        print(f"restore card for {extra}. It holds your backup (Wi-Fi password, the camera's keys): never share it.")
 
 
 if __name__ == "__main__":

@@ -102,12 +102,15 @@ in a file only root can read (`/etc/config/openlsc/credentials`), which no servi
 
 ## Back to the stock firmware
 
-- Indoor: `restore.sh` writes your stock APP back from the UART console
+- Indoor, from a card: `installer/make-card.sh restore` with the backup folder the installer or backup card made of
+  this camera. On the camera running OpenLSC the page offers "Restore the original firmware": APP and CONFIG are written
+  back from the backup with a read-back check, nothing else
+  ([installer](../installer/README.md)). Tested on fake flash, not yet on a camera.
+- Indoor, over UART: `restore.sh` writes your stock APP back from the UART console
   ([restore](manual/flash-and-restore.md#5-restore)). It has never been rehearsed on a camera: no guarantee, see
   [risks](../README.md#risks).
 - Solar: `restore-stock.sh`, copied to the card as `openlsc/rescue.sh` with your stock APP2
   ([SD rescue scripts](../firmware/board/av100/rescue/README.md)).
-- A return to stock from the installer card is **planned**.
 
 ## Remote access
 

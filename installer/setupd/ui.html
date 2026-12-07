@@ -100,6 +100,14 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:.8em;max-height:50vh;ov
  <p class="warn" id="bkerr" hidden></p>
 </section>
 
+<section id="rs" hidden><h2>Restore the original firmware</h2>
+ <p>This card holds a complete backup of this camera made on its original firmware: <code id="rsname"></code> (<span id="rsfw"></span>).</p>
+ <p>The camera writes two partitions back from that backup: its original firmware (APP) and its original settings (CONFIG). It checks each one by reading it back, then restarts with the original firmware. The OpenLSC settings are gone afterwards; the other partitions are never written. If a write does not check out, the camera puts back what it had and does not restart. Takes a few minutes: keep the camera powered.</p>
+ <label class="check"><input type="checkbox" id="rsconfirm"> <span>Write the original firmware back and restart</span></label>
+ <button id="rsgo" type="button" style="margin-top:12px" disabled>Restore the original firmware</button>
+ <p class="warn" id="rserr" hidden></p>
+</section>
+
 <section id="progress" hidden><h2 id="ptitle">Installing…</h2>
  <p class="hint" id="pnote">Keep the camera powered. Do not remove the card.</p>
  <pre id="log"></pre>
@@ -120,12 +128,14 @@ async function load(){
   let r;
   try{r=await fetch('/api/info',{cache:'no-store'});info=await r.json()}catch(e){$('facts').textContent='The camera does not answer.';return}
   const model={indoor:'LSC 3215672',solar:'LSC 3225730 (solar)'}[info.model]||info.model||'unknown camera';
-  const bkcard=info.card==='backup';
-  $('title').textContent=(bkcard?'Back up ':'Set up ')+model;
+  const bkcard=info.card==='backup',rscard=info.card==='restore';
+  $('title').textContent=(bkcard?'Back up ':rscard?'Restore ':'Set up ')+model;
   const bits=[info.mac&&'MAC '+info.mac, info.firmware&&'firmware: '+info.firmware, info.battery&&'battery '+info.battery+' %', info.aic&&'Wi-Fi chip: '+info.aic];
   $('facts').textContent=bits.filter(Boolean).join(' · ');
   if(info.problem){$('problem').textContent=info.problem;$('problem').hidden=false}
   if(info.started){progress(info.job);return}
+  if(info.restore){$('rsname').textContent=info.restore;$('rsfw').textContent=info.restore_firmware||'stock';$('rs').hidden=false}
+  if(rscard)return;
   if(bkcard){$('bkonly').hidden=false;$('bknext').hidden=false}
   if(info.mode==='blocked'){$('bk').hidden=false;return}
   const dl=$('ssids');(info.scan||[]).forEach(s=>{const o=document.createElement('option');o.value=s.ssid;o.label=s.rssi?s.ssid+' ('+s.rssi+')':s.ssid;dl.appendChild(o)});
@@ -152,6 +162,15 @@ $('f').addEventListener('submit',async ev=>{
   }catch(e){$('err').textContent=e.message;$('err').hidden=false;$('go').disabled=false}
 });
 $('bkconfirm').addEventListener('change',()=>{$('bkgo').disabled=!$('bkconfirm').checked});
+$('rsconfirm').addEventListener('change',()=>{$('rsgo').disabled=!$('rsconfirm').checked});
+$('rsgo').addEventListener('click',async()=>{
+  $('rserr').hidden=true;$('rsgo').disabled=true;
+  try{
+    const r=await fetch('/api/restore',{method:'POST',body:new URLSearchParams({confirm:'1'})});const j=await r.json();
+    if(!r.ok){throw new Error(j.error||('HTTP '+r.status))}
+    progress('restore');
+  }catch(e){$('rserr').textContent=e.message;$('rserr').hidden=false;$('rsgo').disabled=false}
+});
 $('bkgo').addEventListener('click',async()=>{
   $('bkerr').hidden=true;$('bkgo').disabled=true;
   try{
@@ -162,9 +181,10 @@ $('bkgo').addEventListener('click',async()=>{
 });
 let misses=0;
 async function progress(job){
-  const bk=job==='backup';
-  $('f').hidden=true;$('bk').hidden=true;$('progress').hidden=false;
+  const bk=job==='backup',rs=job==='restore';
+  $('f').hidden=true;$('bk').hidden=true;$('rs').hidden=true;$('progress').hidden=false;
   if(bk){$('ptitle').textContent='Backing up…';$('pnote').textContent='Keep the camera powered. Do not remove the card.'}
+  if(rs){$('ptitle').textContent='Restoring the original firmware…';$('pnote').textContent='Keep the camera powered. Do not remove the card.'}
   for(;;){
     try{
       const r=await fetch('/api/status',{cache:'no-store'});const s=await r.json();misses=0;
@@ -173,6 +193,10 @@ async function progress(job){
         if(bk){
           $('ptitle').textContent=s.exit===0?'Backup done — power the camera off and take the card out':'Backup stopped (code '+s.exit+')';
           $('pnote').textContent=s.exit===0?'Then put the card in your computer and copy the folder backup to a safe place (two copies). Nothing was written to the camera.':'Nothing was written to the camera. The log above says what went wrong; installer/log/ on the card has it too.';
+          return}
+        if(rs){
+          $('ptitle').textContent=s.exit===0?'Done — the camera restarts with its original firmware':'Restore stopped (code '+s.exit+')';
+          $('pnote').textContent=s.exit===0?'Take the card out once the camera runs again.':'Keep the camera powered and read the last lines of the log: they say what the camera holds now and what to do.';
           return}
         $('ptitle').textContent=s.exit===0?'Done — the camera restarts now':'Stopped (code '+s.exit+')';
         return;

@@ -222,6 +222,97 @@ check "facts: install card on OpenLSC: settings only, hostname shown" "[ \"\$(fk
 D=$T/facts7; indoor_setup "$D" good; awk '$4 == "\"APP\"" { $2 = "00400000" } { print }' "$D"/mtd > "$D"/mtd.new && mv "$D"/mtd.new "$D"/mtd; facts "$D"
 check "facts: unexpected partition table: blocked with the problem text" "[ \"\$(fk $D mode)\" = blocked ] && awk '/^problem=Unexpected partition table/{f=1} END{exit !f}' $D/inst/info"
 
+# ---------------- back to the original firmware (restore-indoor.sh) ----------------
+# restore_setup CASE_DIR: a camera whose card holds its backup made on stock (backup-only.sh), then OpenLSC installed:
+# APP = the image, CONFIG = OpenLSC's settings. The stock CONFIG carries a fake Wi-Fi password that must never be logged.
+restore_setup() {
+  indoor_setup "$1" good
+  printf 'ssid="Home"\npsk="wifisecret42"\n' | dd of="$1"/dev/mtdblock6 conv=notrunc 2>/dev/null
+  INST_MTD=$1/mtd INST_DEV=$1/dev INST_DROP=/dev/null INST_CARD=$1/card sh "$1"/inst/scripts/backup-only.sh "$1"/inst > /dev/null 2>&1
+  cp "$1"/card/installer/payload/indoor/app.squashfs "$1"/dev/mtdblock7
+  mkpart "$1"/dev/mtdblock6 8
+  mkours "$1"/root
+  facts "$1" "$1"/root
+}
+restore_run() {
+  INST_MTD=$1/mtd INST_DEV=$1/dev INST_DROP=/dev/null INST_CARD=$1/card INST_CFG=$1/cfg INST_TMP=$1/tmp \
+    sh "$1"/inst/scripts/restore-indoor.sh "$1"/inst > "$1"/out.log 2>&1
+}
+# set_flash_tool CASE_DIR SCRIPT: another fake flash_tool on the card (its digest updated in the facts)
+set_flash_tool() {
+  FT=$1/card/installer/payload/indoor/flash_tool; printf '%s\n' "$2" > "$FT"
+  F=$1/card/installer/payload/indoor/facts
+  awk -v m="$(md5of "$FT")" '/^FLASH_TOOL_MD5=/ { $0 = "FLASH_TOOL_MD5=" m } { print }' "$F" > "$F".new && mv "$F".new "$F"
+}
+mkdir -p "$T"/rs; sleep 5; rm -f /tmp/inst-test-rebooted
+BK=card/backup/indoor-0200005e1002
+
+D=$T/restore1; restore_setup "$D"; others=$(cat "$D"/dev/mtdblock[0-5] | md5sum)
+check "restore facts: OpenLSC + this camera's backup: restore offered, stock named" "[ \"\$(fk $D restore)\" = indoor-0200005e1002 ] && [ \"\$(fk $D restore_firmware)\" = 'test stock' ] && [ \"\$(fk $D mode)\" = ours ]"
+if restore_run "$D"; then ok "restore: exits 0"; else bad "restore: exits 0"; cat "$D"/out.log; fi
+check "restore: APP is the backup's" "cmp -s $D/dev/mtdblock7 $D/$BK/mtd7-APP.bin"
+check "restore: CONFIG is the backup's" "cmp -s $D/dev/mtdblock6 $D/$BK/mtd6-CONFIG.bin"
+check "restore: UBOOT, ENV, ENVBK, DTB, KERNEL, ROOTFS never written" "[ \"\$(cat $D/dev/mtdblock[0-5] | md5sum)\" = \"$others\" ]"
+check "restore: disarmed" "[ ! -e $D/card/_ht_ap_mode.conf ] && [ -e $D/card/_ht_ap_mode.conf.done ] && [ -e $D/card/OPENLSC_MAINTENANCE.done ] && [ -e $D/card/hostapd.done ]"
+check "restore: no secret in the logs" "! awk '/wifisecret42/{f=1} END{exit !f}' $D/out.log $D/card/installer/log/indoor.log"
+check "restore: progress in 6 steps" "awk '/STEP 6\/6/{f=1} END{exit !f}' $D/out.log"
+sleep 5; check "restore: reboot requested" "[ -f /tmp/inst-test-rebooted ]"
+rm -f /tmp/inst-test-rebooted
+
+D=$T/restore2; restore_setup "$D"; sed -i 's/^mac=.*/mac=02:00:00:5e:10:99/' "$D"/inst/info; app=$(md5of "$D"/dev/mtdblock7); cfg=$(md5of "$D"/dev/mtdblock6)
+if restore_run "$D"; then bad "restore: another camera's backup refused"; else ok "restore: another camera's backup refused"; fi
+check "restore wrong camera: flash untouched, still armed" "[ \"\$(md5of $D/dev/mtdblock7)\" = $app ] && [ \"\$(md5of $D/dev/mtdblock6)\" = $cfg ] && [ -e $D/card/_ht_ap_mode.conf ]"
+( set +e; MTD=$D/mtd; DEV=$D/dev; DROP=/dev/null; CARDLOG=; INST_ROOT=$D/root; INST_CFG=$D/cfg; indoor_facts "$D"/inst/info2 "$D"/card 02:00:00:5e:10:99 ) > /dev/null 2>&1
+check "restore facts: no restore for another camera" "[ -z \"\$(kv $D/inst/info2 restore)\" ]"
+mv "$D"/$BK "$D"/card/backup/garage-cam; printf '#\nmodel=indoor\nmac=02:00:00:5E:10:99\n' > "$D"/card/backup/garage-cam/INFO.txt.new
+awk 'NR > 1' "$D"/card/backup/garage-cam/INFO.txt | awk '!/^(mac|model)=/' >> "$D"/card/backup/garage-cam/INFO.txt.new; mv "$D"/card/backup/garage-cam/INFO.txt.new "$D"/card/backup/garage-cam/INFO.txt
+check "restore facts: a renamed folder is found by INFO.txt mac=" "( set +e; MTD=$D/mtd; DEV=$D/dev; DROP=/dev/null; CARDLOG=; INST_ROOT=$D/root; INST_CFG=$D/cfg; indoor_facts $D/inst/info3 $D/card 02:00:00:5e:10:99 ) >/dev/null 2>&1; [ \"\$(kv $D/inst/info3 restore)\" = garage-cam ]"
+
+D=$T/restore3; restore_setup "$D"; rm "$D"/$BK/MD5SUMS; app=$(md5of "$D"/dev/mtdblock7)
+if restore_run "$D"; then bad "restore: incomplete backup (no MD5SUMS) refused"; else ok "restore: incomplete backup (no MD5SUMS) refused"; fi
+check "restore incomplete: flash untouched, the reason logged" "[ \"\$(md5of $D/dev/mtdblock7)\" = $app ] && awk '/no MD5SUMS/{f=1} END{exit !f}' $D/out.log"
+D=$T/restore4; restore_setup "$D"; printf 'x' | dd of="$D"/$BK/mtd6-CONFIG.bin bs=1 seek=100 conv=notrunc 2>/dev/null; app=$(md5of "$D"/dev/mtdblock7)
+if restore_run "$D"; then bad "restore: damaged backup refused"; else ok "restore: damaged backup refused"; fi
+check "restore damaged: flash untouched" "[ \"\$(md5of $D/dev/mtdblock7)\" = $app ] && awk '/mtd6-CONFIG.bin is damaged/{f=1} END{exit !f}' $D/out.log"
+D=$T/restore5; restore_setup "$D"; F5=$D/card/installer/payload/indoor/facts; awk '!/^STOCK_[0-9a-f]+=/' "$F5" > "$F5".new && mv "$F5".new "$F5"; app=$(md5of "$D"/dev/mtdblock7)
+if restore_run "$D"; then bad "restore: APP not a known stock refused"; else ok "restore: APP not a known stock refused"; fi
+check "restore unknown stock: flash untouched" "[ \"\$(md5of $D/dev/mtdblock7)\" = $app ] && awk '/not a known stock firmware/{f=1} END{exit !f}' $D/out.log"
+D=$T/restore6; restore_setup "$D"; sed -i 's/^running=.*/running=stock/' "$D"/inst/info
+if restore_run "$D"; then bad "restore: refused when the camera does not run OpenLSC"; else ok "restore: refused when the camera does not run OpenLSC"; fi
+
+# verification failures: the original APP never verifies -> OpenLSC written back, no restart, card armed
+D=$T/restore7; restore_setup "$D"
+# shellcheck disable=SC2016 # a fake flash_tool script
+set_flash_tool "$D" '#!/bin/sh
+case "$1" in */app.bin) head -c 1000 /dev/urandom > "$2"; exit 1 ;; *) cat "$1" > "$2" ;; esac'
+app=$(md5of "$D"/dev/mtdblock7); cfg=$(md5of "$D"/dev/mtdblock6)
+if restore_run "$D"; then bad "restore: APP that does not verify exits non-zero"; else ok "restore: APP that does not verify exits non-zero"; fi
+check "restore APP failure: OpenLSC written back, CONFIG untouched, 3 tries" "[ \"\$(md5of $D/dev/mtdblock7)\" = $app ] && [ \"\$(md5of $D/dev/mtdblock6)\" = $cfg ] && [ \$(awk '/flash_tool mtd7 app.bin try/{n++} END{print n}' $D/out.log) -eq 3 ] && awk '/camera is unchanged/{f=1} END{exit !f}' $D/out.log"
+check "restore APP failure: still armed" "[ -e $D/card/_ht_ap_mode.conf ] && [ -e $D/card/OPENLSC_MAINTENANCE ]"
+D=$T/restore8; restore_setup "$D"
+# shellcheck disable=SC2016 # a fake flash_tool script
+set_flash_tool "$D" '#!/bin/sh
+case "$1" in */app.bin | */cur7.bin) head -c 1000 /dev/urandom > "$2"; exit 1 ;; *) cat "$1" > "$2" ;; esac'
+if restore_run "$D"; then bad "restore: APP that is neither exits non-zero"; else ok "restore: APP that is neither exits non-zero"; fi
+check "restore neither: KEEP THE CAMERA POWERED" "awk '/KEEP THE CAMERA POWERED/{f=1} END{exit !f}' $D/out.log && [ -e $D/card/_ht_ap_mode.conf ]"
+# the original CONFIG never verifies -> the previous CONFIG written back, the original APP stays, no restart
+D=$T/restore9; restore_setup "$D"
+# shellcheck disable=SC2016 # a fake flash_tool script
+set_flash_tool "$D" '#!/bin/sh
+case "$1" in */config.bin) head -c 100 /dev/urandom > "$2"; exit 1 ;; *) cat "$1" > "$2" ;; esac'
+cfg=$(md5of "$D"/dev/mtdblock6)
+if restore_run "$D"; then bad "restore: CONFIG that does not verify exits non-zero"; else ok "restore: CONFIG that does not verify exits non-zero"; fi
+check "restore CONFIG failure: original APP, previous CONFIG, still armed" "cmp -s $D/dev/mtdblock7 $D/$BK/mtd7-APP.bin && [ \"\$(md5of $D/dev/mtdblock6)\" = $cfg ] && [ -e $D/card/_ht_ap_mode.conf ]"
+sleep 5; check "restore failures: no restart" "[ ! -f /tmp/inst-test-rebooted ]"
+
+# the restore card itself (CARD=restore): restore offered on OpenLSC, a clear problem on stock
+D=$T/restore10; restore_setup "$D"; F10=$D/card/installer/payload/indoor/facts
+awk 'BEGIN { print "CARD=restore" } !/^(IMAGE_MD5|features)=/ { print } END { print "features=" }' "$F10" > "$F10".new && mv "$F10".new "$F10"; facts "$D" "$D"/root
+check "restore card on OpenLSC: restore offered, no install (mode=blocked, no features)" "[ \"\$(fk $D card)\" = restore ] && [ \"\$(fk $D restore)\" = indoor-0200005e1002 ] && [ \"\$(fk $D mode)\" = blocked ] && [ -z \"\$(fk $D features)\" ]"
+cp "$D"/$BK/mtd7-APP.bin "$D"/dev/mtdblock7; facts "$D"
+check "restore card on stock: nothing to restore, says so" "[ -z \"\$(fk $D restore)\" ] && awk '/^problem=This camera already runs its original firmware/{f=1} END{exit !f}' $D/inst/info"
+check "install backups carry INFO.txt with the camera's mac" "awk '/^mac=02:00:00:5E:10:02$/{f=1} END{exit !f}' $T/indoor1/card/backup/indoor-0200005e1002/INFO.txt"
+
 # ---------------- solar ----------------
 solar_setup() {   # $1 = case dir; $2 = good|bad write
   D=$1; rm -rf "$D"; mkdir -p "$D"/dev "$D"/card/installer/payload/solar "$D"/card/test_shell "$D"/inst/bin

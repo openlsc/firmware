@@ -9,6 +9,18 @@ A **backup card** (`build-card.py --backup-only`) does only that backup, in any 
 no image, no stock APP needed to build it, nothing written to the camera. It is for the indoor camera only: the solar
 camera's card path needs `hbfeed` and `osl` from a firmware build and its access point is not proven on hardware, so
 the backup card carries no solar hook.
+
+**Back to the original firmware (indoor).** On a camera that runs OpenLSC (the card's `OPENLSC_MAINTENANCE` lets the
+hook run, as for settings), the page offers "Restore the original firmware" when the card holds a complete backup of
+this camera made on its original firmware (`lib.sh` `backup_check`: `MD5SUMS` lists every partition and every file
+matches, the MAC in `INFO.txt` or the folder name `indoor-<mac>` is this camera's, model indoor, the APP one of the
+stock digests in the payload facts; that list is never empty, so a backup of another stock firmware needs the UART
+route). `restore-indoor.sh` writes back only APP (mtd7) and CONFIG (mtd6) with `flash_tool` and a read-back check,
+never UBOOT, ENV, ENVBK, DTB, KERNEL or ROOTFS. It keeps the running APP and CONFIG in RAM first: when the original APP
+does not verify (3 tries) it writes OpenLSC back, when the original CONFIG does not verify it writes the previous CONFIG
+back, and after any failed write it neither disarms the card nor restarts. Once both verify it disarms the hooks and
+restarts. The **restore card** (`build-card.py --restore-only BACKUP_DIR`) carries the owner's backup folder and
+`flash_tool`, and nothing to install; the install card offers the same restore when its `backup/` holds the backup.
 | | Indoor (LSC 3215672.3 and .2, AV130) | Solar (LSC 3225730, AV100) |
 |---|---|---|
 | Stock hook | `_ht_ap_mode.conf` + `hostapd` (service.sh / wifi_driver.sh ap) | `test_shell/go` (check_test_shell.sh) |
@@ -26,19 +38,22 @@ the backup card carries no solar hook.
     python3 -I installer/build-card.py --dir /media/card --indoor-stock INDOOR-APP.bin   # or onto a mounted, empty FAT32 card
     python3 -I installer/build-card.py --image --indoor-only --indoor-stock INDOOR-APP.bin   # indoor camera only (no solar build needed)
     python3 -I installer/build-card.py --image --backup-only --out installer/out/backup.img.xz   # backup card
+    python3 -I installer/build-card.py --image --restore-only BACKUP_DIR --out installer/out/restore.img.xz   # restore card
 
 `CONTAINER=docker` selects docker for the two container builds. The card build needs mtools for `--image`.
 
 Tests: `installer/dev/container-build.sh` runs them all in a throwaway alpine:3.21 container (BusyBox ash for the
 camera scripts, xxd, zig and qemu-arm come from apk; the openlsc-dev image has none of the first three): `dev/test_scripts.sh`
-(install-indoor.sh, install-solar.sh, backup-only.sh and the feature detection against fake flash partitions),
+(install-indoor.sh, install-solar.sh, backup-only.sh, restore-indoor.sh, the facts per card kind and the feature
+detection against fake flash partitions),
 `setupd/test/test_setupd.c` (form parsing, field validation, DHCP), and `dev/smoke.sh` against setupd built for
 the host and for ARM (under qemu-arm). It mounts the whole repository, since setupd is built with
 `firmware/core/http_srv.c` and `firmware/common/time32_shim.c` and the script tests read the solar image's main.sh.
 
 The build prints the setup network's name and passphrase (also in SETUP.txt on the card). `--out` names the image file.
-Every card says what it is in `installer/payload/indoor/facts` (`CARD=install|backup`); `indoor-start.sh` reads it
-(`lib.sh` `indoor_facts`), and setupd refuses an install when the card put no `install.sh` in place.
+Every card says what it is in `installer/payload/indoor/facts` (`CARD=install|backup|restore`); `indoor-start.sh` reads it
+(`lib.sh` `indoor_facts`), and setupd refuses an install or a restore when the card put no `install.sh` /
+`restore.sh` in place.
 `--indoor-stock` accepts the .3 and the .2 stock APP (both digests pinned). Inputs default to this
 repository's build outputs: the indoor image from `firmware/board/av130/build_firmware.sh`, `firmware/core/flash_tool`,
 the solar image from `firmware/board/av100/compose.py` (`build/av100/app2-candidate/`) and `dist/aux/{hbfeed,osl}`
@@ -51,7 +66,8 @@ Every input is checked against pinned digests.
 - `setupd/` static C web UI (the firmware's `firmware/core/http_srv.c`), form validation (`fields.c`), DHCP server, `ui.html`.
 - `scripts/` camera-side shell: `indoor-start.sh`/`solar-start.sh` (facts, AP, setupd) and
   `install-indoor.sh`/`install-solar.sh` (backup, settings, flash, disarm, restart), `backup-only.sh` (flash backup
-  for unknown firmware, no writes). indoor-start.sh also leaves Wi-Fi diagnostics in `installer/log/diag/`.
+  for unknown firmware and the backup card, no writes), `restore-indoor.sh` (APP and CONFIG back from the owner's
+  backup). indoor-start.sh also leaves Wi-Fi diagnostics in `installer/log/diag/`.
 - `hostapd/` static hostapd build (pinned hostapd 2.11 tarball and libnl-tiny commit).
 - `card/` the hook files that go to the card root.
 - `dev/` container build, script tests with fake flash, setupd smoke test.
@@ -73,3 +89,5 @@ Not offered (yet): the camera relay identity (it goes onto the card as `openlsc/
   the AP in settings-only mode). The .2 stock APP (6.2802.61.133) is accepted as a second stock image next to the .3
   (6.2802.78.158).
 - Solar: battery parsing from `osl` output.
+- Indoor backup card and restore: tested on fake flash only (`dev/test_scripts.sh`). The restore writes CONFIG while
+  `/etc/config` is mounted from it (it unmounts or remounts it read-only first when it can, and restarts right after).

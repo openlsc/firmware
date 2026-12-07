@@ -448,8 +448,9 @@ your backup, then power cycle by hand.
 Restoring the APP leaves CONFIG alone, so the OpenLSC and Wi-Fi settings stay. That is
 harmless for stock.
 
-A return to stock from the installer card is **planned**. The card already writes the stock APP back by itself when
-the new image does not verify during an install.
+A return to stock from a card: the installer's restore card writes APP and CONFIG back from the backup the card made
+of this camera, on a camera running OpenLSC ([installer](../../installer/README.md)); tested on fake flash, not yet on a
+camera. The card also writes the stock APP back by itself when the new image does not verify during an install.
 
 ### Solar camera: back to the stock APP2
 

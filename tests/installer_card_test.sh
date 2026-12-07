@@ -61,13 +61,62 @@ F=$W/i1/installer/payload/indoor/facts
 check "  facts: CARD=install, image, flash_tool, features, the test stock listed" bash -c "grep -qx CARD=install '$F' && grep -q '^IMAGE_MD5=' '$F' && grep -q '^FLASH_TOOL_MD5=' '$F' && grep -q '^features=wifi,' '$F' && grep -q '=test stock\$' '$F'"
 check "  image and flash_tool on the card, no solar hook" bash -c "cmp -s '$W/in/fw/ak_rtsp_firmware_20260101_000000.squashfs' '$W/i1/installer/payload/indoor/app.squashfs' && [ -f '$W/i1/installer/payload/indoor/flash_tool' ] && [ ! -e '$W/i1/test_shell' ]"
 check "  the stock APP itself is not on the card" bash -c "! find '$W/i1' -type f -exec cmp -s '$W/in/stock.bin' {} \\; -print | grep -q ."
-check "  SETUP.txt: no solar address" bash -c "! grep -q 192.168.66.1 '$W/i1/SETUP.txt'"
+check "  SETUP.txt: no solar address" bash -c "! grep -q 'solar camera' '$W/i1/SETUP.txt'"
 mkdir "$W/i2"
 if bc --dir "$W/i2" --indoor-only --indoor-stock "$W/in/other.bin" --indoor-build "$W/in/fw" --flash-tool "$W/in/flash_tool" "${COMMON[@]}" >"$W/i2.log" 2>&1; then ko "an unknown stock APP is refused"; else ok "an unknown stock APP is refused"; fi
 check "  message: not a known stock APP" grep -q 'not a known stock APP' "$W/i2.log"
 mkdir "$W/i3"
 if bc --dir "$W/i3" --indoor-stock "$W/in/stock.bin" --indoor-build "$W/in/fw" --flash-tool "$W/in/flash_tool" --solar-build "$W/nosolar" "${COMMON[@]}" >"$W/i3.log" 2>&1; then ko "both cameras without a solar build refused"; else ok "both cameras without a solar build refused"; fi
 check "  message points to --indoor-only" grep -q -- '--indoor-only' "$W/i3.log"
+
+echo "== restore card"
+# mkbackup DIR: an installer-card backup of the camera 02:00:00:5e:10:02 whose APP is the (test) stock APP
+mkbackup() {
+    mkdir -p "$1"
+    local n=0 p
+    for p in UBOOT:8 ENV:4 ENVBK:4 DTB:4 KERNEL:16 ROOTFS:16 CONFIG:8; do
+        head -c $((${p##*:} * 1024)) /dev/urandom >"$1/mtd$n-${p%%:*}.bin"
+        n=$((n + 1))
+    done
+    cp "$W/in/stock.bin" "$1/mtd7-APP.bin"
+    (cd "$1" && md5sum mtd*.bin >MD5SUMS)
+    printf '# flash backup\nmodel=indoor\nmac=02:00:00:5e:10:02\nmode=stock\n' >"$1/INFO.txt"
+}
+RS=(--flash-tool "$W/in/flash_tool" "${COMMON[@]}")
+mkbackup "$W/bk/indoor-0200005e1002"
+mkdir "$W/r1"
+check "--restore-only builds" bc --dir "$W/r1" --restore-only "$W/bk/indoor-0200005e1002" "${RS[@]}"
+F=$W/r1/installer/payload/indoor/facts
+check "  the whole backup folder under backup/, identical" bash -c "diff -r '$W/bk/indoor-0200005e1002' '$W/r1/backup/indoor-0200005e1002'"
+check "  facts: CARD=restore, flash_tool digest, no image, no features" bash -c "grep -qx CARD=restore '$F' && grep -q '^FLASH_TOOL_MD5=' '$F' && ! grep -q '^IMAGE_MD5=' '$F' && grep -qx 'features=' '$F' && [ -f '$W/r1/installer/payload/indoor/flash_tool' ] && [ -f '$W/r1/installer/scripts/restore-indoor.sh' ]"
+check "  facts: both pinned stock digests" has_stocks "$F"
+check "  SETUP.txt names the camera and warns about the secrets" bash -c "grep -q 'MAC 02:00:00:5e:10:02' '$W/r1/SETUP.txt' && grep -q 'Never share it' '$W/r1/SETUP.txt'"
+check "  hooks, no image, no solar, no *.bin at the root" bash -c "[ -f '$W/r1/hostapd' ] && [ -f '$W/r1/OPENLSC_MAINTENANCE' ] && [ ! -e '$W/r1/installer/payload/indoor/app.squashfs' ] && [ ! -e '$W/r1/test_shell' ] && [ -z \"\$(find '$W/r1' -maxdepth 1 -name '*.bin')\" ]"
+cp -a "$W/bk/indoor-0200005e1002" "$W/bk/renamed"
+mkdir "$W/r2"
+check "a renamed folder with mac= in INFO.txt builds" bc --dir "$W/r2" --restore-only "$W/bk/renamed" "${RS[@]}"
+# refused: refused NAME MESSAGE BACKUP_DIR
+refused() {
+    mkdir -p "$W/rx"
+    rm -rf "${W:?}/rx/"*
+    if bc --dir "$W/rx" --restore-only "$3" "${RS[@]}" >"$W/rx.log" 2>&1; then ko "$1"; else
+        if grep -q -- "$2" "$W/rx.log" && [ -z "$(ls -A "$W/rx")" ]; then ok "$1"; else ko "$1 (message '$2', nothing written)"; cat "$W/rx.log"; fi
+    fi
+}
+cp -a "$W/bk/indoor-0200005e1002" "$W/bk/nosums"; rm "$W/bk/nosums/MD5SUMS"
+refused "restore: no MD5SUMS refused" "incomplete" "$W/bk/nosums"
+cp -a "$W/bk/indoor-0200005e1002" "$W/bk/damaged"; printf 'x' | dd of="$W/bk/damaged/mtd6-CONFIG.bin" bs=1 seek=5 conv=notrunc 2>/dev/null
+refused "restore: damaged file refused" "damaged or missing" "$W/bk/damaged"
+mkbackup "$W/bk/other"; cp "$W/in/other.bin" "$W/bk/other/mtd7-APP.bin"; (cd "$W/bk/other" && md5sum mtd*.bin >MD5SUMS)
+refused "restore: APP not a known stock refused" "not a known stock firmware" "$W/bk/other"
+mkbackup "$W/bk/solar"; sed -i 's/^model=indoor/model=solar/' "$W/bk/solar/INFO.txt"
+refused "restore: another model refused" "another camera model" "$W/bk/solar"
+mkbackup "$W/bk/nomac"; rm "$W/bk/nomac/INFO.txt"
+refused "restore: unknown camera (no INFO.txt, folder not indoor-<mac>) refused" "cannot tell which camera" "$W/bk/nomac"
+mkbackup "$W/bk/seven"; rm "$W/bk/seven/mtd3-DTB.bin"; (cd "$W/bk/seven" && md5sum mtd*.bin >MD5SUMS)
+refused "restore: 7 partitions refused" "8 partitions" "$W/bk/seven"
+mkdir "$W/r3"
+if bc --dir "$W/r3" --restore-only "$W/bk/indoor-0200005e1002" --indoor-stock "$W/in/stock.bin" "${RS[@]}" >"$W/r3.log" 2>&1; then ko "--restore-only with --indoor-stock refused"; else ok "--restore-only with --indoor-stock refused"; fi
 
 echo "== card image"
 if command -v mformat >/dev/null 2>&1 && command -v mcopy >/dev/null 2>&1 && command -v xz >/dev/null 2>&1; then

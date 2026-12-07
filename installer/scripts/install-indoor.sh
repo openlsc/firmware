@@ -31,6 +31,7 @@ if [ "$mode" = stock ]; then
 
   next "backing up the whole flash to the card (read twice)"
   B=$(backup_dir "$CARD" indoor "$mac")
+  backup_info "$B" "flash backup made by the installer card before the install"
   backup_flash "$B"
   stockmd5=$(awk '/mtd7-APP.bin/ { print $1 }' "$B"/MD5SUMS)
   slabel=$(kv "$F" STOCK_"$stockmd5")

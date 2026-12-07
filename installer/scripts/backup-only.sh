@@ -13,16 +13,7 @@ mac=$(kv "$DIR"/info mac)
 
 step "1/2 collecting the camera's facts"
 B=$(backup_dir "$CARD" "${model:-camera}" "$mac")
-mkdir -p "$B" || die "cannot create ${B#"$CARD"/} on the card"
-{
-  echo "# flash backup made by the installer card (backup only, nothing written)"
-  cat "$DIR"/info
-  echo; echo "## /proc/mtd"; cat "$MTD"
-  echo; echo "## /proc/version"; cat /proc/version 2>/dev/null
-  echo; echo "## /proc/cpuinfo"; cat /proc/cpuinfo 2>/dev/null
-  echo; echo "## /proc/cmdline"; cat /proc/cmdline 2>/dev/null
-} > "$B/INFO.txt" || die "cannot write INFO.txt"
-sync
+backup_info "$B" "flash backup made by the installer card (backup only, nothing written)"
 log "camera: $model $mac, $(kv "$DIR"/info firmware)"
 
 step "2/2 backing up the whole flash to the card (read twice)"

@@ -80,7 +80,10 @@ Everything that would differ between two builds is fixed:
 - **Pinned tools.** Zig, Mbed TLS, SmolRTSP and the other inputs are pinned by version and SHA-256 in
   `tools/build/deps.lock`.
 
-Release kits are built on x86_64. The same Zig version on another architecture (for example an ARM Mac in the
-development container) is expected to give the same files, and `repro_check.sh` works there too.
+Release kits are built on x86_64. Building on another architecture (for example an ARM Mac in the development
+container) gives the same **shipped** files: the kit, and the stripped programs that go into the camera images, were
+byte-identical between an ARM64 and an x86_64 build of the same commit. Only the unstripped build outputs
+(`firmware/core/ak_rtsp`, `ak_rtsp-av100`, `flash_tool` straight from `make`) differ between architectures, in the
+debug information that stripping removes; on one architecture they are identical too.
 
 CI runs `tools/ci/repro_check.sh` (without stock firmware) on every change to the firmware or the kit.

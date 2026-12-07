@@ -3,7 +3,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
     squashfs-tools parted dosfstools fdisk util-linux gdb-multiarch qemu-user libxml2-utils ffmpeg \
     binutils file bzip2 xz-utils openssl openssh-client python3 make \
-    curl ca-certificates git gcc libc6-dev lz4 cpio && rm -rf /var/lib/apt/lists/*
+    curl ca-certificates git gcc libc6-dev lz4 cpio mtools && rm -rf /var/lib/apt/lists/*
+# mtools (mformat, mcopy): installer/build-card.py --image, which installer/make-card.sh runs in this image.
 # shellcheck 0.11.0 from the official release, sha256-pinned: the same version as CI (.github/workflows/ci.yml); the
 # Ubuntu package is 0.9.0 and misses findings CI reports.
 RUN set -eu; \

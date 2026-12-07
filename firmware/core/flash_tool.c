@@ -389,8 +389,8 @@ int main(int argc, char *argv[]) {
         if (!ok) {
             fprintf(stderr, "ERROR: chunk at offset 0x%llx still corrupt after %d attempts — aborting.\n",
                     offset, MAX_CHUNK_RETRIES);
-            fprintf(stderr, "Partition is now in a PARTIALLY WRITTEN state. DO NOT reboot — recover\n");
-            fprintf(stderr, "from a bare UART shell (restore.sh) before investigating further.\n");
+            fprintf(stderr, "Partition is now in a PARTIALLY WRITTEN state. DO NOT reboot: write it again now.\n");
+            fprintf(stderr, "If the camera has restarted: restore card or UART (docs/manual/flash-and-restore.md).\n");
             fprintf(stderr, "Fault summary before abort: %lld/%lld chunks needed at least one retry, "
                             "%lld total failed verify attempts.\n",
                     chunks_with_faults, total_chunks, total_fault_events);

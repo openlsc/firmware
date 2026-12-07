@@ -161,12 +161,12 @@ image. The software `reboot` is unreliable on this hardware, so you unplug and r
   `install_with_flash_tool.sh`. [Details](manual/flash-and-restore.md#reflashing-from-the-running-camera-without-uart).
 - **Restore to stock:** the installer's restore card (`installer/make-card.sh restore`) carries the original APP from
   your backup, and the camera's boot loader writes it at power-on
-  ([card recovery](manual/flash-and-restore.md#card-recovery-by-the-boot-loader)). It worked once, on a 3215672.3. It
+  ([card recovery](manual/flash-and-restore.md#card-recovery-by-the-boot-loader)). It worked twice on a 3215672.3. It
   writes APP only: the settings (CONFIG) are not restored. During that write the boot loader, not OpenLSC, saves one
   variable (`ht_fw_version`) in its environment: the ENV partition changes, nothing else outside APP does. The older
   UART script `restore.sh` has never been rehearsed on a camera.
-- **Recovery** if the camera does not boot or has no network: the restore card first (the boot loader needs no working
-  APP; not yet tried on a broken one), the maintenance microSD card when the APP still starts, then UART (U-Boot or the
+- **Recovery** if the camera does not boot or has no network: the restore card first (the boot loader checks for it before
+  the APP runs, so it also repairs a bricked camera; a full repair of a broken APP with it not done yet), the maintenance microSD card when the APP still starts, then UART (U-Boot or the
   shell), then an external SPI programmer. Because the boot loader, kernel and root file system are never written,
   the boot loader's routes normally still work. Procedures: [flash and restore](manual/flash-and-restore.md#5-restore), and
   [UART access](hacking.md#uart-access).

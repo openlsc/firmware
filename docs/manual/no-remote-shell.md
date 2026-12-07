@@ -69,7 +69,8 @@ every second from boot, to catch a port that is open only for a while.
 ## 5. Test order: keep a way back
 
 1. Wire UART first and keep it attached for the whole first test ([hacking guide](../hacking.md#uart-access)).
-   After the flash there is no network shell. Without UART, read
+   After the flash there is no network shell. Without UART, a camera whose APP does not start is recovered with the
+   [restore card](flash-and-restore.md#card-recovery-by-the-boot-loader); read
    [what can and cannot be recovered](flash-and-restore.md#without-uart-what-can-be-recovered).
 2. Flash, power cycle, and wait a few minutes for the first boot.
 3. Check the stream (`rtsp://<camera-ip>:554/`) and run `openlsc_hwcheck.sh` and `openlsc_hwcheck.sh --boot-window` from

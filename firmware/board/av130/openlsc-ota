@@ -22,7 +22,7 @@
 # Risk that remains (docs/manual/flash-and-restore.md, "Reflashing from the running camera, without UART"): during step 4 the
 # blocks being rewritten read back as erased or new data, and the stock /usr/bin/watchdog, which feeds the
 # hardware watchdog, runs from /usr. Its pages are touched every second and stay cached, which is why live flashes
-# have survived; a fault there would reset the camera mid-write, and a half-written APP needs UART. The diff write
+# have survived; a fault there would reset the camera mid-write, and a half-written APP needs the restore card or UART. The diff write
 # keeps that window to the blocks that change. A failed write is reported ("error: write failed") and the camera
 # keeps running from RAM: send the update again, without powering it off.
 #

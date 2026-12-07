@@ -83,7 +83,7 @@ openlsc_flash_guard() {
         echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" >&2
         echo "WARNING: $_why" >&2
         echo "WARNING: OPENLSC_FLASH_I_KNOW=1 set, flashing anyway. The session or" >&2
-        echo "WARNING: the board may die mid-write; only UART recovers a partial APP." >&2
+        echo "WARNING: the board may die mid-write; a partial APP needs the restore card or UART." >&2
         echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" >&2
         return 0
     fi

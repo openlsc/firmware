@@ -582,7 +582,7 @@ esac
 # OpenLSC's now and must not be writable by group or others (checked below).
 chmod 755 "$PATCHED/sbin/service.sh"
 # The SD card rescue route (installer reinstall) must survive the patch: no override, an image without it can
-# only be recovered over UART.
+# only go back with the boot loader's card recovery or over UART.
 HOOK_MSG="$(sh "$ROOT/firmware/board/av130/check_card_hook.sh" "$PATCHED")" ||
     die "patched sbin/service.sh lost the SD card hook: $HOOK_MSG"
 

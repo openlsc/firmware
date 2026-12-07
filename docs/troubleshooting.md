@@ -364,6 +364,17 @@ does nothing at all if `/etc/config/wpa_supplicant.conf` does not exist. `/usr/s
 it runs. If the router was off for a while the camera should be back within about five minutes after the router is
 up; if not, send that log.
 
+## The camera does not start any more (bricked)
+
+No chime, no setup Wi-Fi even with an installer card in, nothing on the network: the firmware part of the flash (APP)
+does not start, for example after the power was cut during a write. On the indoor camera, make the **restore card**
+from your backup (`installer/make-card.sh restore`) and power the camera on with it: the boot loader, which OpenLSC never
+changes, writes the original firmware back before anything from the broken APP runs
+([guide](guide/indoor-camera.md#the-camera-is-bricked),
+[details](manual/flash-and-restore.md#card-recovery-by-the-boot-loader)). If that does not help, UART is next
+([U-Boot repair](manual/flash-and-restore.md#recovery-when-the-app-is-bad-no-network-no-shell)). The solar camera has
+its own [rescue](manual/flash-and-restore.md#5-restore).
+
 ## Still stuck
 
 Open an issue on the project's repository with what you did, what you saw, and the (redacted) logs: the

@@ -5,8 +5,10 @@ No cloud, no account, no vendor app: the camera streams, records and is configur
 
 > **Status: pre-release.** OpenLSC is being assembled from a working private firmware: there is no release, no
 > published card image and no browser builder yet. The indoor camera can be installed with cards you build on your own
-> computer ([Install on your camera](#install-on-your-camera)); that flow is still being tested on hardware, and when the
-> new firmware does not start at all, the last way back is UART. The solar camera is for people who can recover a
+> computer ([Install on your camera](#install-on-your-camera)); that flow is still being tested on hardware. When the
+> new firmware does not start at all (a "bricked" camera), the restore card lets the camera's own boot loader write the
+> original firmware back from your backup, with no cables ([how](docs/guide/indoor-camera.md#the-camera-is-bricked));
+> UART is the fallback. The solar camera is for people who can recover a
 > camera over UART or with an SPI programmer.
 
 ## Cameras

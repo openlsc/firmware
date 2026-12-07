@@ -159,8 +159,10 @@ mount -t sysfs sysfs /sys
 mount -t jffs2 /dev/mtdblock6 /etc/config
 ```
 
-UART is optional for OpenLSC but it is the safety net: it works with no network, and OpenLSC never writes the boot loader,
-kernel or root file system, so this route should still work after a bad APP flash.
+UART is optional for OpenLSC. For a bad APP flash on the indoor camera, try the
+[boot loader's card recovery](manual/flash-and-restore.md#card-recovery-by-the-boot-loader) first (no cables). UART is
+the fallback: it works with no network, and OpenLSC never writes the boot loader, kernel or root file system, so it
+worked after a half-written APP ([U-Boot repair](manual/flash-and-restore.md#recovery-when-the-app-is-bad-no-network-no-shell)).
 
 ## Stock capture and reverse engineering
 

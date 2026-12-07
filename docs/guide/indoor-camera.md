@@ -8,7 +8,8 @@ differ, a box says so.
 > **Status, honestly.** OpenLSC has no official release yet. The backup card and the install card of this guide have
 > worked on a 3215672.3 (December 2026: backup, install, video in VLC). The setup Wi-Fi has also worked on a stock
 > 3215672.2, but OpenLSC has never run on a 3215672.2 (the build asks you to accept that risk). The restore card has
-> brought that 3215672.3 back to its original firmware once.
+> brought that 3215672.3 back to its original firmware once; a second attempt with a changed script broke the camera's
+> firmware and needed a UART repair. Treat the restore card as experimental.
 
 ## What this does and does not do
 

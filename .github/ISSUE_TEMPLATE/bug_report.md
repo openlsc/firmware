@@ -12,10 +12,11 @@ labels: bug
 
 **OpenLSC**
 - OpenLSC version (`/usr/local/openlsc/MANIFEST.txt` on the camera, or the kit name):
-- How you built and flashed the image, and your OS:
+- The `installer/make-card.sh` command you used (or how you built and flashed the image by hand), and your OS:
 
 **What happened**
 What you did, what you expected, what you saw:
 
 **Logs**
-Output of `openlsc_hwcheck.sh` on the camera, and the end of the camera log (redacted):
+`installer/log/indoor.log` from the card (redacted). If you have a UART console: the output of `openlsc_hwcheck.sh`
+on the camera and the end of the camera log:

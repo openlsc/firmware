@@ -11,7 +11,7 @@
 # with a client certificate; the relay pairs it with the owner's consumer, which reaches the control port (8091),
 # RTSP (554 on this board: RTSP_SERVER_PORT of ak_rtsp.h; the client's default 8554 is the AV100's) and the clip
 # server (8092, AV100 only) through it. ak_rtsp sees those connections as local (127.0.0.1), which is what lets the
-# owner's server use the loopback-only commands (ota.start, net.wifi_change). Protocol: specs/relay-protocol.md.
+# owner's server use the loopback-only commands (ota.start, net.wifi_change). Protocol: the header of firmware/relay/relay.c.
 #
 # Identity: /etc/config/openlsc/relay/ (CONFIG partition, persistent; directory 0700, keys 0600):
 #   ca.pem cert.pem key.pem   required: the relay CA and this camera's certificate and key

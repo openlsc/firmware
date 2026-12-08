@@ -37,8 +37,7 @@ beyond the first comparisons.
   picture in RAM only.
 - Applied at every start after the ISP runs (`control_apply_saved_isp`). A value the ISP refuses is logged and the others
   still apply.
-- The same four settings are exposed through MQTT ([mqtt.md](mqtt.md)) and the
-  installer's `picture` command.
+- The same four settings are exposed through MQTT ([mqtt.md](mqtt.md)) and the control port.
 
 ## 3. Auto exposure
 

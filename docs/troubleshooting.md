@@ -104,13 +104,6 @@ Fix: keep the VLC window visible (a second monitor, a floating or pinned window)
 front of the camera (go2rtc or MediaMTX) and open the relay's stream in VLC. The relay keeps reading
 from the camera whatever the player does.
 
-## The stream stops after about 13 minutes (VLC, live555)
-
-Players that send RTCP receiver reports over the same TCP connection (VLC and anything built on
-live555) were dropped after about 13 minutes by older images. This is fixed in the firmware (the
-interleaved RTCP input is now read and discarded properly): flash an image built from the current source
-([flash and restore](manual/flash-and-restore.md)).
-
 ## Only one viewer works at a time
 
 The camera serves **one RTSP client at a time**. A second client is answered at once with
@@ -220,12 +213,11 @@ the camera (UART or maintenance telnet) shows the effective, configured and kern
 
 ## Speaker output: test the camera speaker by ear (step A)
 
-Work in progress (specs/audio.md): this image makes `ak_rtsp` drive the camera speaker, with a
-built-in beep to check it. It is on by default and follows the sequence of the stock firmware (mono, 8 kHz,
-route 4, gain 2, taken from a capture of the stock application). It is **not validated end to end on
-hardware yet**: an earlier build used a wrong ioctl number for the amplifier and stayed silent, this one
-should be audible. The route and amplifier are switched on at start, then off again after 2 seconds of
-silence, and on during a beep and for 2 seconds after.
+`ak_rtsp` drives the camera speaker ([specs/audio.md](../specs/audio.md)). It is on by default and follows the
+sequence of the stock firmware (mono, 8 kHz, route 4, gain 2). Talk through the speaker works on two cameras
+([testing status](testing-status.md)); the volume setting and the built-in beep are host-tested only. The route and
+amplifier are switched on at start, then off again after 2 seconds of silence, and on during a beep and for 2 seconds
+after.
 
 Port 8091 is read-only from the network, so these lines are sent from the camera itself, in a root shell (UART
 or maintenance telnet). The volume, the beep and the talk switch are also MQTT entities ([MQTT](mqtt.md)). No

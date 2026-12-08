@@ -10,8 +10,8 @@ OpenLSC is a personal, non-commercial project. I answer when I can and have no f
 
 ## Scope
 
-In scope: the camera firmware (`ak_rtsp` and the camera scripts), the host build and flashing tools, and the
-verification of the release kit.
+In scope: the camera firmware (`ak_rtsp` and the camera scripts), the SD installer cards (`installer/`), the host build and
+flashing tools, and the verification of the release kit.
 
 Out of scope: the stock firmware and its vendors, SmolRTSP and other upstream projects (report to them),
 attacks that need physical access to the camera (the microSD maintenance flag and UART are root access by design),

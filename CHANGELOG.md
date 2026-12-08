@@ -1,8 +1,8 @@
 # Changelog
 
 All notable changes to OpenLSC (called Akam before the rename) are listed here, in the style of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-OpenLSC has not been released yet. The entries below 0.1.0 are Akam's releases (firmware and the PC assistant, which
-OpenLSC no longer has). The development history is in the git log.
+OpenLSC has not been released yet. The two 0.1.0 sections below are Akam's planned first release (firmware and the PC
+assistant, which OpenLSC no longer has), never published; they are kept as history. The development history is in the git log.
 
 ## [Unreleased]
 
@@ -59,6 +59,19 @@ OpenLSC no longer has). The development history is in the git log.
   - Cards made for Akam installs still work: `akam/` is used when there is no `openlsc/`, `AKAM_MAINTENANCE` and
     `AKAM_FLASH_I_KNOW` are still accepted (deprecated). The installer writes the new names, and the Akam names for
     cameras still running an Akam image.
+
+### Removed
+
+Relative to the 0.1.0 entries below:
+
+- The PC assistant (Go) and the bash wizard. Cards are built with `installer/make-card.sh`.
+- SSH (Dropbear) and the SSH key login on port 22. There is no remote shell.
+- The runtime Telnet and FTP lockdown (the start lines are removed at build time instead).
+- `akam-talk`. Talk uses the standard RTSP audio backchannel.
+- The ONVIF server and WS-Discovery. Only the ONVIF Require header of the RTSP backchannel remains.
+- The `allowed_signers` file and `FUNDING`.
+- The restore from Linux on the installer card (`restore-indoor.sh`, `POST /api/restore`, CONFIG restore). The restore
+  card now uses the boot loader's card recovery.
 
 ## [firmware 0.1.0] - unreleased
 

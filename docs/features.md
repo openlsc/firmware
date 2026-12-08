@@ -22,7 +22,7 @@ The evidence, test by test: [testing status](testing-status.md).
 | Frame rate | 15 fps | | hardware-validated (15, 25) | Only 10, 15, 20 or 25 fps. 20 fps was only seen in a RAM test. Night mode always runs at 10 fps. 30 fps is refused (picture too dark) |
 | Bitrate and key-frame interval | 1536 kbit/s, 2 s | | host-tested only | Bitrate 500 to 3000 kbit/s, key frames every 1 to 4 s. Applied at the next restart of the video service |
 | Microphone track | on | in the RTSP stream | hardware-validated | **L16** (raw 16-bit PCM, 8 kHz, mono), not G.711. Can be turned off (`audio.mic_enable 0` on port 8091 from the camera, host-tested only) |
-| RTSP Digest authentication | off | TCP 554 | hardware-validated | One user and password, set with the installer card or `openlsc_rtsp_auth.sh set USER` on the camera |
+| RTSP Digest authentication | off (the install card turns it on) | TCP 554 | hardware-validated | One user and password, set with the installer card or `openlsc_rtsp_auth.sh set USER` on the camera |
 | Speaker output and two-way audio (G.711 PCMU/PCMA over the RTSP audio backchannel, ONVIF Streaming Specification Require header) | on, needs the video password | in the RTSP session | hardware-validated (talk), host-tested only (speaker volume and beep) | Used by go2rtc, Frigate, Home Assistant. Speaker volume default 100 |
 | Picture settings (brightness, contrast, saturation, sharpness) | 0 | via 8091 | checked in RAM on one camera | Not yet checked on the final image |
 | Day/night switching with IR-cut filter and IR LEDs | automatic | | hardware-validated | Includes a night probe so the IR LEDs do not fool the exposure reading |
@@ -82,9 +82,9 @@ network scripts, the hardware watchdog and two local helper programs (`cmdserver
 
 | Tool | What it does | Status |
 |---|---|---|
-| [The installer card](../installer/README.md) (`installer/build-card.py`) | Card for both cameras: backup, settings, flash with read-back, stock written back when the new image does not verify | built from source; the indoor access point ran on a stock 3215672.2, the full flow is not yet proven on hardware |
+| [The installer cards](../installer/README.md) (`installer/make-card.sh backup\|install\|restore`) | Cards for both cameras: backup, settings, flash with read-back, stock written back when the new image does not verify, restore by the boot loader | proven on one 3215672.3: backup, install (three installs), restore card twice; the setup Wi-Fi also on a stock 3215672.2. The solar path: not yet |
 | `firmware/board/av130/build_firmware.sh`, `firmware/board/av100/compose.py` | Build the indoor and the solar image from the owner's own backup ([build guide](manual/build.md)) | used for the images that run on the cameras |
-| `tools/release/sign_image.sh` | Sign an image for the network update and the installer card | host-tested |
+| `tools/release/sign_image.sh` | Sign an image for the network update | host-tested |
 | `tools/sd/sd_card.sh`, `tools/flash_scripts/` | Manual cards and flash scripts (Linux) ([flash and restore](manual/flash-and-restore.md)) | used for real installs |
 | `tools/hw_tests/openlsc_hwcheck.sh` | Read-only post-install check, run on the camera | hardware-validated |
 

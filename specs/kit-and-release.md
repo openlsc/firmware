@@ -57,8 +57,8 @@ decides which camera a kit is for.
 - The tree MUST be clean (no uncommitted and no untracked file) and on the commit to release. Anything else
   (`OPENLSC_KIT_ALLOW_DIRTY`, `--no-build`, a gate override) yields `kit_grade=test`.
 - The tarball is reproducible for identical inputs: sorted names, fixed mtime from `SOURCE_DATE_EPOCH`, owner 0/0,
-  `xz -9e -T1`. Two separate compilations of `ak_rtsp` are not byte-identical because it embeds a build number and
-  timestamp.
+  `xz -9e -T1`. Two builds of the same commit are byte-identical (`tools/ci/repro_check.sh`,
+  [reproducible builds](../docs/manual/reproducible-builds.md)).
 
 ## 2. Checksums and signature
 

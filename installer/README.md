@@ -34,7 +34,7 @@ camera it is put in at power-on, without asking. The install card no longer offe
 | | Indoor (LSC 3215672.3 and .2, AV130) | Solar (LSC 3225730, AV100) |
 |---|---|---|
 | Stock hook | `_ht_ap_mode.conf` + `hostapd` (service.sh / wifi_driver.sh ap) | `test_shell/go` (check_test_shell.sh) |
-| Settings-only hook | the same, with `OPENLSC_MAINTENANCE` on the card | the image's main.sh (to do) |
+| Settings-only hook | the same, with `OPENLSC_MAINTENANCE` on the card | none yet: a running OpenLSC solar camera starts no card page (its main.sh imports the card's `openlsc/` files at boot) |
 | Access point | static hostapd 2.11 from the card (stock wpa_supplicant has no AP support); udhcpd | AIC8800 OSLINK 0x66; setupd's own DHCP |
 | Page | http://172.14.10.1/ | http://192.168.66.1/ |
 | Firmware | APP (mtd7) with flash_tool | APP2 (cat + raw read-back) |

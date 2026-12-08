@@ -10,7 +10,7 @@
 #
 # The client dials the camera relay (TLS 1.3, client certificate) and connects the relay's streams to the local
 # control port (8091), RTSP (8554) and clip server (8092); see the header of relay.c for the protocol. The relay
-# server is a separate component; specs/relay-protocol.md documents what the client speaks.
+# server is a separate component, not in this repository.
 # firmware/common/time32_shim.c is linked in: the camera's kernel does not execute musl's time64 clock syscalls
 # (docs/how-it-works.md). The final binary's machine code is checked for it (gdb required, hard failure).
 set -euo pipefail

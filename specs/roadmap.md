@@ -13,7 +13,7 @@ Status: this file is a list of gaps, not a promise or a schedule.
 | P0 | No kit signing key | The repository holds no allowed-signers file for kits, so a signed kit cannot be authenticated; `verify_kit.sh` needs `--allow-unsigned` |
 | P0 | No published release | Signed official releases, a published installer card image and the browser builder page are planned, not built |
 | P1 | No owner keys | Only images signed with the key whose public half is `keys/release-ed25519.pub` pass the camera's signature check; owner keys are planned |
-| P1 | Release kit never flashed | A second camera has not been flashed from a release kit (only from development kits) |
+| P1 | Release kit never flashed | No camera has been flashed from a kit built with `make_kit.sh`; installs use images built by `installer/make-card.sh` |
 | P2 | Legacy aliases | For Akam installs: the `akam/` SD folder, `/etc/config/akam` (copied to `/etc/config/openlsc` once), `AKAM_MAINTENANCE` and `AKAM_FLASH_I_KNOW` still work, and a migrated camera keeps its MQTT topics and RTSP realm; the aliases are marked for removal at a later release (`tests/openlsc_migrate_test.sh`). The older camyn names are gone |
 
 ## 2. Safety and recovery
@@ -23,7 +23,7 @@ Status: this file is a list of gaps, not a promise or a schedule.
 | P0 | No bootloader or U-Boot recovery path | Only APP is rewritten. A damaged bootloader, kernel or flash needs an external SPI programmer or UART work; nothing in OpenLSC rebuilds or restores UBOOT, KERNEL, ROOTFS or DTB |
 | P0 | Restore to stock barely rehearsed | The restore card (the boot loader's card recovery) worked twice on a 3215672.3; not tried on a broken APP or on a 3215672.2. `restore.sh` (indoor, UART) has never run on a camera |
 | P1 | A flash from the running camera (network update or maintenance telnet) that is interrupted half way needs the restore card or UART | The boot loader's card recovery ran twice on a 3215672.3 and never on a broken APP; keep a UART adapter at hand for the first flash |
-| P1 | Installer card proven on one camera only | Backup and install cards ran on one 3215672.3; the boot loader's card recovery ran there once; the solar path and the 3215672.2 are open; see `installer/README.md` |
+| P1 | Installer card proven on one camera only | Backup and install cards ran on one 3215672.3; the boot loader's card recovery ran there twice; the solar path and the 3215672.2 are open; see `installer/README.md` |
 | P2 | SD firmware update is unsigned | With the maintenance flag on a card, any `*.bin` flashes the camera. Accepted as physical access; no in-camera signature check is planned |
 | P2 | Secrets in backups | The CONFIG dump holds the Wi-Fi password, the stream hash and the clear-text copy of the stream password. Backups are private by permissions only |
 

@@ -192,7 +192,7 @@ Installed at `/usr/sbin/openlsc_rtsp_auth.sh`; run as root on the camera. POSIX 
 | `status` | `enabled (user NAME, plain copy \| no plain copy)`, `disabled`, or `INVALID` (exit 3) |
 | `show` | `user: NAME` or `disabled` |
 | `set USER` | Asks the password twice without echo (at least 8 characters), writes both files |
-| `set-creds` | Reads two stdin lines (user, password) and writes both files. This is what the installer uses: the password is typed on the PC and never appears in `argv` |
+| `set-creds` | Reads two stdin lines (user, password) and writes both files. For a front end that pipes the two lines in: the password never appears in `argv`. The installer card writes the files itself |
 | `set-hash` | Legacy. Reads one `USER:openlsc:HA1` line, writes only the htdigest file and removes the clear-text copy |
 | `disable` | Removes both files |
 

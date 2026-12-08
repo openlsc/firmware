@@ -132,4 +132,5 @@ different `ak_rtsp` bytes. Maintainer procedure:
 ## Status
 
 The kit format and tooling are tested on the build host, and kits were used on two cameras.
-The kit is used on Linux only (Arch, Debian 12, Ubuntu 24.04); macOS and Windows are not supported.
+The kit tools run on Linux (Arch, Debian 12, Ubuntu 24.04) or in the development container. This is about the kit
+tools only: the install cards are built on a Mac, Linux or Windows ([the guide](../guide/indoor-camera.md)).

@@ -42,7 +42,7 @@ The camera has no real-time clock: it boots with a date in the past (see section
 
 - The image written to mtd7 MUST be exactly 5,242,880 bytes (squashfs padded with `0x00`). The installer refuses any
   other size.
-- The installer compares the whole 8-line `/proc/mtd` table with the sizes above and refuses a different layout.
+- The installer card checks that APP is mtd7 of 5 MiB (`0x500000`) and writes nothing on any other layout.
 - The stock APP is squashfs with xz, 128 KiB blocks and no BCJ filter. The OpenLSC image uses the same compressor as the
   stock APP it was built from (xz by default; gzip is selectable). The squashfs content is about 2.6 MB, so roughly
   half of the partition is free.
@@ -70,6 +70,10 @@ Files added to the image (the single list is `kit/image_files.txt`):
 | `sbin/ak_rtsp_wrapper.sh` | 755 | `firmware/board/av130/` |
 | `sbin/openlsc_net.sh`, `openlsc_ntp.sh`, `openlsc_hostname.sh` | 755 | same |
 | `sbin/openlsc_rtsp_auth.sh`, `openlsc_debug.sh`, `openlsc_mqtt.sh` | 755 | same |
+| `sbin/openlsc_relay.sh`, `openlsc_wifi_apply.sh`, `bin/openlsc-ota` | 755 | same |
+| `bin/camera-relay` | 755 | `firmware/relay` |
+| `bin/flash_tool`, `bin/openlsc-verify` | 755 | `firmware/core`, `firmware/verify` |
+| `local/openlsc/keys/release.pub` | 644 | `keys/release-ed25519.pub` |
 | `local/_ht_process.ini` | 644 | same |
 | `local/openlsc/LICENSE.*`, `MANIFEST.txt` | 644 | licence texts and build record |
 
@@ -119,6 +123,7 @@ onvif = 0
 | `ak_rtsp_wrapper.sh` / `ak_rtsp` | Video, audio, control, optional MQTT |
 | `wpa_supplicant`, `udhcpc` | Wi-Fi and DHCP |
 | `openlsc_net.sh`, optional `openlsc_ntp.sh` | Background helpers |
+| optional `openlsc_relay.sh` / `camera-relay` | Camera relay client; runs only with an identity and an address in `/etc/config/openlsc/relay/` (off by default) |
 | `cmdserver`, `msgserver` | Stock local IPC (no network listener) |
 | `drop_caches.sh` | Stock loop, period 60 s |
 
@@ -199,6 +204,7 @@ mode 0600 unless noted. A missing file means the compiled-in default.
 | `audio_out` | `ak_rtsp` | `enable`, `volume`, `gain`, `source`, `talk_enable`, `talk_duplex`, `mic_enable` | Speaker, talk and microphone |
 | `audio_out.trying` | `ak_rtsp` | marker | Audio crash guard (see [audio.md](audio.md)) |
 | `image` | hand or `ak_rtsp` | key=value, `#` comments | Image-quality switches (`wb`, `venc_rc`, `poll`) |
+| `relay/` | the installer card or by hand | `ca.pem`, `cert.pem`, `key.pem`, `address`, optional `server-name`, `time-key` | Camera relay identity and address. Absent = the relay client stays off |
 
 Other persistent paths:
 

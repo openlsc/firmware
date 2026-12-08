@@ -7,7 +7,7 @@ unless the owner points it at their own stock backup.
 
     (cd firmware/board/av100 && python3 -m unittest -v test_app2)
 
-Needs Python 3.9+ only. 14 synthetic tests (APP2 parse/pack/verify, alignment, signature trailer, newc round trip)
+Needs Python 3.9+ only. 15 tests: 14 synthetic tests (APP2 parse/pack/verify, alignment, signature trailer, newc round trip)
 and `ComposeStockTests`, which is skipped unless `OPENLSC_AV100_PARTITIONS` names a directory with the owner's own stock
 partitions (`SPL.bin` ... `AK_CONFIG.bin`, the same as `compose.py --partitions`; needs the `lz4` command). It
 runs compose.py end to end with stand-in ARM ELF files for the programs and checks the image it writes into a
@@ -43,13 +43,11 @@ Needs network access for the image pulls (`--pull=missing`). Exit status 0 when 
 
 `firmware/aux/npu-av100/build.sh` needs a Bootlin armv5-eabi uClibc toolchain (`BOOTLIN_TC`) and is not part of CI.
 
-## Suggested CI
+## CI
 
-- every push: `python3 -m unittest -v test_app2` (in firmware/board/av100), `bash firmware/aux/build.sh --test`,
-  `shellcheck -S warning` on firmware/aux/*.sh, firmware/aux/*/build*.sh and test_main_sh.sh,
-  `shellcheck -s sh -S error` on overlay/bin/main.sh and overlay/usr/bin/openlsc-ota;
-- a slower job (changes under firmware/board/av100 or firmware/verify): `CONTAINER=docker sh firmware/board/av100/test_main_sh.sh`;
-- the build job: `firmware/aux/build.sh` and `firmware/aux/fsck/build-fsck.sh` after `tools/build/bootstrap.sh`.
+- `tests/av100_app2_test.sh` runs the unittest above, and `tests/aux_aic_ota_test.sh` runs `firmware/aux/build.sh --test`;
+- the `containers` job runs `CONTAINER=docker sh firmware/board/av100/test_main_sh.sh`;
+- `tools/ci/local_check.sh` (the `lint` group) runs shellcheck on every tracked script.
 
 compose.py itself cannot run in public CI (it needs the owner's stock backup); its code paths are covered by
 `ComposeStockTests` on a machine that has one.

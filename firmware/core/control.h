@@ -21,8 +21,7 @@
  * a client tells them apart by the "LOG " prefix, not by strict
  * request/response framing.
  *
- * See docs/hacking.md for the full
- * parameter list and the PC-side WinUI3 tuning tab that talks this protocol.
+ * See specs/control-port.md for the full key list.
  *
  * Call control_start() as the very first thing in main() (before any other
  * printf-producing init) so the stdout tee captures the full boot log, not

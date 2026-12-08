@@ -64,7 +64,7 @@ There is no program on the PC for this. The camera's own web interface (HTTPS, w
 
 | Way | What it can change |
 |---|---|
-| [The installer card](../installer/README.md) | Indoor: on a camera that already runs OpenLSC the card only writes settings: Wi-Fi, host name, NTP servers, MQTT, the RTSP user and password, motion detection, person detection. Solar: the card's `openlsc/` files (`wifi.env`, `mqtt.env`, `ntp.conf`, `power.conf`, `relay/`) are imported at boot; a settings page on a running solar camera is not in the image yet |
+| [The installer card](../installer/README.md) | Indoor: on a camera that already runs OpenLSC the card only writes settings: Wi-Fi, host name, NTP servers, MQTT, the RTSP user and password, motion detection. Solar: the card's `openlsc/` files (`wifi.env`, `mqtt.env`, `ntp.conf`, `power.conf`, `relay/`) are imported at boot; a settings page on a running solar camera is not in the image yet |
 | [MQTT](mqtt.md) | Status LED, IR LEDs, day/night mode, speaker volume, picture sliders, the talk switch, the beep |
 | A root shell on the camera | Everything below. A root shell is only on the UART console, or from code on a card carrying `OPENLSC_MAINTENANCE` ([details](manual/no-remote-shell.md)) |
 
@@ -96,7 +96,7 @@ in a file only root can read (`/etc/config/openlsc/credentials`), which no servi
   ([details](manual/flash-and-restore.md#reflashing-from-the-running-camera-without-uart)). Images are signed with
   `tools/release/sign_image.sh`. Owner keys and signed official releases are **planned**.
 - **Uploading an update through the camera's web interface** is **planned**.
-- **From a card:** the indoor camera can be reflashed from the maintenance telnet or the UART console
+- **Manually:** the indoor camera can be reflashed with a community toolkit card (maintenance telnet) or over UART
   ([flash and restore](manual/flash-and-restore.md)). The installer card does not reflash a camera that already runs
   OpenLSC: it only writes settings.
 

@@ -4,10 +4,9 @@
 # Expects: /mnt/original_firmware/mtdblock7.bin
 #
 # *** ONLY run this from a bare UART `init=/bin/sh` recovery shell. ***
-# This script's "100% reliable" track record is because it has only ever
-# been run that way (often out of necessity, since a broken APP partition
-# means Telnet can't come up anyway) — NOT because writing this partition
-# is inherently safe from a normal Telnet session. Flashing while
+# This is an upstream script. It has never been rehearsed on a camera in
+# OpenLSC (see specs/roadmap.md). Do not run it from a normal Telnet
+# session: writing this partition there is not safe. Flashing while
 # WiFi/camera/ISP drivers are active corrupts the write via DMA contention
 # with the SPI-NOR controller.
 

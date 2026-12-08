@@ -98,7 +98,7 @@ Three routes, from the least to the most hardware:
 
 | Route | Needs | Used by | Status |
 |---|---|---|---|
-| [Installer card](../../installer/README.md) on a stock camera (first install) | the installer card, no UART | the card's own scripts | not yet proven on hardware |
+| [Installer card](../../installer/README.md) on a stock camera (first install) | the installer card, no UART | the card's own scripts | proven on one 3215672.3 (backup, three installs, Dec 2026); not on a 3215672.2 |
 | [Maintenance telnet](#first-flash-without-uart-from-the-stock-firmware) on a stock camera (first install), then [from the OpenLSC maintenance telnet](#reflashing-over-the-maintenance-telnet-validated-on-hardware) | the flash card, no UART | by hand | validated on hardware |
 | [Network update](#reflashing-from-the-running-camera-without-uart) (`openlsc-ota`, signed image) | a camera already running OpenLSC, on the network, no card | a root shell, or a management server through the camera relay | residual risk |
 | UART `init=/bin/sh` shell (below) | a UART adapter | by hand only | the safety net |
@@ -397,7 +397,7 @@ dependency on `/usr`, but it cannot make the write itself safe:
   - Cold paths also read `/usr`: a respawned child (`/usr/bin/ak_rtsp_wrapper.sh`) and
     `openlsc_net.sh`, which runs every 30 s. They can fail or run garbage; that hurts that child, not
     the write.
-  - A few successes prove little: with no failure in two trials the 95 % upper bound on the failure rate
+  - A few successes prove little: with no failure in two trials of this route the 95 % upper bound on the failure rate
     is still about 78 %. Prefer the card route, and treat this one as a risk you accept deliberately.
   - **Mitigation evaluated, not implemented:** kill the daemon with `SIGKILL` and feed `/dev/watchdog`
     from a RAM BusyBox (`while :; do printf V; sleep 5; done > /dev/watchdog`, the pattern of
@@ -645,13 +645,13 @@ is in place. Consequences, stated plainly:
 |---|---|
 | The write reported an error, the camera is still running | Rerun `install_with_flash_tool.sh`, or run `restore.sh` (stock APP) from the same shell. Do not power cycle before one of them succeeds. |
 | The APP image is corrupt or does not mount (no boot to `service.sh`) | None of these hooks run. **Use the [boot loader's card recovery](#card-recovery-by-the-boot-loader)**: it runs before the APP and writes the original one back from your backup (proven twice from a running APP; on a broken APP the boot loader was seen checking for the card, a full repair not yet done; the 3215672.2 is unknown). If it does not help: UART (U-Boot, [below](#recovery-when-the-app-is-bad-no-network-no-shell)) or an external SPI programmer. |
-| The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** `OPENLSC_MAINTENANCE` re-enables the card's hook in `service.sh`, so a toolkit-style telnet hook runs again (nothing in the image kills it). This path is covered by host tests, **not yet proven on hardware**, and it needs a working network to be of any use. |
+| The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** `OPENLSC_MAINTENANCE` re-enables the card's hook in `service.sh`, so a toolkit-style telnet hook runs again (nothing in the image kills it). The hook itself ran on hardware (reflashing over the maintenance telnet); this no-network case was **not tried**, and it needs a working network to be of any use. |
 | You need a shell on a running OpenLSC camera (there is no remote shell by design) | Insert a card carrying `OPENLSC_MAINTENANCE` (the first-boot card) and power cycle: the toolkit telnet on port 24 gives a root shell. Needs the camera on the network. |
 | `*.bin` OTA-style upgrade from the card | Allowed only with `OPENLSC_MAINTENANCE`; OpenLSC does not provide an OTA-format file, so this is not a recovery path. |
 
 So the no-UART first flash is a bet that the image mounts and the network comes up. The image checks
 (`build_firmware.sh` round-trip, padding, exact size) and the pre-flash gates above reduce but do not
-remove that risk; the xz SquashFS format is the stock one (the running kernel already mounts xz ROOTFS and APP), but OpenLSC's own image has not been booted.
+remove that risk; the xz SquashFS format is the stock one (the running kernel already mounts xz ROOTFS and APP).
 
 ### Caveat: restore is not guaranteed
 
@@ -663,7 +663,8 @@ These procedures reuse upstream scripts that have worked for upstream, but:
 - in that case the only remaining option is an external SPI programmer clipped or soldered to the
   flash chip (for example a CH341A) written with your backup.
 
-The restore card (card recovery by the boot loader) has brought one 3215672.3 back to its original firmware, once.
+The restore card (card recovery by the boot loader) has brought one 3215672.3 back to its original firmware twice
+(2026-12-07 with the files copied by hand, 2026-12-08 as built).
 `restore.sh` and `restore_full_firmware.sh` have not been rehearsed on any camera. Whether you rehearse a restore
 before relying on it is your decision; a rehearsal is itself a flash write.
 

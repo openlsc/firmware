@@ -1,8 +1,7 @@
 /* camera-relay, camera side, in C: the client that runs on the LSC 3225730 next to ak_rtsp.
  *
- * It speaks the protocol of tools/camera-relay (Go: client.go, clock.go, protocol.go), whose relay and consumer stay
- * as they are. The Go client is 5.2 MB, mostly runtime and crypto/tls; this one is a few hundred KB with a trimmed
- * mbedTLS (relay_mbedtls_config.h; not named mbedtls_config.h, which mbedTLS's own default would shadow), small enough for the flash image.
+ * It speaks the protocol of the camera relay (a separate component, not in this repository). It is a few hundred KB
+ * with a trimmed mbedTLS (relay_mbedtls_config.h; not named mbedtls_config.h, which mbedTLS's own default would shadow), small enough for the flash image.
  *
  *   control connection   TLS 1.3, ALPN camera-relay/1, our certificate; "REGISTER" -> "OK"; "PING" every 15 s,
  *                        any line within 45 s or the session is over; the relay sends "DIAL <service> <id>"

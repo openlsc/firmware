@@ -18,7 +18,7 @@ anything you post. **Never attach a backup, a dump or an image.**
 | 6 | Microphone audible (the L16 track exists; listening still to do) | Listen to the stream audio | [ ] |
 | 7 | Night mode works | Cover the lens / darken the room: IR-cut switches, image stays usable | [x]|
 | 8 | Port 8091 works (read-only from the network) | `openlsc_hwcheck.sh` LIST check and `debug:` line, `nc <camera-ip> 8091` `GET` from the PC works and `SET` is refused, `ak_rtsp ctl SET led.status on` on the camera still works, `openlsc_debug.sh on` then a PC `SET` works and stops after `off` | [x]|
-| 9 | No remote shell | With no card, ports 21 to 24 closed from the PC; a root shell only on the UART console, or on telnet 24 with a card carrying `OPENLSC_MAINTENANCE` | [ ] |
+| 9 | No remote shell | With no card, ports 21 to 24 closed from the PC; a root shell only on the UART console, or on telnet 24 with a card carrying `OPENLSC_MAINTENANCE` (community toolkit card only) | [ ] |
 | 10 | Persists after a power cut | Cut power, reconnect: same settings, the stream comes back | [x]|
 | 11 | FTP off | Port 21 closed (same checks) | [x]|
 | 12 | No Internet dependency | Put the camera on a segment with no route out; everything above still works | [ ] |
@@ -51,7 +51,7 @@ Assistant with its Mosquitto add-on.
 `tools/hw_tests/openlsc_hwcheck.sh` is a read-only POSIX `sh` script. It never writes to flash or CONFIG,
 never kills or starts anything, and never prints key material. It prints `PASS`, `FAIL`, `WARN`,
 `UNKNOWN` and `INFO` lines, then facts, and exits 0 if there is no `FAIL`. It is **not** installed in
-the image, and it ran on the camera . Copy it to the microSD card and run it from the UART console or the
+the image; it has run on the test cameras. Copy it to the microSD card and run it from the UART console or the
 maintenance telnet (port 24, card carrying `OPENLSC_MAINTENANCE`):
 
 ```sh

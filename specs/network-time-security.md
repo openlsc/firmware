@@ -56,7 +56,7 @@ Started detached by the wrapper. It must never delay or break `ak_rtsp`.
 - The wrapper runs `apply` at every start (`hostname <effective>`) and passes the name to `udhcpc -x hostname:<name>`.
   The patched stock `ethernet.sh` does the same through `show`.
 - DHCP is **not** restarted when the name changes: `udhcpc` removes the address when it starts, which would cut the
-  stream. The router sees the new name at the next boot. The installer offers a power cycle.
+  stream. The router sees the new name at the next boot. The installer card restarts the camera after writing.
 - The name is also the MQTT default base topic and client id, and `sys.hostname`.
 - The control port cannot set the host name (read-only key).
 

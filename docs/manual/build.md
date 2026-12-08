@@ -39,7 +39,8 @@ default, adds `shellcheck`). `gdb` is a hard requirement of the time64 gate
 (`tools/build/check_time32.sh`) and must be able to disassemble ARM: `gdb` on Arch,
 `gdb-multiarch` on Debian/Ubuntu (their plain `gdb` is native-only). `cmake`, `python3` and `telnet`
 are optional. Debian does not put `/usr/sbin` in a user's `PATH`; the SD-card tools are looked up
-there too, since the scripts run them through `sudo`. macOS is not supported yet.
+there too, since the scripts run them through `sudo`. Native macOS builds are not supported: on a Mac, use the
+container (`installer/make-card.sh`, or the development container below).
 
 Tested in clean Docker containers (`debian:12`, `ubuntu:24.04`, mawk as `awk`,
 shellcheck 0.9.x): the packages `check_host.sh` asks for, then `bootstrap.sh`, `make` in
@@ -124,9 +125,7 @@ This is `APP_EXTRACTED`: the tree the camera mounts on `/usr` (`bin/`, `sbin/`, 
 (for example about special files when you are not root): the image is packed with `-all-root`, but a
 tree that failed to extract completely is not a valid input.
 
-Before building, look at how the stock firmware launches network daemons. The repository's planned
-audit helper `audit_remote_services.sh` is **not in the tree yet** (`build_firmware.sh` skips it when
-absent), so do it by hand:
+Before building, look at how the stock firmware launches network daemons:
 
 ```bash
 grep -rnE 'telnetd|utelnetd|ftpd|tcpsvd|bftpd|vsftpd|sshd|httpd|lighttpd' ~/openlsc-work/app_extracted/sbin ~/openlsc-work/app_extracted/local
@@ -278,7 +277,7 @@ proprietary stock files: never publish it. `--npu` adds person detection ([NPU](
 
 ## 10. Sign the image
 
-The network update and the installer card check an ed25519 signature trailer against the release public key built into
+The network update checks an ed25519 signature trailer against the release public key built into
 the image (`keys/release-ed25519.pub`). Signing is a separate step, so the build machine never holds the secret key:
 
 ```bash

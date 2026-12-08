@@ -18,7 +18,7 @@
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pid_t g_pid = -1;
 
-/* A refusal goes to the state file too (Home Assistant and ota-push.py read ota.state). At most 23 characters. */
+/* A refusal goes to the state file too (MQTT and GET ota.state read it). At most 23 characters. */
 static void refuse_state(const char *s)
 {
     FILE *f = fopen(OTA_STATE_FILE, "w");

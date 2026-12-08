@@ -14,4 +14,5 @@ image from its `main.sh`.
 - `build_camera_relay.sh`: builds `dist/camera-relay/camera-relay` with the pinned Zig and Mbed TLS
   (`tools/build/deps.lock`), with `firmware/common/time32_shim.c` linked in and the time64 gate run on the result.
 
-The relay server is a separate component; `specs/relay-protocol.md` documents the protocol this client speaks.
+The relay server is a separate component, not in this repository and not published yet. The header comment of
+`relay.c` documents the protocol this client speaks.

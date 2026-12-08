@@ -251,8 +251,8 @@ netdiag() {
   sleep 10; netdiag "10 s after 0x62"
   sleep 20; netdiag "30 s after 0x62" ) &
 
-# 8c. Camera relay (optional): the way out to the owner's server through a relay the owner runs (firmware/relay,
-#     specs/relay-protocol.md). The client dials the relay, which hands the status port (8091), RTSP (8554) and the
+# 8c. Camera relay (optional): the way out to the owner's server through a relay the owner runs (firmware/relay;
+#     the header of relay.c documents the protocol). The client dials the relay, which hands the status port (8091), RTSP (8554) and the
 #     clip server (8092) to the owner's consumer. There is no built-in relay: the client starts only with the
 #     identity (ca.pem, cert.pem, key.pem) and a HOST:PORT in relay/address; optional relay/server-name is the name
 #     in the relay's certificate. Started once ak_rtsp reports the network (or after 60 s anyway: it retries by

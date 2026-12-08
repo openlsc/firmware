@@ -119,7 +119,7 @@ static const char *isp_persist_note(char *note, size_t cap)
 {
     isp_tune_t t = { g_isp_brightness, g_isp_contrast, g_isp_saturation, g_isp_sharpness };
     note[0] = '\0';
-    /* a slider dragged by the PC tool over the network (DEBUG) would write flash at every step: RAM only */
+    /* a slider dragged by a client over the network (DEBUG) would write flash at every step: RAM only */
     if (!g_persist_isp) return note;
     if (isp_tune_save(ISP_TUNE_FILE, &t) < 0) snprintf(note, cap, " (not saved: %s)", strerror(errno));
     return note;
@@ -878,7 +878,7 @@ static void *control_accept_loop(void *arg)
 int control_start(void)
 {
     /* Tee stdout BEFORE any other init runs, so the full boot log (ISP,
-     * VI, VENC) reaches the tuning tab's debug view, not just ae/night's
+     * VI, VENC) reaches a network client's debug view, not just ae/night's
      * own logging. */
     g_orig_stdout = dup(STDOUT_FILENO);
     {

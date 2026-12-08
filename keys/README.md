@@ -1,8 +1,8 @@
 # Release keys
 
 `release-ed25519.pub` is the public half of the firmware release key: 64 hex digits (ed25519, RFC 8032). It is
-built into every image as `/etc/openlsc/release.pub` and checked by `openlsc-verify` before an OTA or card install
-writes flash. A `release-ed25519.next.pub` may sit next to it during a key change; images carry both.
+built into every image as `/etc/openlsc/release.pub` and checked by `openlsc-verify` before an OTA writes
+flash. A `release-ed25519.next.pub` may sit next to it during a key change; images carry both.
 
 The secret half is **never** in this repository, in a kit or on a build host. The key owner keeps it in the macOS
 Keychain (item `openlsc-release-ed25519`) or in `~/.config/openlsc/release-ed25519.key` (mode 0600), with an

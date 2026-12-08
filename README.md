@@ -5,7 +5,8 @@ No cloud, no account, no vendor app: the camera streams, records and is configur
 
 > **Status: pre-release.** OpenLSC is being assembled from a working private firmware: there is no release, no
 > published card image and no browser builder yet. The indoor camera can be installed with cards you build on your own
-> computer ([Install on your camera](#install-on-your-camera)); that flow is still being tested on hardware. When the
+> computer ([Install on your camera](#install-on-your-camera)); that flow is proven on one 3215672.3 (backup, install and
+> restore cards) and has never run on a 3215672.2. When the
 > new firmware does not start at all (a "bricked" camera), the restore card lets the camera's own boot loader write the
 > original firmware back from your backup, with no cables ([how](docs/guide/indoor-camera.md#the-camera-is-bricked));
 > UART is the fallback. The solar camera is for people who can recover a
@@ -15,7 +16,7 @@ No cloud, no account, no vendor app: the camera streams, records and is configur
 
 | Camera | Article | SoC | Status |
 |---|---|---|---|
-| LSC Smart Indoor 1080p | 3215672.3 | Anyka AK3918AV130 | firmware runs on several units |
+| LSC Smart Indoor 1080p | 3215672.3 | Anyka AK3918AV130 | firmware runs on two units |
 | LSC Smart Indoor 1080p | 3215672.2 | Anyka AK3918AV130 | same hardware family, first install pending |
 | LSC Solar/battery outdoor PTZ | 3225730 | Anyka AK3918AV100 + AIC8800MC | firmware runs on one unit |
 
@@ -31,29 +32,29 @@ one installs OpenLSC, one puts the original firmware back. You need no screwdriv
 
 - **Video and sound:** RTSP H.264 with audio (indoor 1080p on port 554, solar 1440p on 8554), two-way audio through the
   standard RTSP backchannel.
-- **Detection:** motion detection on the camera with a lead-in buffer; person detection on the camera's NPU.
+- **Detection:** motion detection on the camera with a lead-in buffer; person detection on the camera's NPU (solar camera).
 - **Home automation:** optional MQTT with Home Assistant discovery.
 - **Battery camera:** deep sleep, PIR and timer wakes, light-sensor day/night with a night light, event clips on the
   SD card, pan/tilt.
-- **Signed updates:** images carry an ed25519 signature trailer the camera checks before writing anything.
+- **Signed updates:** the network update (`openlsc-ota`) checks an ed25519 signature before it writes anything. Card
+  installs check the written image by reading it back, not by a signature.
 - **No remote shell:** no SSH, Telnet or FTP. The SD card is the rescue route.
 - **Optional remote access** through a camera relay you run yourself (off unless configured).
 
-## How it will be installed
+## What exists today and what is planned
 
-Vendor files are never distributed. The planned flow:
+Vendor files are never distributed. Every image is built from the owner's own backup.
 
-1. An **installer SD card** backs up the camera's flash (twice, compared) onto the card.
-2. A **browser page** (static, works offline, uploads nothing) builds the OpenLSC image from your own backup and a
-   signed OpenLSC kit, reproducibly, and attaches the official signature for known stock firmwares.
-3. The card goes back into the camera, flashes the image with read-back verification, and asks for Wi-Fi, an admin
-   password and an RTSP password.
-4. After that, the camera is managed from its own **web interface** (HTTPS); MQTT is optional; the installer card
-   stays the fallback for everything, including a return to stock.
+What exists today: `installer/make-card.sh` builds three cards on your own computer: a backup card, an install card
+and a restore card ([the guide](docs/guide/indoor-camera.md), [installer/README.md](installer/README.md)). The images
+can also be built by hand from source ([docs/manual/build.md](docs/manual/build.md)).
 
-What exists today: the installer card (backup, settings, flash) and the images are built from source
-([installer/README.md](installer/README.md), [docs/manual/build.md](docs/manual/build.md)). The browser page, the web
-interface and signed official releases are planned, not built yet.
+Planned, not built yet:
+
+- a **browser page** (static, works offline, uploads nothing) that builds the image from your backup and a signed
+  OpenLSC kit;
+- the camera's own **web interface** (HTTPS) for settings;
+- **signed official releases**.
 
 ## Repository
 

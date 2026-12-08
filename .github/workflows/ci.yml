@@ -7,10 +7,12 @@
 # Job graph (estimated wall clock, ubuntu-24.04; measure on the first runs and adjust):
 #
 #   lint ----------------------------------------------+        always, ~1 min, starts at once
+#   scrub ---------------------------------------------+        always (publication gate)
 #   changes --> toolchain --> shell-tests  --+--> ci-ok   changes ~10 s; toolchain ~10 s warm cache,
-#                         '-> native-tests --+            ~3 min cold; the two test jobs run in parallel
-#                                                         and only when their group changed
-#   docs-only change: lint + changes only (~1 min).
+#                         |-> native-tests --+            ~3 min cold; the test jobs run in parallel
+#                         '-> reproducible --+            and only when their group changed (reproducible: native)
+#           '-> containers ------------------+            shell or native changed
+#   docs-only change: lint + scrub + changes only (~1 min).
 #
 # Test groups are listed in tools/ci/test_groups.txt. Runners also get the host tools the
 # tests probe (see .github/actions/toolchain), and OPENLSC_CI=1 turns a skip for a missing tool into a failure.

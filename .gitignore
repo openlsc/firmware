@@ -55,7 +55,7 @@ obj/
 # ak_rtsp build versioning (regenerated every `make`)
 /firmware/core/version_info.h
 
-# Local SmolRTSP checkout & firmware build workspace (see README prerequisites)
+# Local SmolRTSP checkout & firmware build workspace (see docs/manual/build.md)
 # NOTE: smolrtsp must live at firmware/smolrtsp (sibling of firmware/core), not the repo root --
 # the Makefile's "../smolrtsp" include paths are relative to firmware/core/.
 /firmware/smolrtsp

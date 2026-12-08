@@ -2,7 +2,7 @@
 # install_with_flash_tool.sh — flash using the custom compile flash_tool binary.
 # Erases, writes, and verifies the APP partition (/dev/mtd7) directly.
 #
-# This is the PRIMARY, proven-safe method: unlike a plain `dd` to
+# Manual route (the install card writes APP with the same flash_tool). Unlike a plain `dd` to
 # /dev/mtdblock7 (which corrupts writes via DMA contention with the SPI-NOR
 # controller when WiFi/camera/ISP drivers are active), flash_tool writes and
 # immediately reads back each 4KB erase-block via the raw /dev/mtd7 char

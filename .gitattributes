@@ -3,5 +3,4 @@
 
 # Text the program writes for the camera or the SD card must stay LF on every checkout, Windows included.
 *.sh text eol=lf
-*.embed text eol=lf
 *.txt text eol=lf

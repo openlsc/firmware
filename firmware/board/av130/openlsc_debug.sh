@@ -12,7 +12,7 @@
 # openlsc_debug.sh". Commands sent from the camera (127.0.0.1: local helpers such as openlsc_mqtt.sh) always
 # work. This script turns on a RAM-only flag in ak_rtsp (never saved, off at every start of ak_rtsp
 # and at reboot, off by itself after the delay, measured with a monotonic clock) that lets the
-# network write too: for example the PC tuning tool. It talks to ak_rtsp with its own multi-call
+# network write too: for example a tuning tool on the PC. It talks to ak_rtsp with its own multi-call
 # alias "ak_rtsp ctl <line>" (connects to 127.0.0.1:8091), not with nc.
 #
 # POSIX sh for the camera's BusyBox 1.30.1.

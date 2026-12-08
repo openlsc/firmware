@@ -1,7 +1,7 @@
 # Network, time and security
 
 This file covers how the camera stays on the network (Wi-Fi supervisor, DHCP host name), how it learns the time (opt-in
-NTP), how it is administered (no remote shell: a root shell only on the UART console or the maintenance telnet; debug flag), how Telnet and FTP are kept off, and which
+NTP), how it is administered (no remote shell: a root shell only on the UART console; debug flag), how Telnet and FTP are kept off, and which
 ports are open by default.
 
 Status: **hardware-validated** on two cameras (on an image that still had an SSH server): clean boot, Telnet and FTP
@@ -17,13 +17,13 @@ removed after that validation), Telnet staying off after a Wi-Fi reconnect (neve
 | 554 | TCP | RTSP | open |
 | 8091 | TCP | Control port | open (read-only from the network) |
 | 68 | UDP | DHCP client (`udhcpc`) | open (client) |
-| 21, 23, 24 | TCP | FTP, Telnet, maintenance Telnet | **closed** (never opened in normal operation) |
+| 21, 23, 24 | TCP | FTP, Telnet, Telnet of a toolkit card's own hook | **closed** (never opened in normal operation) |
 | 80 | TCP | none (no HTTP service) | **closed** (not listened on) |
 | 3702 | UDP | none (no device discovery) | **closed** (not bound) |
 | 123 | UDP | NTP client | outbound only, only when NTP is enabled; no listener |
 | MQTT broker port | TCP | MQTT client | outbound only, only when MQTT is enabled |
 
-`tools/hw_tests/openlsc_hwcheck.sh` (run on the camera from the UART console or the maintenance telnet, read-only) checks TCP listeners, UDP sockets
+`tools/hw_tests/openlsc_hwcheck.sh` (run on the camera from the UART console, read-only) checks TCP listeners, UDP sockets
 (`/proc/net/udp` and `udp6`: only port 68; ephemeral client ports 32768 to 60999 are listed as
 information) and a process allow-list: `init syslogd klogd wpa_supplicant udhcpc watchdog ak_rtsp_wrapper ak_rtsp openlsc_*
 sh ash sleep drop_caches`, plus the short-lived tools OpenLSC's own scripts call (`ntpd timeout nice ps grep logger

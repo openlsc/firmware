@@ -85,7 +85,7 @@ network scripts, the hardware watchdog and two local helper programs (`cmdserver
 | [The installer cards](../installer/README.md) (`installer/make-card.sh backup\|install\|restore`) | Cards for both cameras: backup, settings, flash with read-back, stock written back when the new image does not verify, restore by the boot loader | proven on one 3215672.3: backup, install (three installs), restore card twice; the setup Wi-Fi also on a stock 3215672.2. The solar path: not yet |
 | `firmware/board/av130/build_firmware.sh`, `firmware/board/av100/compose.py` | Build the indoor and the solar image from the owner's own backup ([build guide](manual/build.md)) | used for the images that run on the cameras |
 | `tools/release/sign_image.sh` | Sign an image for the network update | host-tested |
-| `tools/sd/sd_card.sh`, `tools/flash_scripts/` | Manual cards and flash scripts (Linux) ([flash and restore](manual/flash-and-restore.md)) | used for real installs |
+| `tools/flash_scripts/` | Flash and restore scripts for the manual UART route ([flash and restore](manual/flash-and-restore.md)) | used for real installs |
 | `tools/hw_tests/openlsc_hwcheck.sh` | Read-only post-install check, run on the camera | hardware-validated |
 
 **Planned, not built yet:** a static browser page that builds the image from your backup and a signed kit, and

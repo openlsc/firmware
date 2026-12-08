@@ -25,9 +25,8 @@ OpenLSC is pre-release: there is no published release, installer card image or b
 ## Build and hack
 
 - [Hacking guide](hacking.md): repository layout, build from source, RAM test, tests, UART and photos.
-- Manual procedures, in this order: [back up by UART](manual/backup-uart.md) or
-  [by microSD](manual/backup-sd.md), [build the image](manual/build.md),
-  [flash and restore](manual/flash-and-restore.md).
+- Manual procedures, in this order: [back up by UART](manual/backup-uart.md),
+  [build the image](manual/build.md), [flash and restore](manual/flash-and-restore.md).
 - [Reproducible builds](manual/reproducible-builds.md): how to check that a build matches the source.
 - [No remote shell, maintenance flag](manual/no-remote-shell.md), [the release kit](manual/kit.md),
   [stock capture](manual/stock-capture.md).

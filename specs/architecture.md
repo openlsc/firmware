@@ -77,8 +77,8 @@ Files added to the image (the single list is `kit/image_files.txt`):
 | `local/_ht_process.ini` | 644 | same |
 | `local/openlsc/LICENSE.*`, `MANIFEST.txt` | 644 | licence texts and build record |
 
-No private key of any kind is put in the image, and it ships no SSH server: a root shell is only on the UART console or
-the maintenance telnet ([network-time-security.md](network-time-security.md)).
+No private key of any kind is put in the image, and it ships no SSH server: a root shell is only on the UART console
+([network-time-security.md](network-time-security.md)).
 
 ## 4. Boot chain and service start
 

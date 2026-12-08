@@ -13,11 +13,10 @@
 > from an APP that does not boot (a "bricked" camera) are the [boot loader's card recovery](#card-recovery-by-the-boot-loader),
 > which needs no working APP and no cables (it worked twice from a running APP; the boot loader was seen checking for
 > the card on a camera with a broken APP, but a full repair of one has not been done), and a UART
-> connection ([hacking guide](../hacking.md#uart-access)); the [no-UART variant](#first-flash-without-uart-from-the-stock-firmware) below exists, but
-> read what it can and cannot recover (section 5) before choosing it.
+> connection ([hacking guide](../hacking.md#uart-access)).
 >
-> Status: `flash_tool` and `install_with_flash_tool.sh` were run on real cameras through the stock
-> telnet and the OpenLSC maintenance telnet, with no chunk retries and a matching read-back md5 each time.
+> Status: `flash_tool` and `install_with_flash_tool.sh` were run on real cameras from the running firmware (stock and
+> OpenLSC), with no chunk retries and a matching read-back md5 each time.
 > The restore card ([card recovery by the boot loader](#card-recovery-by-the-boot-loader)) brought one 3215672.3 back
 > to its original firmware twice (2026-12-07 and 2026-12-08). A camera with a half-written APP was repaired over UART
 from U-Boot (2026-12-07). **`restore.sh` has not been rehearsed on a camera.**
@@ -70,27 +69,17 @@ cp "$REPO/firmware/core/flash_tool" "$SD/"
 cp "$REPO/tools/flash_scripts/install_with_flash_tool.sh" \
    "$REPO/tools/flash_scripts/restore.sh" \
    "$REPO/tools/flash_scripts/flash_guard.sh" "$SD/"           # flash_guard.sh is mandatory
-touch "$SD/OPENLSC_MAINTENANCE"               # UART route only; the other routes use the first-boot card (see below)
+touch "$SD/OPENLSC_MAINTENANCE"               # UART route only
 sync
 ```
-
-Shortcut: on a card already prepared with
-`tools/sd/sd_card.sh` (backup or first-boot card), the flash files are added in one go, with the image name, the 5 MiB size of `mtdblock7.bin`, one image only
-and no `*.bin` at the root all checked, then verified:
-
-```bash
-tools/sd/sd_card.sh prepare --mode flash-files --device /dev/sdX \
-    --image ~/openlsc-work/out/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs --flash-tool firmware/core/flash_tool --backup-dir ~/openlsc-backup
-tools/sd/sd_card.sh verify --mode flash-files --device /dev/sdX
-```
-
-The manual commands above remain valid. This layout is for the UART route. For the telnet routes use the card described in
-[First flash without UART](#first-flash-without-uart-from-the-stock-firmware): do not create
-`OPENLSC_MAINTENANCE` by hand, and do not boot OpenLSC for the first time with the toolkit files on the card.
 
 The script uses fixed paths on the camera: `/mnt/flash_tool` and
 `/mnt/custom_firmware/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs` (the lexicographically last match is
 used, so keep only one image there). It refuses an image that is not exactly 5 242 880 bytes.
+
+**Never leave any `*.bin` at the top level of the card**: the stock boot runs `system_upgrade` on every
+`/mnt/*.bin` (top level only), and OpenLSC's patched `service.sh` does the same while `OPENLSC_MAINTENANCE` is on
+the card. Keep the stock backup in `original_firmware/` and exactly one image in `custom_firmware/`.
 
 ## 4. Flash
 
@@ -99,7 +88,6 @@ Three routes, from the least to the most hardware:
 | Route | Needs | Used by | Status |
 |---|---|---|---|
 | [Installer card](../../installer/README.md) on a stock camera (first install) | the installer card, no UART | the card's own scripts | proven on one 3215672.3 (backup, three installs, Dec 2026); not on a 3215672.2 |
-| [Maintenance telnet](#first-flash-without-uart-from-the-stock-firmware) on a stock camera (first install), then [from the OpenLSC maintenance telnet](#reflashing-over-the-maintenance-telnet-validated-on-hardware) | the flash card, no UART | by hand | validated on hardware |
 | [Network update](#reflashing-from-the-running-camera-without-uart) (`openlsc-ota`, signed image) | a camera already running OpenLSC, on the network, no card | a root shell, or a management server through the camera relay | residual risk |
 | UART `init=/bin/sh` shell (below) | a UART adapter | by hand only | the safety net |
 
@@ -153,142 +141,6 @@ this hardware.
 After the boot, continue with the [test plan](../hardware-test-checklists.md) and the
 [no-remote-shell guide](no-remote-shell.md#5-test-order-keep-a-way-back).
 
-### First flash without UART (from the stock firmware)
-
-This is the variant for a camera that has only been opened through the microSD toolkit shell of the
-[SD backup guide](backup-sd.md); it is the route that was used for the first installs, and it was
-validated on hardware. The flashing itself is the upstream path (`install_with_flash_tool.sh` run live
-over the toolkit's Telnet on **stock** firmware), so the stock `/usr` (APP) is mounted and in use while it
-is erased: if the write dies half-way, the APP has to be written from outside the running system: the boot loader's
-card recovery (section 5; not yet tried on a broken APP), UART or an SPI programmer.
-
-**1. Card for the flash** (the toolkit card from the backup, with its hook files left as they are, so
-that the camera boots stock and opens `telnet CAMERA_IP 24`). Add, on the PC, in these exact places:
-
-| On the card | What |
-|---|---|
-| `custom_firmware/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs` | the one image to flash (keep only one) |
-| `flash_tool` | `firmware/core/flash_tool` (built by `make -C firmware/core flash_tool`) |
-| `install_with_flash_tool.sh`, `flash_guard.sh` | from `tools/flash_scripts/`; `flash_guard.sh` is mandatory, a missing file makes the script refuse |
-| `original_firmware/mtdblock7.bin` | your stock APP backup, **in this subdirectory only** (section 3) |
-| `restore.sh` | optional, from `tools/flash_scripts/` |
-| `preflight_check.sh` | from `tools/flash_scripts/`: read-only Wi-Fi / AP-mode gates (step 3); `--ensure-wifi` creates `/etc/config/wpa_supplicant.conf` from the card's `wifi.conf` when it is missing |
-
-**Never leave any `*.bin` at the top level of the card**: the stock boot runs `system_upgrade` on it
-(see the warning in the SD backup guide).
-
-**2. Shell and mount.** Boot the stock camera with this card, wait for the toolkit, then
-`telnet CAMERA_IP 24`. The stock boot has already unmounted `/mnt` (lazy `umount`), but every OpenLSC
-script reads `/mnt/...`, so mount the card there yourself:
-
-```sh
-mount -t vfat /dev/mmcblk0p1 /mnt
-ls -l /mnt/custom_firmware /mnt/flash_tool /mnt/flash_guard.sh
-```
-
-`flash_guard.sh` passes in this shell: it is not an SSH session, and the scripts and `flash_tool` live under
-`/mnt`, not `/usr`. Do not use `OPENLSC_FLASH_I_KNOW=1` here.
-
-**3. Gates before writing** (each one costs nothing and an unmet one strands the camera, because there
-is no UART to fix it afterwards):
-
-```sh
-sh /mnt/preflight_check.sh      # read-only; prints presence and counts, never the SSID or the key
-sh /mnt/preflight_check.sh --ensure-wifi   # no saved Wi-Fi? creates it from the card (see troubleshooting)
-ls -l /etc/config/wpa_supplicant.conf /etc/config/passwd
-```
-
-Will the camera rejoin your Wi-Fi after the flash? Only if `/etc/config/wpa_supplicant.conf` exists:
-`preflight_check.sh --ensure-wifi` creates it when missing, and a boot without a card with Wi-Fi saved was
-validated on hardware. What the real dump shows (CONFIG `mtdblock6` and the stock APP scripts, read on the PC): `wpa_supplicant.conf`
-exists (223 bytes, one `network` block with an `ssid` and a `psk`, `key_mgmt` list including
-`WPA-PSK`); `ethernet.sh` (run by `service.sh`, not by `anyka_ipc`) starts `wpa_supplicant -c
-/etc/config/wpa_supplicant.conf` and DHCP (`dhcp=1`) in **station** mode, and goes to AP mode only if
-`/tmp/_ht_ap_mode.conf` exists, which `service.sh` copies from `_ht_ap_mode.conf` on the SD card. The
-toolkit cards carry that file (it is how their hook runs), so a boot **with** such a card takes the
-AP branch and Wi-Fi is then brought up by the toolkit; a boot **without** a card, or with a card
-lacking that file, is station mode from `wpa_supplicant.conf`. OpenLSC's patched `service.sh` only
-copies it when `OPENLSC_MAINTENANCE` is present. `hostapd.conf` in CONFIG is empty. The only thing that
-rewrites or deletes the file is `recover_cfg.sh` (factory reset, run when the settings file is under
-512 bytes; it is 3010 bytes here) and Tuya pairing inside `anyka_ipc`, which OpenLSC removes. OpenLSC's flash does
-not touch CONFIG. The router must still accept the saved credentials (same SSID, 2.4 GHz).
-- `/etc/config/wpa_supplicant.conf` must exist and be non-empty. OpenLSC removes the Tuya agent that
-  used to write it, and `ak_rtsp_wrapper.sh` only starts Wi-Fi when this file exists. The SD backup
-  route does **not** write it (the toolkit keeps the Wi-Fi settings in RAM). If it is missing, the
-  camera will boot OpenLSC without a network. Create it first, from the same shell, with the block
-  below (`preflight_check.sh --ensure-wifi` writes the same format, validated on hardware; this is a
-  deliberate write to CONFIG).
-- `/etc/config/passwd` should exist (the stock `/etc/passwd` is a symlink to it); `preflight_check.sh`
-  reports it when it is missing or empty.
-- `cat /proc/mtd` must show the `mtd7: 00500000 ... "APP"` line, and the image must be 5 242 880 bytes
-  (the script checks).
-
-Block for a missing `wpa_supplicant.conf` (paste with your SSID and passphrase):
-
-```sh
-umask 077
-cat > /etc/config/wpa_supplicant.conf <<'EOF'
-ctrl_interface=/var/run/wpa_supplicant
-update_config=1
-network={
-    ssid="YOUR-SSID"
-    psk="YOUR-PASSPHRASE"
-    key_mgmt=WPA-PSK
-}
-EOF
-sync
-```
-
-**4. Flash and verify** (as in the UART variant, from this shell):
-
-```sh
-sh /mnt/install_with_flash_tool.sh
-dd if=/dev/mtd7 bs=64k 2>/dev/null | md5sum      # must equal the md5sum printed by the script
-```
-
-Read the `FAULT SUMMARY` and the success line in full. On any error, **do not power cycle**: rerun
-the script; if it still fails, go to "Without UART: what can be recovered" in section 5.
-
-**5. Prepare the first OpenLSC boot (recommended: the "first-boot" card).** Power off by hand (unplug
-USB-C) and swap the card for a **second, dedicated card** prepared on the PC with
-`tools/sd/prepare_first_boot_sd.sh`:
-
-```bash
-bash tools/sd/prepare_first_boot_sd.sh --device /dev/sdX
-```
-
-The same card can be made with the newer, more general tool (same result, plus a read-only check):
-
-```bash
-tools/sd/sd_card.sh prepare --mode first-boot --device /dev/sdX
-tools/sd/sd_card.sh verify  --mode first-boot --device /dev/sdX
-```
-
-The script verifies the pinned `lsc-tuya-toolkit` commit (`396db8a`) and the `sd_card` tree sha256
-(`3aa3f698...757747c2f`), refuses any device that is not a whole, removable, USB disk, shows `lsblk`
-and needs a typed `YES` before wiping, waits for the reader to come back after `wipefs` (some
-readers report "No medium found"), asks for the SSID and password **visibly**, and writes the toolkit
-payload configured as for the backup (telnet 24, `OFFLINE=1`, `wifi.conf`, entrypoint lock,
-`hack.sh` hook, `dump.done`) **plus** an empty `OPENLSC_MAINTENANCE`, and no key of any kind. It never
-writes a `*.bin` to the card root. `--dry-run --stage-dir DIR` builds the tree without touching a
-device. The card holds your Wi-Fi password in clear text: keep it private.
-
-Why this works: with the card in, the patched `service.sh` lets the toolkit hook run (flag present) and
-records `/tmp/openlsc_maintenance` while the SD is still mounted; nothing in the image kills the toolkit's telnet on
-port 24 after the stock script unmounts the card. Power on, wait a few minutes, then:
-
-1. `telnet CAMERA_IP 24` and run `openlsc_hwcheck.sh` (copy `tools/hw_tests/openlsc_hwcheck.sh` to the card;
-   it warns about maintenance mode), and play the stream with
-   `ffplay -rtsp_transport tcp rtsp://CAMERA_IP:554/`.
-2. Once both work, **unplug USB-C, remove the card, and boot again**: maintenance mode lasts
-   only until the next boot without the flag, so telnet 24 must be gone (ports 21, 22, 23, 24 closed) and
-   the RTSP stream must still play.
-3. Keep the first-boot card for emergencies only if you accept that it re-opens an unauthenticated
-   telnet whenever it is inserted; erase it otherwise.
-
-If the stream does not come up but telnet 24 does, you have a root shell
-to investigate (Wi-Fi, `ps`, `dmesg`) before touching anything else.
-
 ### Reflashing later: from the card, not from `/usr`
 
 Do **not** re-flash a running OpenLSC camera with a flash script or `flash_tool` read from `/usr`. On a
@@ -311,10 +163,9 @@ for every re-flash:
    `flash_tool` are read from the card, never from `/usr`.
 
 With UART attached a failed write can be fixed on the spot. Without it, the safety net for a camera whose APP no
-longer starts is the [boot loader's card recovery](#card-recovery-by-the-boot-loader). Two no-UART routes are
-described below: the reflash over
-the **maintenance telnet** (card with `OPENLSC_MAINTENANCE` in the camera, scripts and `flash_tool` on the
-card) and the signed **network update** (no card; residual risk). The camera has no remote shell.
+longer starts is the [boot loader's card recovery](#card-recovery-by-the-boot-loader). The no-UART route for a camera
+that already runs OpenLSC is the signed **network update** described below (no card; residual risk). The camera has no
+remote shell.
 
 **`flash_guard.sh`.** Every script that writes APP sources `flash_guard.sh` from its own directory, so
 copy it to the SD card next to the scripts (a missing file makes the script refuse to run):
@@ -322,54 +173,15 @@ copy it to the SD card next to the scripts (a missing file makes the script refu
 - `openlsc_flash_guard` (all the install/restore scripts): refuses inside an SSH session
   (`SSH_CONNECTION`/`SSH_CLIENT` set) and when the script or `flash_tool`
   lives under `/usr` while `/usr` is the `mtdblock7` squashfs. It does not block a flash from the stock
-  firmware over Telnet, the maintenance telnet, or the `init=/bin/sh` shell, with scripts and
+  firmware or from the `init=/bin/sh` shell, with scripts and
   `flash_tool` on the SD card. `OPENLSC_FLASH_I_KNOW=1` overrides it (prints a warning; the Akam name `AKAM_FLASH_I_KNOW=1`, for Akam installs, is a
   deprecated alias, accepted with an extra warning for one release); use it only on
   **stock firmware**, never on an OpenLSC image.
 
-### Reflashing over the maintenance telnet (validated on hardware)
-
-This is the procedure that was run on real OpenLSC cameras (first from the stock firmware's telnet, then from
-the OpenLSC maintenance telnet). Each time `flash_tool` needed **0 retries**,
-the read-back md5 of `/dev/mtd7` matched the image, and the running system (including the stock
-`/usr/bin/watchdog`, which lives in the APP) survived the write. That is an observation on one unit,
-not a guarantee: see the residual risks in
-[Reflashing from the running camera, without UART](#reflashing-from-the-running-camera-without-uart), which apply here too.
-
-1. Card: the first-boot card from `tools/sd/prepare_first_boot_sd.sh` (toolkit payload, empty
-   `OPENLSC_MAINTENANCE`), see the tips below. Boot with it and
-   `telnet CAMERA_IP 24`.
-2. The maintenance boot mounts the card on **`/tmp/sd`**, not on `/mnt` (the stock script unmounts
-   `/mnt`). Every OpenLSC script reads `/mnt/...`, so bind the card there:
-   ```sh
-   mount --bind /tmp/sd /mnt
-   ls -l /mnt/custom_firmware /mnt/flash_tool /mnt/flash_guard.sh /mnt/install_with_flash_tool.sh
-   ```
-3. If the image or `flash_tool` on the card are not the ones you want, do not pull the card: **push**
-   the new files from the PC. The PC's firewall blocks inbound connections, so the camera cannot
-   fetch them; it listens instead and the PC connects. On the camera (one file per run, into the card's
-   tree that you just bound on `/mnt`):
-   ```sh
-   nc -l -p 8765 > /mnt/custom_firmware/ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs
-   ```
-   and, once it is listening, on the PC (tiny socket client, no netcat needed):
-   ```sh
-   python3 -c 'import socket,sys; s=socket.create_connection((sys.argv[1],8765)); s.sendall(open(sys.argv[2],"rb").read()); s.close()' CAMERA_IP ak_rtsp_firmware_YYYYMMDD_HHMMSS.squashfs
-   ```
-   `nc -l` exits when the PC closes the connection. Check the result on the camera
-   (`ls -l`, `md5sum`) against the PC value before continuing; repeat for `flash_tool`
-   (`nc -l -p 8765 > /mnt/flash_tool; chmod +x /mnt/flash_tool`) and for any script you changed.
-   Keep exactly one `ak_rtsp_firmware_*.squashfs` in `custom_firmware/`, and never a `*.bin` at the root.
-4. `sh /mnt/install_with_flash_tool.sh`: compare the printed `md5sum` with the PC, type `YES`, read the
-   `FAULT SUMMARY` and the success line in full, then
-   `dd if=/dev/mtd7 bs=64k 2>/dev/null | md5sum` must equal the image md5. The guard accepts this: the
-   shell is not an SSH session and everything runs from `/mnt`.
-5. Power cycle by hand (unplug and replug USB-C), then follow the post-flash checks.
-
 ### Reflashing from the running camera, without UART
 
-Any write of the APP partition while the camera runs from it (the maintenance telnet above, or the network
-update below) has no safety net. **Read the risks first.** Running the writer from RAM removes its own
+Any write of the APP partition while the camera runs from it (the network update below) has no safety net.
+**Read the risks first.** Running the writer from RAM removes its own
 dependency on `/usr`, but it cannot make the write itself safe:
 
 - **Residual risk 1, no safety net.** If power fails or the board resets while `/dev/mtd7` is half
@@ -397,8 +209,8 @@ dependency on `/usr`, but it cannot make the write itself safe:
   - Cold paths also read `/usr`: a respawned child (`/usr/bin/ak_rtsp_wrapper.sh`) and
     `openlsc_net.sh`, which runs every 30 s. They can fail or run garbage; that hurts that child, not
     the write.
-  - A few successes prove little: with no failure in two trials of this route the 95 % upper bound on the failure rate
-    is still about 78 %. Prefer the card route, and treat this one as a risk you accept deliberately.
+  - A few successes prove little: with no failure in two live flashes the 95 % upper bound on the failure rate
+    is still about 78 %. Prefer UART, and treat this route as a risk you accept deliberately.
   - **Mitigation evaluated, not implemented:** kill the daemon with `SIGKILL` and feed `/dev/watchdog`
     from a RAM BusyBox (`while :; do printf V; sleep 5; done > /dev/watchdog`, the pattern of
     `start_rtsp.sh`). The device is exclusive-open, so the daemon cannot
@@ -422,22 +234,6 @@ and written last), every block is read back, then the whole partition is compare
 reboots only after that read-back matched. Progress is in `/tmp/ota.state` (published by `ak_rtsp` as
 `ota.state`) and `/tmp/openlsc_ota.log`. A failed write is reported (`error: write failed`) and the
 camera keeps running from RAM: send the update again, **without powering it off**.
-
-### Maintenance-card tips
-
-- The maintenance boot mounts the card on `/tmp/sd`; `mount --bind /tmp/sd /mnt` makes the unmodified
-  scripts work. The stock boot unmounts `/mnt` lazily, so do not expect it there.
-- The card is the trust anchor: whoever can insert it gets an unauthenticated root telnet on port 24.
-  Keep it for flashing days only, and erase or remove `OPENLSC_MAINTENANCE` afterwards.
-- Never leave a `*.bin` at the card root (the stock boot would try to flash it). Keep the stock backup in
-  `original_firmware/`, and exactly one image in `custom_firmware/`.
-- The camera's BusyBox 1.30.1 has `setsid`, `nc`, `timeout`, `sha256sum`, `md5sum`, `stat`, `cmp`,
-  `grep -E`, `strings`, `paste`, `cut`, `sed`, `wc`, and **lacks** `tr`, `mktemp`, `nohup`, `flock`,
-  `gzip`, `uniq`, `wget`. Do not write procedures that need them.
-- Moving files: the PC cannot be reached from the camera (firewall), so the camera listens
-  (`nc -l -p 8765 > file`) and the PC pushes; the camera has no `wget`.
-- `/tmp` is a tmpfs of ~22 MB free and total free RAM is ~29 MB: do not stage more than one image.
-- The software `reboot` is unreliable on this hardware: always unplug and replug USB-C.
 
 ## 5. Restore
 
@@ -643,14 +439,14 @@ is in place. Consequences, stated plainly:
 
 | Situation after the flash | Recovery without UART |
 |---|---|
-| The write reported an error, the camera is still running | Rerun `install_with_flash_tool.sh`, or run `restore.sh` (stock APP) from the same shell. Do not power cycle before one of them succeeds. |
+| The write reported an error, the camera is still running | Do not power cycle. The install card writes the stock APP back by itself when the new image does not verify; after a failed network update, send the update again (the camera keeps running from RAM). |
 | The APP image is corrupt or does not mount (no boot to `service.sh`) | None of these hooks run. **Use the [boot loader's card recovery](#card-recovery-by-the-boot-loader)**: it runs before the APP and writes the original one back from your backup (proven twice from a running APP; on a broken APP the boot loader was seen checking for the card, a full repair not yet done; the 3215672.2 is unknown). If it does not help: UART (U-Boot, [below](#recovery-when-the-app-is-bad-no-network-no-shell)) or an external SPI programmer. |
-| The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** `OPENLSC_MAINTENANCE` re-enables the card's hook in `service.sh`, so a toolkit-style telnet hook runs again (nothing in the image kills it). The hook itself ran on hardware (reflashing over the maintenance telnet); this no-network case was **not tried**, and it needs a working network to be of any use. |
-| You need a shell on a running OpenLSC camera (there is no remote shell by design) | Insert a card carrying `OPENLSC_MAINTENANCE` (the first-boot card) and power cycle: the toolkit telnet on port 24 gives a root shell. Needs the camera on the network. |
+| The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** With `OPENLSC_MAINTENANCE` on the card the patched `service.sh` runs the card's AP-mode hook, which the installer card uses for its settings page ([no remote shell](no-remote-shell.md#3-maintenance-flag)); this no-network case was **not tried**. Otherwise UART, or the restore card to go back to stock. |
+| You need a shell on a running OpenLSC camera (there is no remote shell by design) | The UART console ([hacking guide](../hacking.md#uart-access)). A card carrying `OPENLSC_MAINTENANCE` runs the card's own hooks as root, but the image itself starts no shell server. |
 | `*.bin` OTA-style upgrade from the card | Allowed only with `OPENLSC_MAINTENANCE`; OpenLSC does not provide an OTA-format file, so this is not a recovery path. |
 
-So the no-UART first flash is a bet that the image mounts and the network comes up. The image checks
-(`build_firmware.sh` round-trip, padding, exact size) and the pre-flash gates above reduce but do not
+So a flash without UART is a bet that the image mounts and the network comes up. The image checks
+(`build_firmware.sh` round-trip, padding, exact size) and the install card's read-back reduce but do not
 remove that risk; the xz SquashFS format is the stock one (the running kernel already mounts xz ROOTFS and APP).
 
 ### Caveat: restore is not guaranteed
@@ -671,9 +467,8 @@ before relying on it is your decision; a rehearsal is itself a flash write.
 ## 6. Checklist
 
 - [ ] Backup verified and copied off the SD card ([backup guide](backup-uart.md)).
-- [ ] UART attached and a root shell obtained before flashing, **or** the no-UART risks above accepted
-      and the pre-flash gates (`wpa_supplicant.conf`, `passwd`, `/proc/mtd`) passed.
+- [ ] UART attached and a root shell obtained before flashing, **or** the no-UART risks above accepted.
 - [ ] Image hash checked on PC; same `md5sum` on the camera.
 - [ ] Only `/dev/mtd7` written; verification summary read in full.
 - [ ] Read-back `md5sum` equals the image.
-- [ ] Power cycled by hand; first-boot card inserted for the first OpenLSC boot.
+- [ ] Power cycled by hand.

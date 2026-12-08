@@ -22,7 +22,7 @@ Status: this file is a list of gaps, not a promise or a schedule.
 |---|---|---|
 | P0 | No bootloader or U-Boot recovery path | Only APP is rewritten. A damaged bootloader, kernel or flash needs an external SPI programmer or UART work; nothing in OpenLSC rebuilds or restores UBOOT, KERNEL, ROOTFS or DTB |
 | P0 | Restore to stock barely rehearsed | The restore card (the boot loader's card recovery) worked twice on a 3215672.3; not tried on a broken APP or on a 3215672.2. `restore.sh` (indoor, UART) has never run on a camera |
-| P1 | A flash from the running camera (network update or maintenance telnet) that is interrupted half way needs the restore card or UART | The boot loader's card recovery ran twice on a 3215672.3 and never on a broken APP; keep a UART adapter at hand for the first flash |
+| P1 | A flash from the running camera (network update) that is interrupted half way needs the restore card or UART | The boot loader's card recovery ran twice on a 3215672.3 and never on a broken APP; keep a UART adapter at hand for the first flash |
 | P1 | Installer card proven on one camera only | Backup and install cards ran on one 3215672.3; the boot loader's card recovery ran there twice; the solar path and the 3215672.2 are open; see `installer/README.md` |
 | P2 | SD firmware update is unsigned | With the maintenance flag on a card, any `*.bin` flashes the camera. Accepted as physical access; no in-camera signature check is planned |
 | P2 | Secrets in backups | The CONFIG dump holds the Wi-Fi password, the stream hash and the clear-text copy of the stream password. Backups are private by permissions only |
@@ -66,6 +66,7 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 | P2 | More than one RTSP viewer | One client at a time by design (go2rtc restreams) |
 | P1 | Camera web interface | Planned: HTTPS, an admin password, everyday settings, and uploading a signed update. Not built |
 | P2 | Snapshot (JPEG) | Planned; no JPEG path yet |
+| P2 | Person detection on the indoor camera | The indoor camera has an NPU (`/dev/npu`, the vendor's human-detection model) and person detection on it has worked in a predecessor firmware; OpenLSC has no indoor NPU helper yet (only `firmware/aux/npu-av100`) |
 | P2 | Solar power profiles | Planned; today the solar camera reads `autosleep`, `awake_s` and `event_s` from its power settings |
 | P2 | On-screen display (timestamp) and time zone | The vendor OSD module is not used; needs a reverse-engineering session and a clock |
 | P2 | Hostname change without power cycle | `udhcpc` cannot be restarted live without dropping the address |

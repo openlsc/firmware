@@ -94,8 +94,8 @@ notices ship in the image (`LICENSE.musl`, `LICENSE.zig`).
 
 ## lsc-tuya-toolkit (tasarren): not distributed
 
-lsc-tuya-toolkit (tasarren) is not part of OpenLSC and is not distributed by it: the tools download it from
-its author's repository onto your computer. It carries no licence file: do not redistribute it.
+lsc-tuya-toolkit (tasarren) is not part of OpenLSC and is not distributed by it; OpenLSC's tools no longer use it.
+Some docs mention it as one way to get a shell on a stock camera (stock capture); get it from its author. It carries no licence file: do not redistribute it.
 
 ## Built from source by OpenLSC scripts (not stored in this repository)
 

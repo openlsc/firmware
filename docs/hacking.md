@@ -63,10 +63,8 @@ solar camera's. To build a flashable image from your own backup, sign it, and bu
 
 You can test a new `ak_rtsp` without flashing anything. A power cycle brings back what was flashed.
 
-1. Get a root shell on the UART console or the maintenance telnet, with a microSD card in the camera (mounted on
-   `/mnt`).
-2. Build, then copy `firmware/core/ak_rtsp` and `tools/flash_scripts/start_rtsp.sh` to the card (on the PC, or pushed
-   with `nc` as in the [flash guide](manual/flash-and-restore.md#reflashing-over-the-maintenance-telnet-validated-on-hardware)).
+1. Get a root shell on the UART console, with a microSD card in the camera (mounted on `/mnt`).
+2. Build, then copy `firmware/core/ak_rtsp` and `tools/flash_scripts/start_rtsp.sh` to the card on the PC.
    `start_rtsp.sh` starts the binary from `/mnt/ak_rtsp`, and writes its log and a live `dmesg` copy there too.
 3. On the camera run `sh /mnt/start_rtsp.sh`. It stops the stock watchdog, the running `ak_rtsp` (or `anyka_ipc` on a
    stock camera), reloads the encoder modules and starts the new binary.
@@ -176,7 +174,8 @@ runs the stock program with a recording hook on a camera that is still stock, wr
 The installer card does the backup and the flash by itself. These pages are the manual routes, for the indoor camera: use
 them to understand a step, to audit it, or when the card cannot be used. Do them in this order.
 
-1. Back up the camera: [by UART](manual/backup-uart.md) or [by microSD root shell, no UART](manual/backup-sd.md).
+1. Back up the camera: [by UART](manual/backup-uart.md) (without UART, the installer's backup card does it:
+   [guide](guide/indoor-camera.md)).
 2. [Build the image from your dump](manual/build.md).
 3. [Flash and restore](manual/flash-and-restore.md).
 

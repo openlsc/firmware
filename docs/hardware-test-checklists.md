@@ -51,8 +51,7 @@ Assistant with its Mosquitto add-on.
 `tools/hw_tests/openlsc_hwcheck.sh` is a read-only POSIX `sh` script. It never writes to flash or CONFIG,
 never kills or starts anything, and never prints key material. It prints `PASS`, `FAIL`, `WARN`,
 `UNKNOWN` and `INFO` lines, then facts, and exits 0 if there is no `FAIL`. It is **not** installed in
-the image; it has run on the test cameras. Copy it to the microSD card and run it from the UART console or the
-maintenance telnet (port 24, card carrying `OPENLSC_MAINTENANCE`):
+the image; it has run on the test cameras. Copy it to the microSD card and run it from the UART console:
 
 ```sh
 sh /mnt/openlsc_hwcheck.sh | tee /mnt/hwcheck-1.txt

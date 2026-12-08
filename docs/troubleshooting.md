@@ -28,31 +28,22 @@ In this documentation the address is always written `<camera-ip>`.
 
 The reader is detected but the card cannot be read (`No medium found`, an empty `lsblk` size).
 Cheap readers often fail like this. Unplug and replug the reader, try another USB port, then another
-reader (or a built-in SD slot). Check with `lsblk` that the card shows a size before going on. The SD
-tool only accepts whole removable USB or SD disks, never a partition or a system disk.
+reader (or a built-in SD slot). Check with `lsblk` that the card shows a size before going on.
 
 ## A multi-line paste ate a prompt
 
 Pasting several lines into a terminal can feed the next line to a prompt before you read it. Paste
 **one command at a time**. The destructive tools refuse to run without a real terminal and ask for a typed
-confirmation, so a wrong or missing answer means nothing was written: `tools/sd/sd_card.sh` asks for
-`ERASE <device>`, and on the camera `install_with_flash_tool.sh` asks for `YES` alone on its line.
+confirmation, so a wrong or missing answer means nothing was written: on the camera `install_with_flash_tool.sh`
+asks for `YES` alone on its line.
 
 ## The camera has no network after removing the card
 
-A camera that was never paired with the vendor app has no `/etc/config/wpa_supplicant.conf`. With the
-toolkit card in, the card brings the Wi-Fi up; without it the camera boots with no network. The installer card
-writes the Wi-Fi you type on its page; after a manual install, `preflight_check.sh --ensure-wifi` creates the file
-from the card's Wi-Fi settings, but refuses a password it cannot copy safely (it contains a `"`, a `\` or a line
-break, or is not 8 to 63 characters).
+A camera that was never paired with the vendor app has no `/etc/config/wpa_supplicant.conf`, and without it the
+camera boots with no network. The installer card writes the Wi-Fi you type on its page.
 
-Fix: put the card back, power-cycle, wait two minutes, and on the camera (telnet 24) run:
-
-```sh
-sh /tmp/sd/preflight_check.sh --ensure-wifi     # or /mnt/preflight_check.sh; prints WIFI=CREATED or the reason
-```
-
-By hand (replace the two values; the file must be only readable by root):
+Fix after a manual install: in a root shell on the camera (UART console), write the file by hand (replace the two
+values; the file must be only readable by root):
 
 ```sh
 umask 077
@@ -182,14 +173,6 @@ openlsc_rtsp_auth.sh status
   must log in again with the new one.
 - Frigate and go2rtc: put the credentials in the stream URL as above (URL-encoded).
 
-## `nc` stays waiting on a Telnet session
-
-When driving the maintenance Telnet by hand (`nc <camera-ip> 24`), `nc` does not exit by itself: it
-waits for the camera to close the connection. That is normal. Press `Ctrl+C` once you have the
-output you wanted. The image has no Telnet server: port 24 is only open when a maintenance card that brings its
-own Telnet hook is in the camera ([maintenance flag](manual/no-remote-shell.md#3-maintenance-flag)); with no card it is
-closed on purpose.
-
 ## GitHub error 5xx while downloading (bootstrap)
 
 A `502` or `503` from GitHub is temporary. `tools/build/bootstrap.sh` already retries by itself; if it still
@@ -209,7 +192,7 @@ The camera announces its name (`openlsc-XXXX`, or the one set with `openlsc_host
 it asks the router for an address, and it is deliberately not restarted live. After a change, power-cycle
 the camera; the router lists the new name after its next DHCP lease (some routers cache the old name
 until the lease expires: release it in the router, or wait). `openlsc_hostname.sh status` in a root shell on
-the camera (UART or maintenance telnet) shows the effective, configured and kernel names.
+the camera (UART console) shows the effective, configured and kernel names.
 
 ## Speaker output: test the camera speaker by ear (step A)
 
@@ -220,7 +203,7 @@ amplifier are switched on at start, then off again after 2 seconds of silence, a
 after.
 
 Port 8091 is read-only from the network, so these lines are sent from the camera itself, in a root shell (UART
-or maintenance telnet). The volume, the beep and the talk switch are also MQTT entities ([MQTT](mqtt.md)). No
+console). The volume, the beep and the talk switch are also MQTT entities ([MQTT](mqtt.md)). No
 confirmation is asked:
 
 ```sh
@@ -314,7 +297,7 @@ Wi-Fi name and MAC address on 8091 are visible to the network too.
 
 ## The camera restarted itself, or the stream came back after a gap
 
-In a root shell on the camera (UART, or the maintenance telnet on port 24):
+In a root shell on the camera (UART console):
 
 ```sh
 cat /tmp/openlsc_respawn        # count=<short runs in a row> total=<exits since boot> last_rc=<code> last_run=<s>

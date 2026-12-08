@@ -32,7 +32,8 @@ one installs OpenLSC, one puts the original firmware back. You need no screwdriv
 
 - **Video and sound:** RTSP H.264 with audio (indoor 1080p on port 554, solar 1440p on 8554), two-way audio through the
   standard RTSP backchannel.
-- **Detection:** motion detection on the camera with a lead-in buffer; person detection on the camera's NPU (solar camera).
+- **Detection:** motion detection on the camera with a lead-in buffer; person detection on the camera's NPU
+  (solar camera; the indoor camera has an NPU too, which OpenLSC does not use yet).
 - **Home automation:** optional MQTT with Home Assistant discovery.
 - **Battery camera:** deep sleep, PIR and timer wakes, light-sensor day/night with a night light, event clips on the
   SD card, pan/tilt.

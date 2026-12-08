@@ -185,8 +185,8 @@ The camera still runs its original firmware and works as before.
    - **Stream login** (required): a user name (up to 32: letters, digits, `. _ @ + -`) and a password (8 to 128
      characters). Every viewer (VLC, Home Assistant, a recorder) must give them; the page does not install without
      them, so the camera never shows its picture to anyone on your network who asks. Write them down.
-   - **Detection**: motion detection on the camera, on by default. (Person detection exists only on the solar camera
-     so far; the indoor camera's form does not offer it.)
+   - **Detection**: motion detection on the camera, on by default. (The indoor camera has a neural-network chip that
+     can recognise people, but OpenLSC does not use it on this camera yet, so the form offers motion only.)
 4. Tick **Back up the flash and install the new firmware** and press **Install**. The page shows six steps:
    checking the card; backing up the whole flash to the card again (read twice); writing the settings; **writing the
    firmware (do not unplug)**; disarming the card; restarting. It takes a few minutes. **Keep the camera powered.**

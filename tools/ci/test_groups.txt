@@ -26,7 +26,6 @@ shell build_from_kit_test.sh
 native control_test.sh
 native cred_test.sh
 native ctl_sys_test.sh
-shell first_boot_sd_test.sh
 shell flash_guard_test.sh
 native g711_test.sh
 native h264_params_test.sh
@@ -54,7 +53,6 @@ shell no_remote_shell_test.sh
 native night_logic_test.sh
 native pace_compose_test.sh
 shell patch_service_test.sh
-shell preflight_test.sh
 native preroll_test.sh
 lint readme_links_test.sh
 native rtp_clock_test.sh
@@ -66,7 +64,6 @@ native rtsp_busy_test.sh
 native rtsp_idle_test.sh
 native rtsp_in_test.sh
 native rtsp_sdp_test.sh
-shell sd_card_test.sh
 shell stock_capture_pack_test.sh
 shell stock_capture_parse_test.sh
 shell stock_capture_script_test.sh

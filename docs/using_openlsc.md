@@ -96,7 +96,7 @@ in a file only root can read (`/etc/config/openlsc/credentials`), which no servi
   ([details](manual/flash-and-restore.md#reflashing-from-the-running-camera-without-uart)). Images are signed with
   `tools/release/sign_image.sh`. Owner keys and signed official releases are **planned**.
 - **Uploading an update through the camera's web interface** is **planned**.
-- **Manually:** the indoor camera can be reflashed with a community toolkit card (maintenance telnet) or over UART
+- **Manually:** the indoor camera can be reflashed over UART
   ([flash and restore](manual/flash-and-restore.md)). The installer card does not reflash a camera that already runs
   OpenLSC: it only writes settings.
 

@@ -94,7 +94,7 @@ the camera while a client keeps the talk channel open and sends silence, as go2r
 the audio timestamps are not affected. A stream of silence also does not switch the amplifier on, so no
 hiss while nobody speaks.
 
-Settings (port 8091 from the camera itself, in a root shell on the UART console or the maintenance telnet; saved in `/etc/config/openlsc/audio_out`):
+Settings (port 8091 from the camera itself, in a root shell on the UART console; saved in `/etc/config/openlsc/audio_out`):
 
 | Key | Values | Meaning |
 |---|---|---|

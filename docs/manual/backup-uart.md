@@ -33,8 +33,8 @@
 - A FAT32 microSD card with enough free space (the 8 files total 8 MiB).
 - A PC to hold an independent copy.
 
-Without opening the camera, a root shell over Wi-Fi can be obtained with a prepared microSD card
-(no UART needed): see [backup by microSD](backup-sd.md). The stock firmware's own Telnet credentials are not known to this project.
+Without opening the camera, the installer's backup card backs up the flash from the stock firmware (no UART
+needed): see [the guide](../guide/indoor-camera.md). The stock firmware's own Telnet credentials are not known to this project.
 
 ---
 

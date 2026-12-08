@@ -72,6 +72,11 @@ Relative to the 0.1.0 entries below:
 - The `allowed_signers` file and `FUNDING`.
 - The restore from Linux on the installer card (`restore-indoor.sh`, `POST /api/restore`, CONFIG restore). The restore
   card now uses the boot loader's card recovery.
+- The manual toolkit-card route: the card scripts `tools/sd/` (`sd_card.sh`, `backend_linux.sh`,
+  `prepare_first_boot_sd.sh`), `tools/flash_scripts/preflight_check.sh`, their tests, and the docs that backed up or
+  flashed a camera through a community toolkit card (`docs/manual/backup-sd.md`, the first flash without UART, the
+  first-boot card and the reflash over its telnet). The installer's backup and install cards replace them; the UART
+  route stays.
 
 ## [firmware 0.1.0] - unreleased
 

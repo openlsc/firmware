@@ -332,5 +332,34 @@ D=$T/solar4; solar_setup "$D" good; sed -i 's/^mode=stock/mode=ours/' "$D"/inst/
 if solar_run "$D"; then ok "solar Akam image: settings only"; else bad "solar Akam image: settings only"; cat "$D"/out.log; fi
 check "solar Akam image: settings in akam/" "[ -f $D/card/akam/wifi.env ] && [ ! -e $D/card/openlsc ]"
 
+# ---------------- setup Wi-Fi guard (lib.sh ap_guard) ----------------
+# Fake processes named like OpenLSC's Wi-Fi start (comm = the symlink's name), a fake setupd keeps the guard running.
+G=$T/guard; mkdir -p "$G"/bin
+# a script keeps its own name as comm (a symlink to BusyBox would only run the applet of that name)
+for n in wpa_supplicant udhcpc openlsc_net.sh setupd; do printf '#!/bin/sh\nwhile :; do sleep 1; done\n' > "$G/bin/$n"; chmod 755 "$G/bin/$n"; done
+"$G"/bin/setupd 60 & gs=$!
+"$G"/bin/wpa_supplicant 60 & keep=$!
+"$G"/bin/wpa_supplicant 60 & w=$!; "$G"/bin/udhcpc 60 & u=$!; "$G"/bin/openlsc_net.sh 60 & nt=$!
+sleep 1
+# shellcheck disable=SC2329 # called by ap_guard
+restart_ap() { echo restarted >> "$G"/restarts; }
+# shellcheck disable=SC1091 # lib.sh is read through $W
+( INST_TEST=1 CARDLOG=$G/log; . "$W"/scripts/lib.sh; INST_GUARD_S=1 INST_GUARD_MAX=2 ap_guard "$keep" restart_ap ) > "$G"/out 2>&1
+sleep 1
+alive() { kill -0 "$1" 2>/dev/null; }
+check "guard: home Wi-Fi wpa_supplicant, udhcpc and openlsc_net.sh stopped" "! alive $w && ! alive $u && ! alive $nt"
+check "guard: our own AP process (KEEP) left alone" "alive $keep"
+check "guard: the access point restarted once" "[ \"\$(wc -l < $G/restarts)\" -eq 1 ]"
+check "guard: logged" "grep -q 'setup Wi-Fi guard: OpenLSC started its own Wi-Fi (supervisor wpa_supplicant udhcpc), stopped it' $G/log"
+"$G"/bin/openlsc_net.sh 60 & nt2=$!; sleep 1
+# shellcheck disable=SC1091 # lib.sh is read through $W
+( INST_TEST=1 CARDLOG=$G/log2; . "$W"/scripts/lib.sh; INST_GUARD_S=1 INST_GUARD_MAX=1 ap_guard "$keep" restart_ap ) > "$G"/out 2>&1
+check "guard: supervisor alone: stopped, no AP restart" "! alive $nt2 && [ \"\$(wc -l < $G/restarts)\" -eq 1 ]"
+kill "$gs" 2>/dev/null; wait "$gs" 2>/dev/null || true
+# shellcheck disable=SC1091 # lib.sh is read through $W
+( INST_TEST=1 CARDLOG=$G/log3; . "$W"/scripts/lib.sh; INST_GUARD_S=1 ap_guard "$keep" restart_ap ) > "$G"/out 2>&1
+check "guard: ends when setupd is gone" "[ ! -s $G/log3 ] || ! grep -q guard $G/log3"
+kill "$keep" 2>/dev/null; wait 2>/dev/null || true
+
 rm -rf "$T"
 if [ $fails -eq 0 ]; then echo "script tests: ok"; else echo "script tests: $fails failure(s)"; exit 1; fi

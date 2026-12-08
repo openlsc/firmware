@@ -26,6 +26,9 @@ SSID=$(kv $I/ap.conf SSID); PASS=$(kv $I/ap.conf PASS)
 # OpenLSC starts its own station mode from wpa_supplicant.conf and supervises it: stop that first (also when a backup
 # card runs on it).
 if [ "$running" = ours ]; then kill9 openlsc_net.sh; kill9 akam_net.sh; killall wpa_supplicant udhcpc 2>/dev/null; sleep 1; fi   # akam_net.sh: Akam images
+# ap_start: our DHCP range, wlan0's address, the access point (hostapd from the card, else the stock wpa_supplicant in
+# AP mode) and udhcpd. Run once here, and again by the guard below when OpenLSC took wlan0 back.
+ap_start() {
 # Our DHCP range (the stock udhcpd.conf in CONFIG is not ours to trust).
 killall udhcpd 2>/dev/null
 cat > $I/udhcpd.conf <<EOF
@@ -67,6 +70,16 @@ EOF
   if [ -n "$(pids wpa_supplicant)" ]; then log "wpa_supplicant (mode=2) running"; else log "wpa_supplicant AP failed"; fi
 fi
 udhcpd $I/udhcpd.conf && log "udhcpd on wlan0 172.14.10.100-150"
+}
+ap_start
+# ap_restart: the home Wi-Fi took wlan0; bring the access point back (the guard has stopped the station side first).
+ap_restart() {
+  [ -x $I/bin/hostapd ] || return 0   # the wpa_supplicant fallback (no hostapd on the card): not restarted
+  killall hostapd udhcpd 2>/dev/null; sleep 1
+  ap_start
+}
+# Our own AP process, which the guard must leave alone (only in the wpa_supplicant fallback).
+AP_KEEP=; [ -x $I/bin/hostapd ] || AP_KEEP=$(pids wpa_supplicant)
 
 # Only the install card installs: setupd refuses POST /api/install without install.sh. A restore card writes nothing
 # from here (the boot loader did, at power-on): its page only shows the facts above.
@@ -75,6 +88,13 @@ cp $I/scripts/backup-only.sh $I/backup.sh
 export INST_CARD="$CARD"
 $I/bin/setupd -d $DIR -p 80 >> /tmp/inst-setupd.log 2>&1 &
 log "setupd started: http://172.14.10.1/"
+# OpenLSC: the watchdog starts OpenLSC's wrapper only after this hook (stock service.sh: ethernet.sh, then
+# start_service), and the wrapper starts openlsc_net.sh and, when no wpa_supplicant runs, the home Wi-Fi
+# (wpa_supplicant + udhcpc). Whichever comes last owns wlan0: when it is the wrapper, the setup access point is gone
+# (seen on a 3215672.3). The kill above can come too early, so a guard keeps watching while setupd runs.
+if [ "$running" = ours ]; then
+  ( sleep 1; ap_guard "$AP_KEEP" ap_restart ) </dev/null >/dev/null 2>&1 &
+fi
 
 # --- diagnostics (read-only): snapshots of the Wi-Fi state on the card, for bring-up on new models ---
 ( D=$CARD/installer/log/diag; mkdir -p "$D"

@@ -279,7 +279,7 @@ The log on the page and `installer/log/indoor.log` on the card say which partiti
 3. If it got no Wi-Fi (a wrong password): OpenLSC runs the card's setup when the card carries its maintenance file, as
    every card of this guide does. Write the install card image again, insert it, power on: the page offers **Save
    settings** (button **Save and restart**) instead of Install, and you can correct the Wi-Fi there. (This settings-only
-   run has not been tried on a camera yet.)
+   run worked on a 3215672.3 whose home Wi-Fi was working; not yet tried with a wrong Wi-Fi password.)
 4. To give up on OpenLSC: use the restore card (section above).
 5. If the camera shows no sign of life at all: see [the camera is bricked](#the-camera-is-bricked).
 

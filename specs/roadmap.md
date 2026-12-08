@@ -23,7 +23,7 @@ Status: this file is a list of gaps, not a promise or a schedule.
 | P0 | No bootloader or U-Boot recovery path | Only APP is rewritten. A damaged bootloader, kernel or flash needs an external SPI programmer or UART work; nothing in OpenLSC rebuilds or restores UBOOT, KERNEL, ROOTFS or DTB |
 | P0 | Restore to stock barely rehearsed | The restore card (the boot loader's card recovery) worked twice on a 3215672.3; not tried on a broken APP or on a 3215672.2. `restore.sh` (indoor, UART) has never run on a camera |
 | P1 | A flash from the running camera (network update) that is interrupted half way needs the restore card or UART | The boot loader's card recovery ran twice on a 3215672.3 and never on a broken APP; keep a UART adapter at hand for the first flash |
-| P1 | Installer card proven on one camera only | Backup and install cards ran on one 3215672.3; the boot loader's card recovery ran there twice; the solar path and the 3215672.2 are open; see `installer/README.md` |
+| P1 | Installer card proven on one camera only | Backup, install and settings-only (on OpenLSC) runs on one 3215672.3; the boot loader's card recovery ran there twice; the solar path and the 3215672.2 are open; see `installer/README.md` |
 | P2 | SD firmware update is unsigned | With the maintenance flag on a card, any `*.bin` flashes the camera. Accepted as physical access; no in-camera signature check is planned |
 | P2 | Secrets in backups | The CONFIG dump holds the Wi-Fi password, the stream hash and the clear-text copy of the stream password. Backups are private by permissions only |
 
@@ -77,6 +77,6 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 
 | Pri | Gap |
 |---|---|
-| P1 | The build and SD tools run on Linux only (Arch, Debian, Ubuntu; aarch64 untested); other hosts use the development container |
+| P1 | The firmware build runs on Linux; `installer/make-card.sh` runs every step in podman or docker. Used on macOS and in Linux CI only; Windows (WSL2) untested |
 | P1 | Only camera model `3215672.3` is validated; the solar `3225730` runs on one unit. The `3215672.2` boards are untested; any other camera is unsupported |
 | P2 | Dev-only code in the production daemon: `--grab-then-exit`, the SIGUSR1 frame grab to `/mnt`, the alternate AE (`aec_custom.c`) and Makefile dev variants; the kit ships only `ak_rtsp`, `openlsc-verify`, `camera-relay` and `flash_tool` |

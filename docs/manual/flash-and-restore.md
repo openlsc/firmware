@@ -306,8 +306,10 @@ What is proven, and what is not:
   within about a minute. The card's setup script read the APP back from the flash: its md5 equalled the backup's.
   Done twice: first with the two files copied by hand, then (2026-12-08) with the card exactly as
   `installer/make-card.sh restore` builds it; its page reported the original firmware verified.
-- Afterwards `ht_recover_fw.conf` was gone from the card (`usr.sqsh4` was still there). Something on the camera
-  removes it; we do not know whether the boot loader or the original firmware. So a card works **once**: make it again
+- Afterwards `ht_recover_fw.conf` was gone from the card (`usr.sqsh4` was still there). The firmware's own
+  `service.sh` deletes it at every boot (`check_del_recover_file`, in the stock script and so in OpenLSC's patched
+  copy), unless the card also holds `ht_continue_recover.conf`. A camera whose APP does not start never runs it, so the
+  boot loader can try again at the next power-on. So a card works **once** on a working camera: make it again
   for another try.
 - **Seen, not completed:** a camera whose APP was really broken (half-written). Its boot log shows U-Boot looking for
   the card's file before it touched the flash (`** Unable to read file ht_recover_fw.conf **`, then

@@ -34,6 +34,32 @@ ans() { awk -v k="$1" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); 
 kv() { awk -v k="$2" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$1" 2>/dev/null; }
 pids() { for _p in /proc/[0-9]*; do _c=; read -r _c < "$_p"/comm 2>/dev/null; [ "$_c" = "$1" ] && echo "${_p#/proc/}"; done; }
 kill9() { for _k in $(pids "$1"); do kill -9 "$_k" 2>/dev/null; done; }
+# ap_guard KEEP RESTART...: while setupd runs (INST_GUARD_ON: another process name, for the tests), every
+# INST_GUARD_S seconds (2): stop OpenLSC's own Wi-Fi start on wlan0 (its supervisor openlsc_net.sh, or akam_net.sh
+# of an Akam image, and the home Wi-Fi's wpa_supplicant and udhcpc; KEEP is a pid to leave alone: our own AP in the
+# wpa_supplicant fallback), and when the station side was running, run RESTART to bring the access point back.
+# Logs the first 5 interventions. INST_GUARD_MAX bounds the loop for the tests (0 = until setupd ends).
+ap_guard() {
+  _keep=$1; shift; _gn=0; _gi=0
+  while [ -n "$(pids "${INST_GUARD_ON:-setupd}")" ]; do
+    _st=; _sv=
+    for _gp in $(pids openlsc_net.sh) $(pids akam_net.sh); do kill -9 "$_gp" 2>/dev/null && _sv=1; done
+    for _gc in wpa_supplicant udhcpc; do
+      for _gp in $(pids $_gc); do
+        [ "$_gp" = "$_keep" ] && continue
+        kill -9 "$_gp" 2>/dev/null && _st="$_st $_gc"
+      done
+    done
+    if [ -n "$_st$_sv" ]; then
+      _gn=$((_gn+1))
+      [ "$_gn" -gt 5 ] || log "setup Wi-Fi guard: OpenLSC started its own Wi-Fi (${_sv:+supervisor}$_st), stopped it"
+      [ -z "$_st" ] || "$@"
+    fi
+    _gi=$((_gi+1)); [ "${INST_GUARD_MAX:-0}" -eq 0 ] || [ "$_gi" -lt "${INST_GUARD_MAX:-0}" ] || break
+    sleep "${INST_GUARD_S:-2}"
+  done
+}
+
 # write_secret PATH: stdin to PATH with mode 0600, atomically.
 write_secret() { umask 077; cat > "$1.new" && chmod 600 "$1.new" && mv "$1.new" "$1"; }
 

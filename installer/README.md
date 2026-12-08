@@ -107,8 +107,10 @@ Not offered (yet): the camera relay identity (it goes onto the card as `openlsc/
 ## Not proven on hardware yet
 
 - Solar AP: the 0x66 payload layout, whether the AIC hands out addresses itself, which inbound port reaches the host.
-- Indoor AP: proven on stock LSC 3215672.2 and 3215672.3 with the card's hostapd. Not yet tried on OpenLSC (station mode fighting
-  the AP in settings-only mode). The .2 stock APP (6.2802.61.133) is accepted as a second stock image next to the .3
+- Indoor AP: proven on stock LSC 3215672.2 and 3215672.3 with the card's hostapd. On OpenLSC (settings only), proven on a
+  3215672.3 on 2026-12-09: OpenLSC's wrapper started its own Wi-Fi after the card's first kill, the first hostapd start
+  failed, and the guard (`lib.sh` `ap_guard`) stopped the station side and restarted the access point 6 s later; the
+  settings were saved and the camera came back with the new name. Not tried with a wrong home Wi-Fi password. The .2 stock APP (6.2802.61.133) is accepted as a second stock image next to the .3
   (6.2802.78.158).
 - Solar: battery parsing from `osl` output.
 - Indoor backup card and install card: proven on a stock LSC 3215672.3 (6.2802.78.158) on 2026-12-07: backup, second
@@ -117,7 +119,7 @@ Not offered (yet): the camera relay identity (it goes onto the card as `openlsc/
   2026-12-07 with the two files placed by hand, on 2026-12-08 with the card as `make-card.sh restore` builds it (the
   page reported the original firmware verified). The camera ran OpenLSC; after power off and on with the card the original firmware started within about
   a minute, and the card's setup script read the APP back with the backup's md5. Afterwards `ht_recover_fw.conf` was
-  gone from the card (we do not know whether the boot loader or the original firmware removes it), so a card works
+  gone from the card (the firmware's `service.sh` deletes it at boot, `check_del_recover_file`), so a card works
   once. Not tried: a camera whose APP is really broken (same code path, nothing from APP runs), the same-version skip,
   and the 3215672.2 (its boot loader is unknown). The boot loader does not read the flash back; only the card's page
   does, after the firmware has started. The UART repair in

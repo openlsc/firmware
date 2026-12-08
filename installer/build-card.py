@@ -215,7 +215,7 @@ def setup_text(kind, ssid, passphrase, port, solar, extra=""):
                 "4. Power the camera off and take the card out.\n\n"
                 "WARNING: this card writes whatever indoor camera it is put in at power-on, without asking. Use it only in\n"
                 "the camera the backup came from.\n"
-                "The card works once: the camera removes ht_recover_fw.conf from it. For another try, make the card again\n"
+                "The card works once: the firmware deletes ht_recover_fw.conf at boot. For another try, make the card again\n"
                 "(installer/make-card.sh restore) and write it to the card again.\n"
                 "If the camera does not start: make the card again and retry. If that does not help, the camera needs the\n"
                 "UART route: docs/manual/flash-and-restore.md.\n\n"

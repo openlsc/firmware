@@ -34,7 +34,7 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 
 | Pri | Item |
 |---|---|
-| P0 | Wrong Wi-Fi password then corrected; the Wi-Fi supervisor's own repairs (`udhcpc`, `wpa_supplicant` restart) under a real fault. Access point off for 2, 10 and 40 minutes passed on one camera (see testing status) |
+| P1 | The Wi-Fi supervisor's own repairs (`udhcpc`, `wpa_supplicant` restart) never observed on a camera. Access point off for 2, 10 and 40 minutes and a wrong password for 10 minutes passed on one camera, apparently by `wpa_supplicant`'s own retries (see testing status) |
 | P1 | 72 h soak: RSS, descriptors, threads, `/tmp` size, CPU, with a viewer reconnecting every minute; log caps measured |
 | P1 | Day/night over a whole dusk and dawn cycle (only a covered-lens check was done) |
 | P1 | Strict `SET` ranges on `ae.*`, `night.*`; debug-mode expiry and the loopback/remote write rule on the final image |

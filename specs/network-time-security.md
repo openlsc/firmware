@@ -51,6 +51,11 @@ Started detached by the wrapper. It must never delay or break `ak_rtsp`.
   software stall watchdog runs inside the process, so without this a deadlock of the whole process left the camera
   without video until a power cycle. It stands aside while `/tmp/ota.lock` exists or `flash_tool` runs, while no video
   process runs, and while `/tmp/openlsc_live.off` exists (a RAM switch for debugging).
+  The split with the software stall watchdog inside `ak_rtsp` (`swdog.h`): one thread that wedges while the rest of the
+  process runs (the video and RTSP loop, which serves port 554, the AE thread, the control accept loop) or an encoder that
+  stops producing frames is its job (exit 70 after 60 s, or 30 s without a frame); this check covers what it cannot see,
+  the whole process frozen. A process stuck in an uninterruptible kernel wait (state D) ignores `SIGKILL` too: neither
+  recovers from that, only a reboot does.
 
 ## 3. Host name and DHCP
 

@@ -44,6 +44,13 @@ Started detached by the wrapper. It must never delay or break `ak_rtsp`.
   costs one cheap check every 5 minutes, not a restart storm.
 - BusyBox applets only (no `pgrep`, `tr`, `mktemp`). Log `/tmp/openlsc_net.log` (100 lines, trimmed to 50) and syslog.
 - Wi-Fi power save is not changed (the default of the vendor driver stays).
+- Liveness of the video process, also on a wired camera: at every check it asks the control port on 127.0.0.1
+  (`ak_rtsp ctl GET sys.uptime`, cut off after 8 s); any answer, even `ERR busy`, counts. Three checks in a row without an
+  answer from the same process (the `ak_rtsp` whose parent is the wrapper): `SIGKILL`, and the wrapper starts it again
+  (counted as a crash, so the respawn backoff applies). The stock watchdog only restarts a process that exited and the
+  software stall watchdog runs inside the process, so without this a deadlock of the whole process left the camera
+  without video until a power cycle. It stands aside while `/tmp/ota.lock` exists or `flash_tool` runs, while no video
+  process runs, and while `/tmp/openlsc_live.off` exists (a RAM switch for debugging).
 
 ## 3. Host name and DHCP
 

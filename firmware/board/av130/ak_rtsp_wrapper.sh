@@ -84,7 +84,8 @@ OPENLSC_DHCP_HOSTNAME=$(/usr/sbin/openlsc_hostname.sh show 2>/dev/null)
 # Fire and forget: detached, output discarded, exit status ignored, so a
 # missing or failing helper can never delay or affect ak_rtsp below. Each
 # helper has its own anti-duplicate guard (this wrapper may be respawned).
-# Wi-Fi supervisor (G03): re-checks wpa_supplicant, udhcpc and the IPv4 address every 30 s. Its first
+# Wi-Fi supervisor (G03): re-checks wpa_supplicant, udhcpc and the IPv4 address every 30 s, and kills a frozen ak_rtsp
+# (no answer on the control port three times in a row) so that this wrapper starts it again. Its first
 # check comes after the first interval, so it never races the bring-up below.
 if [ -x /usr/sbin/openlsc_net.sh ]; then
     ( /usr/sbin/openlsc_net.sh start </dev/null >/dev/null 2>&1 & )

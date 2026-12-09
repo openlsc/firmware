@@ -1,5 +1,5 @@
 #!/bin/sh
-# openlsc_net.sh -- keep Wi-Fi alive: supervise wpa_supplicant and udhcpc on wlan0 (G03).
+# openlsc_net.sh -- keep Wi-Fi alive: supervise wpa_supplicant and udhcpc on wlan0 (G03), and restart a frozen ak_rtsp.
 #
 # Installed as /usr/sbin/openlsc_net.sh (mode 755) and launched detached by ak_rtsp_wrapper.sh, like
 # the other helpers. It must NEVER delay or break ak_rtsp: it only sleeps, looks, and (when something is
@@ -18,6 +18,14 @@
 #     Between two attempts it waits 1, 2, 4, 8 then 10 checks (30 s ... 5 min), so a router that is off
 #     for an hour costs one cheap check every 5 minutes, not a restart storm.
 #   - every second check (60 s): caps every /tmp/openlsc_*.log (G09, see cap_log), wired camera included.
+#   - liveness of the video process, wired camera included (see live_check): the stock watchdog only restarts a process
+#     that exited, and ak_rtsp's own stall watchdog (exit 70) runs inside the process, so a deadlock of the whole process
+#     (seen with SIGSTOP on a 3215672.3) left the camera without video until a power cycle. Each check asks the control
+#     port on 127.0.0.1 ("ak_rtsp ctl GET sys.uptime", at most 8 s); any answer, even "ERR busy", counts as alive.
+#     3 checks in a row without an answer from the same process: SIGKILL, and the wrapper starts it again (counted as a
+#     crash, so its backoff applies). Stands aside while a flash runs (/tmp/ota.lock, or flash_tool running), while no
+#     video process runs (the wrapper and the stock watchdog handle that), and while /tmp/openlsc_live.off exists
+#     (a RAM switch for debugging, gone at the next boot).
 # BusyBox applets only (no pgrep, no tr, no mktemp). Log: /tmp/openlsc_net.log (capped), and syslog when
 # `logger` exists. All paths are prefixed by $OPENLSC_ROOT (empty on the camera) for the host test.
 
@@ -32,6 +40,12 @@ LOG=$TMP_DIR/openlsc_net.log
 LOGGER=${OPENLSC_LOGGER:-logger}
 KILL=${OPENLSC_KILL:-kill}
 LOCKDIR=$TMP_DIR/openlsc_net.lock
+RTSP_BIN=${OPENLSC_RTSP_BIN:-/usr/bin/ak_rtsp}
+PROC_DIR=${OPENLSC_PROC_DIR:-/proc}
+LIVE_STRIKES=${OPENLSC_LIVE_STRIKES:-3}
+LIVE_TIMEOUT=${OPENLSC_LIVE_TIMEOUT:-8} # seconds for one probe (the ctl client itself gives up after 3 s)
+LIVE_OFF=$TMP_DIR/openlsc_live.off
+OTA_LOCK=$TMP_DIR/ota.lock
 LOG_MAX_LINES=100
 LOG_KEEP_LINES=50
 LOG_MAX_BYTES=65536
@@ -140,6 +154,84 @@ repair() { # $1 = attempt number
     fi
 }
 
+# find_video: sets VP to the pid of the video process: comm "ak_rtsp" with the wrapper as parent. That leaves out the
+# short-lived "ak_rtsp ctl" clients of the helper scripts and the kernel log filter (it renames itself openlsc_klog).
+# Builtin reads only: no fork per process.
+find_video() {
+    VP=
+    for _d in "$PROC_DIR"/[0-9]*; do
+        _cm=
+        read -r _cm 2>/dev/null <"$_d/comm" || continue
+        [ "$_cm" = ak_rtsp ] || continue
+        _pp=
+        while read -r _k _v; do
+            if [ "$_k" = PPid: ]; then _pp=$_v; break; fi
+        done 2>/dev/null <"$_d/status"
+        [ -n "$_pp" ] || continue
+        _pc=
+        read -r _pc 2>/dev/null <"$PROC_DIR/$_pp/comm"
+        [ "$_pc" = ak_rtsp_wrapper ] || continue
+        VP=${_d##*/}
+        return 0
+    done
+    return 1
+}
+
+flash_busy() {
+    [ -d "$OTA_LOCK" ] && return 0
+    # shellcheck disable=SC2009
+    ps 2>/dev/null | grep -q '[f]lash_tool'
+}
+
+# live_probe: 0 when the control port gave any answer within LIVE_TIMEOUT seconds. The client runs in the background
+# and is killed when it takes longer (a frozen process can leave connect() waiting in the kernel for minutes).
+live_probe() {
+    _o=$TMP_DIR/openlsc_live.out
+    rm -f "$_o"
+    "$RTSP_BIN" ctl GET sys.uptime >"$_o" 2>/dev/null &
+    _cp=$!
+    _i=0
+    while kill -0 "$_cp" 2>/dev/null; do
+        if [ "$_i" -ge "$LIVE_TIMEOUT" ]; then
+            kill -9 "$_cp" 2>/dev/null
+            break
+        fi
+        sleep 1
+        _i=$((_i + 1))
+    done
+    wait "$_cp" 2>/dev/null
+    _r=1
+    [ -s "$_o" ] && _r=0
+    rm -f "$_o"
+    return $_r
+}
+
+# live_check: one liveness check (state in _lstrike, _lpid).
+live_check() {
+    if [ -e "$LIVE_OFF" ] || flash_busy || ! find_video; then
+        _lstrike=0
+        _lpid=
+        return 0
+    fi
+    if live_probe; then
+        if [ "$_lstrike" -gt 0 ]; then log "video process $VP answers again after $_lstrike missed check(s)"; fi
+        _lstrike=0
+        _lpid=$VP
+        return 0
+    fi
+    [ "$VP" = "$_lpid" ] || _lstrike=0 # another process than at the last check: count from zero
+    _lpid=$VP
+    _lstrike=$((_lstrike + 1))
+    log "video process $VP did not answer on the control port ($_lstrike of $LIVE_STRIKES)"
+    if [ "$_lstrike" -ge "$LIVE_STRIKES" ]; then
+        log "video process $VP hung: killing it, the wrapper starts it again"
+        $KILL -9 "$VP" 2>/dev/null
+        _lstrike=0
+        _lpid=
+    fi
+    return 0
+}
+
 take_lock() {
     mkdir -p "$TMP_DIR" 2>/dev/null
     if ! mkdir "$LOCKDIR" 2>/dev/null; then
@@ -168,6 +260,8 @@ do_start() {
     _fails=0   # consecutive unhealthy checks
     _attempt=0 # repair attempts of the current outage
     _skip=0    # checks to let pass before the next attempt
+    _lstrike=0 # liveness: consecutive checks without an answer from the video process
+    _lpid=
     _n=0
     while :; do
         sleep "$INTERVAL" # first: the wrapper is bringing Wi-Fi up itself right now
@@ -191,6 +285,7 @@ do_start() {
                 fi
             fi
         fi
+        live_check
         [ $((_n % 2)) -eq 0 ] && cap_all_logs
         if [ "$MAX_CYCLES" -gt 0 ] && [ "$_n" -ge "$MAX_CYCLES" ]; then break; fi
     done

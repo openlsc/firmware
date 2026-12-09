@@ -339,6 +339,11 @@ does nothing at all if `/etc/config/wpa_supplicant.conf` does not exist. `/usr/s
 it runs. If the router was off for a while the camera should be back within about five minutes after the router is
 up; if not, send that log.
 
+The same helper also watches the video service: if it stops answering on the control port for three checks in a row
+(about 1.5 minutes), it is killed and the wrapper starts it again. The lines say `video process … did not answer` and
+`… hung: killing it` in `/tmp/openlsc_net.log`. To attach a debugger without it being killed, create
+`/tmp/openlsc_live.off` first (gone at the next boot).
+
 ## The camera does not start any more (bricked)
 
 No chime, no setup Wi-Fi even with an installer card in, nothing on the network: the firmware part of the flash (APP)

@@ -34,6 +34,7 @@ echo "    1 root      1000 S    init"
 [ -e "$FAKE/wpa_up" ] && echo "  101 root      3000 S    wpa_supplicant -Dnl80211 -i wlan0 -c /etc/config/wpa_supplicant.conf -B"
 [ -e "$FAKE/dhcp_up" ] && echo "  102 root      1000 S    udhcpc -i wlan0 -x hostname:openlsc"
 echo "  103 root      1000 S    grep wpa_supplicant"
+[ -e "$FAKE/flash_up" ] && echo "  104 root      1000 S    /tmp/openlsc_ota/flash_tool --diff /tmp/openlsc_ota/image /dev/mtd7"
 exit 0
 EOF
 cat >"$STUBS/wpa_supplicant" <<'EOF'
@@ -73,6 +74,21 @@ cat >"$STUBS/logger" <<'EOF'
 #!/bin/sh
 echo "logger $*" >>"$FAKE/calls"
 exit 0
+EOF
+# "ak_rtsp ctl ...": answers unless $FAKE/silent_n holds a count of checks to stay silent; $FAKE/ctl_hang blocks it
+# (opening a FIFO nobody writes); $FAKE/rotate swaps the video process between pid 501 and 502 at every call.
+cat >"$STUBS/fake_ak_rtsp" <<'EOF'
+#!/bin/sh
+echo "ctl $*" >>"$FAKE/calls"
+if [ -e "$FAKE/rotate" ]; then
+    if [ -d "$FAKE_PROC/501" ]; then mv "$FAKE_PROC/501" "$FAKE_PROC/502"; else mv "$FAKE_PROC/502" "$FAKE_PROC/501"; fi
+fi
+[ -e "$FAKE/ctl_hang" ] && exec 3<"$FAKE/fifo"
+if [ -s "$FAKE/silent_n" ]; then
+    read -r n <"$FAKE/silent_n"
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) >"$FAKE/silent_n"; exit 1; fi
+fi
+echo "sys.uptime=42"
 EOF
 chmod +x "$STUBS"/*
 
@@ -240,6 +256,83 @@ eq "status without a supervisor: exit 1" "$rc" 1
 case $out in *"not running"*) ok "status text" ;; *) ko "status text ($out)" ;; esac
 out=$(env OPENLSC_ROOT="$E" OPENLSC_TMP_DIR="$E/tmp" "${SHCMD[@]}" "$NET" bogus 2>&1); rc=$?
 eq "bad usage: exit 2" "$rc" 2
+
+# 16. liveness of the video process (no wpa_supplicant.conf: the Wi-Fi part does nothing, the liveness check still runs)
+# fake /proc: 500 the wrapper, 501 its ak_rtsp (the video process), 600 an "ak_rtsp ctl" client of a helper script (700)
+live_env() {
+    new_env "$1"
+    rm -f "$E/etc/config/wpa_supplicant.conf"
+    P=$E/proc
+    mkdir -p "$P/500" "$P/501" "$P/600" "$P/700"
+    echo ak_rtsp_wrapper >"$P/500/comm"; printf 'Name:\tak_rtsp_wrapper\nPPid:\t1\n' >"$P/500/status"
+    echo ak_rtsp >"$P/501/comm"; printf 'Name:\tak_rtsp\nState:\tS (sleeping)\nPPid:\t500\n' >"$P/501/status"
+    echo ak_rtsp >"$P/600/comm"; printf 'Name:\tak_rtsp\nPPid:\t700\n' >"$P/600/status"
+    echo openlsc_mqtt.sh >"$P/700/comm"; printf 'Name:\topenlsc_mqtt.sh\nPPid:\t1\n' >"$P/700/status"
+}
+run_live() { # CYCLES [env...]
+    _c=$1
+    shift
+    timeout 120 env FAKE="$E/fake" FAKE_PROC="$E/proc" OPENLSC_ROOT="$E" OPENLSC_TMP_DIR="$E/tmp" OPENLSC_NET_MAX_CYCLES="$_c" \
+        OPENLSC_KILL="$STUBS/kill" OPENLSC_LOGGER="$STUBS/logger" OPENLSC_PROC_DIR="$E/proc" OPENLSC_RTSP_BIN="$STUBS/fake_ak_rtsp" \
+        OPENLSC_LIVE_TIMEOUT="${LIVE_TIMEOUT_FOR_TEST:-200}" PATH="$STUBS:$PATH" "$@" "${SHCMD[@]}" "$NET" start 2>&1
+}
+
+live_env live_ok
+run_live 3 >/dev/null
+eq "live: answering process asked once per check" "$(count '^ctl ctl GET sys.uptime$')" 3
+eq "live: answering process never killed" "$(count '^kill -9')" 0
+eq "live: nothing logged while it answers" "$(lc 'video process')" 0
+
+live_env live_hung
+echo 99 >"$E/fake/silent_n"
+run_live 3 >/dev/null
+eq "live: 3 silent checks: the video process is killed once" "$(count '^kill -9 501$')" 1
+eq "live: the helper's ctl client is never killed" "$(count '^kill -9 600$')" 0
+eq "live: each missed check logged" "$(lc 'did not answer on the control port')" 3
+eq "live: the kill is logged" "$(lc 'video process 501 hung')" 1
+
+live_env live_two
+echo 99 >"$E/fake/silent_n"
+run_live 2 >/dev/null
+eq "live: 2 silent checks: not killed yet" "$(count '^kill -9')" 0
+
+live_env live_back
+echo 2 >"$E/fake/silent_n"
+run_live 3 >/dev/null
+eq "live: answers again after 2 misses: not killed" "$(count '^kill -9')" 0
+eq "live: the recovery is logged" "$(lc 'answers again after 2 missed')" 1
+
+live_env live_newproc
+echo 99 >"$E/fake/silent_n"; : >"$E/fake/rotate"
+run_live 4 >/dev/null
+eq "live: a new process at every check is never killed (each one counts from zero)" "$(count '^kill -9')" 0
+
+live_env live_hang
+: >"$E/fake/ctl_hang"; mkfifo "$E/fake/fifo"
+LIVE_TIMEOUT_FOR_TEST=2 run_live 3 >/dev/null; rc=$?
+eq "live: a probe that hangs is cut off (the supervisor ends)" "$rc" 0
+eq "live: 3 hanging probes: the video process is killed once" "$(count '^kill -9 501$')" 1
+
+live_env live_ota
+echo 99 >"$E/fake/silent_n"; mkdir -p "$E/tmp/ota.lock"
+run_live 4 >/dev/null
+eq "live: update running (ota.lock): not asked" "$(count '^ctl ')" 0
+eq "live: update running (ota.lock): not killed" "$(count '^kill -9')" 0
+
+live_env live_flash
+echo 99 >"$E/fake/silent_n"; : >"$E/fake/flash_up"
+run_live 4 >/dev/null
+eq "live: flash_tool running: not asked, not killed" "$(count '^ctl ')$(count '^kill -9')" 00
+
+live_env live_off
+echo 99 >"$E/fake/silent_n"; : >"$E/tmp/openlsc_live.off"
+run_live 4 >/dev/null
+eq "live: switched off (openlsc_live.off): not asked, not killed" "$(count '^ctl ')$(count '^kill -9')" 00
+
+live_env live_novideo
+rm -rf "$E/proc/501"
+run_live 3 >/dev/null
+eq "live: no video process (only a ctl client): not asked, not killed" "$(count '^ctl ')$(count '^kill -9')" 00
 
 # 15. syntax under the pinned shell, and BusyBox-only applets
 if "${SHCMD[@]}" -n "$NET"; then ok "sh -n"; else ko "sh -n"; fi

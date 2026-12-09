@@ -306,6 +306,10 @@ What is proven, and what is not:
   within about a minute. The card's setup script read the APP back from the flash: its md5 equalled the backup's.
   Done twice: first with the two files copied by hand, then (2026-12-08) with the card exactly as
   `installer/make-card.sh restore` builds it; its page reported the original firmware verified.
+- **Proven** on the same camera (2026-12-10): the same two files with an **OpenLSC** APP as `usr.sqsh4` (built by
+  `make-card.sh` from the owner's backup, 5242880 bytes) wrote that image over a running OpenLSC; it started, reported
+  the new version, its APP md5 equalled the image's, and the settings in CONFIG (Wi-Fi, host name, stream login) were
+  kept. The card was made by hand: `make-card.sh` has no kind for it yet.
 - Afterwards `ht_recover_fw.conf` was gone from the card (`usr.sqsh4` was still there). The firmware's own
   `service.sh` deletes it at every boot (`check_del_recover_file`, in the stock script and so in OpenLSC's patched
   copy), unless the card also holds `ht_continue_recover.conf`. A camera whose APP does not start never runs it, so the

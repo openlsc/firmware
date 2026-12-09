@@ -120,7 +120,7 @@ Not offered (yet): the camera relay identity (it goes onto the card as `openlsc/
   page reported the original firmware verified). The camera ran OpenLSC; after power off and on with the card the original firmware started within about
   a minute, and the card's setup script read the APP back with the backup's md5. Afterwards `ht_recover_fw.conf` was
   gone from the card (the firmware's `service.sh` deletes it at boot, `check_del_recover_file`), so a card works
-  once. Not tried: a camera whose APP is really broken (same code path, nothing from APP runs), the same-version skip,
+  once. On 2026-12-10 the same card repaired an APP broken on purpose (the camera did not boot until then). Not tried: the same-version skip,
   and the 3215672.2 (its boot loader is unknown). The boot loader does not read the flash back; only the card's page
   does, after the firmware has started. The UART repair in
   [flash and restore](../docs/manual/flash-and-restore.md#recovery-when-the-app-is-bad-no-network-no-shell) stays the

@@ -11,8 +11,8 @@
 > **RISK.** Writing the SPI NOR can brick the camera. Restoring is **not guaranteed** to work (section
 > 5). Do not start without a verified 8-partition backup ([backup guide](backup-uart.md)). The ways back
 > from an APP that does not boot (a "bricked" camera) are the [boot loader's card recovery](#card-recovery-by-the-boot-loader),
-> which needs no working APP and no cables (it worked twice from a running APP; the boot loader was seen checking for
-> the card on a camera with a broken APP, but a full repair of one has not been done), and a UART
+> which needs no working APP and no cables (on a 3215672.3 it worked twice from a running APP and once on an APP broken
+> on purpose), and a UART
 > connection ([hacking guide](../hacking.md#uart-access)).
 >
 > Status: `flash_tool` and `install_with_flash_tool.sh` were run on real cameras from the running firmware (stock and
@@ -186,7 +186,7 @@ dependency on `/usr`, but it cannot make the write itself safe:
 
 - **Residual risk 1, no safety net.** If power fails or the board resets while `/dev/mtd7` is half
   written, the APP does not boot and none of the card's hooks run (section 5, "Without UART"). The boot loader's
-  card recovery (it runs without a working APP; a full repair of a broken one not done yet), UART or an SPI programmer
+  card recovery (it runs without a working APP; it repaired a broken one on a 3215672.3), UART or an SPI programmer
   recovers it.
 - **Residual risk 2, `/usr` is still the partition being rewritten, and the stock watchdog runs from
   it.** A plain `flash_tool` run erases the whole range first and writes afterwards (`--diff`, used by the
@@ -315,11 +315,13 @@ What is proven, and what is not:
   copy), unless the card also holds `ht_continue_recover.conf`. A camera whose APP does not start never runs it, so the
   boot loader can try again at the next power-on. So a card works **once** on a working camera: make it again
   for another try.
-- **Seen, not completed:** a camera whose APP was really broken (half-written). Its boot log shows U-Boot looking for
-  the card's file before it touched the flash (`** Unable to read file ht_recover_fw.conf **`, then
-  `ht_recover_fw.conf not found`, then autoboot), so the recovery check runs without a working APP. The code path
-  after that is the one proven above and nothing from the APP runs before the write. That camera was repaired over
-  UART instead, so a full repair of a broken camera with the card has not been done yet.
+- **Proven** on the same camera (2026-12-10): a camera whose APP was broken. A card with the update file wrote a
+  damaged APP on purpose (the first 4 KiB block and the second half erased, as an interrupted write leaves it). The
+  camera then never came back on the network, and `ht_recover_fw.conf` was still on that card: no firmware had run.
+  The restore card, exactly as `make-card.sh restore` builds it (its files copied onto the card's FAT partition),
+  then wrote the original APP at the next power-on; the original firmware started and the card's check reported the
+  APP md5 equal to the backup's. Earlier (2026-12) a half-written APP was also seen to reach the card check
+  (`** Unable to read file ht_recover_fw.conf **` in its boot log), so the check runs before the APP is needed.
 - **Not tried:** the same-version skip.
 - **Not tried:** the 3215672.2. Its boot loader is unknown; it may have no card recovery at all.
 
@@ -372,8 +374,8 @@ likely way to hard-brick the camera. OpenLSC never needs it unless something oth
 ### Recovery when the APP is bad (no network, no shell)
 
 **Try the card first:** the [card recovery by the boot loader](#card-recovery-by-the-boot-loader) above needs no UART
-and runs before anything from the APP. It has not been tried on a broken APP yet; if it does not bring the camera
-back, the UART procedure below is the fallback.
+and runs before anything from the APP. It repaired an APP broken on purpose on a 3215672.3; if it does not bring the
+camera back, the UART procedure below is the fallback.
 
 OpenLSC rebuilds only APP, so the bootloader, kernel and ROOTFS are untouched and U-Boot stays reachable over UART.
 The UART repair runs entirely in **U-Boot**: you type the commands that read the original APP from the microSD card and
@@ -446,7 +448,7 @@ is in place. Consequences, stated plainly:
 | Situation after the flash | Recovery without UART |
 |---|---|
 | The write reported an error, the camera is still running | Do not power cycle. The install card writes the stock APP back by itself when the new image does not verify; after a failed network update, send the update again (the camera keeps running from RAM). |
-| The APP image is corrupt or does not mount (no boot to `service.sh`) | None of these hooks run. **Use the [boot loader's card recovery](#card-recovery-by-the-boot-loader)**: it runs before the APP and writes the original one back from your backup (proven twice from a running APP; on a broken APP the boot loader was seen checking for the card, a full repair not yet done; the 3215672.2 is unknown). If it does not help: UART (U-Boot, [below](#recovery-when-the-app-is-bad-no-network-no-shell)) or an external SPI programmer. |
+| The APP image is corrupt or does not mount (no boot to `service.sh`) | None of these hooks run. **Use the [boot loader's card recovery](#card-recovery-by-the-boot-loader)**: it runs before the APP and writes the original one back from your backup (proven on a 3215672.3 twice from a running APP and once on an APP broken on purpose; the 3215672.2 is unknown). If it does not help: UART (U-Boot, [below](#recovery-when-the-app-is-bad-no-network-no-shell)) or an external SPI programmer. |
 | The APP boots but there is no network (no Wi-Fi configuration, driver trouble) | **None from the network.** With `OPENLSC_MAINTENANCE` on the card the patched `service.sh` runs the card's AP-mode hook, which the installer card uses for its settings page ([no remote shell](no-remote-shell.md#3-maintenance-flag)); this no-network case was **not tried**. Otherwise UART, or the restore card to go back to stock. |
 | You need a shell on a running OpenLSC camera (there is no remote shell by design) | The UART console ([hacking guide](../hacking.md#uart-access)). A card carrying `OPENLSC_MAINTENANCE` runs the card's own hooks as root, but the image itself starts no shell server. |
 | `*.bin` OTA-style upgrade from the card | Allowed only with `OPENLSC_MAINTENANCE`; OpenLSC does not provide an OTA-format file, so this is not a recovery path. |

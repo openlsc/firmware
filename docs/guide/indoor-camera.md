@@ -303,10 +303,8 @@ repaired **without opening the camera**:
 
 Then the camera runs its original firmware; install OpenLSC again with a new install card if you like.
 
-How sure is this? The card has brought a camera back to its original firmware twice, from OpenLSC. On the test
-camera, while its firmware was really broken, the boot loader was seen looking for the card's file (its boot log:
-`ht_recover_fw.conf not found`), so that check runs without a working firmware. A full repair of a broken camera with
-the card has not been done yet. If it does not work, the repair through the serial port (UART) is next: the boot loader can still write the original firmware from
+How sure is this? On the test camera (a 3215672.3) the card brought back the original firmware three times: twice from
+OpenLSC, and once from a firmware broken on purpose, after which the camera did not start at all. If it does not work, the repair through the serial port (UART) is next: the boot loader can still write the original firmware from
 your backup, but you type the commands yourself
 ([recovery when the APP is bad](../manual/flash-and-restore.md#recovery-when-the-app-is-bad-no-network-no-shell)). It
 needs a 3.3 V USB-serial adapter and opening the camera, but no soldering: the contacts only have to hold for a few

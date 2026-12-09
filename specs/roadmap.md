@@ -21,6 +21,7 @@ Status: this file is a list of gaps, not a promise or a schedule.
 | Pri | Gap | Detail |
 |---|---|---|
 | P0 | No bootloader or U-Boot recovery path | Only APP is rewritten. A damaged bootloader, kernel or flash needs an external SPI programmer or UART work; nothing in OpenLSC rebuilds or restores UBOOT, KERNEL, ROOTFS or DTB |
+| P0 | A frozen `ak_rtsp` is never restarted | Seen on a 3215672.3 (2026-12-09): frozen for 3 minutes with `SIGSTOP`, no restart. The stock watchdog only restarts a process that exited, and the software stall watchdog (exit 70) runs inside the process, so a deadlock of the whole process leaves the camera without video until a power cycle. Needs a liveness check from outside the process (for example the Wi-Fi supervisor asking 8091), which must stand aside during a flash. Crash restarts and the respawn backoff passed on the same camera |
 | P0 | Restore to stock barely rehearsed | The restore card (the boot loader's card recovery) worked twice on a 3215672.3; not tried on a broken APP or on a 3215672.2. `restore.sh` (indoor, UART) has never run on a camera |
 | P1 | A flash from the running camera (network update) that is interrupted half way needs the restore card or UART | The boot loader's card recovery ran twice on a 3215672.3 and never on a broken APP; keep a UART adapter at hand for the first flash |
 | P1 | Installer card proven on one camera only | Backup, install and settings-only (on OpenLSC) runs on one 3215672.3; the boot loader's card recovery ran there twice; the solar path and the 3215672.2 are open; see `installer/README.md` |
@@ -33,9 +34,7 @@ Never seen on a camera (see `docs/testing-status.md` and `docs/hardware-test-che
 
 | Pri | Item |
 |---|---|
-| P0 | Telnet and FTP stay closed after a Wi-Fi reconnect (router restart); exposure window at boot not measured (`openlsc_hwcheck.sh --boot-window` exists) |
-| P0 | Kill and hang tests of `ak_rtsp` (software watchdog exit 70, wrapper respawn backoff), respawn storm |
-| P0 | Router off for 2, 10 and 40 minutes, DHCP renewal, wrong Wi-Fi password then corrected (Wi-Fi supervisor under real faults) |
+| P0 | Wrong Wi-Fi password then corrected; the Wi-Fi supervisor's own repairs (`udhcpc`, `wpa_supplicant` restart) under a real fault. Access point off for 2, 10 and 40 minutes passed on one camera (see testing status) |
 | P1 | 72 h soak: RSS, descriptors, threads, `/tmp` size, CPU, with a viewer reconnecting every minute; log caps measured |
 | P1 | Day/night over a whole dusk and dawn cycle (only a covered-lens check was done) |
 | P1 | Strict `SET` ranges on `ae.*`, `night.*`; debug-mode expiry and the loopback/remote write rule on the final image |

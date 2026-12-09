@@ -372,7 +372,8 @@ check_udp() {
 # scripts call. Names are argv0, or argv1 for "sh script": directory and .sh removed (as find_pids). The vendor
 # daemons msgserver and cmdserver are kept deliberately (local IPC, docs/manual/build.md) and are
 # reported as WARN "review": whether they can go is a hardware decision. Kernel threads have no cmdline: skipped.
-PROC_ALLOW=" init syslogd klogd wpa_supplicant udhcpc watchdog ak_rtsp_wrapper ak_rtsp sh ash sleep drop_caches ntpd timeout nice ps grep logger kill cat date wc tail sync mv "
+# main: the boot script /usr/sbin/main.sh, which stays running (seen on a 3215672.3).
+PROC_ALLOW=" init syslogd klogd main wpa_supplicant udhcpc watchdog ak_rtsp_wrapper ak_rtsp sh ash sleep drop_caches ntpd timeout nice ps grep logger kill cat date wc tail sync mv "
 proc_name() { # name of the process in dir $1, empty when none
     read_cmdline "$1"
     _cl=$CL

@@ -18,7 +18,7 @@ anything you post. **Never attach a backup, a dump or an image.**
 | 6 | Microphone audible (the L16 track exists; listening still to do) | Listen to the stream audio | [ ] |
 | 7 | Night mode works | Cover the lens / darken the room: IR-cut switches, image stays usable | [x]|
 | 8 | Port 8091 works (read-only from the network) | `openlsc_hwcheck.sh` LIST check and `debug:` line, `nc <camera-ip> 8091` `GET` from the PC works and `SET` is refused, `ak_rtsp ctl SET led.status on` on the camera still works, `openlsc_debug.sh on` then a PC `SET` works and stops after `off` | [x]|
-| 9 | No remote shell | With no card, ports 21 to 24 closed from the PC; a root shell only on the UART console, or on telnet 24 with a card carrying `OPENLSC_MAINTENANCE` (community toolkit card only) | [ ] |
+| 9 | No remote shell | With no card, ports 21 to 24 closed from the PC, also during boot and after a Wi-Fi reconnect; a root shell only on the UART console | [x]|
 | 10 | Persists after a power cut | Cut power, reconnect: same settings, the stream comes back | [x]|
 | 11 | FTP off | Port 21 closed (same checks) | [x]|
 | 12 | No Internet dependency | Put the camera on a segment with no route out; everything above still works | [ ] |

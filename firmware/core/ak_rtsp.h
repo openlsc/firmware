@@ -61,9 +61,16 @@
 #define SENSOR_FR_NIGHT_ARG  8
 #endif
 #define ENC_FPS         15
+#ifdef AK_SENSOR_SC3332
+#define ENC_MINQP       24       /* LSC 3225728: stock 28; lower floor = finer detail on static scenes */
+#else
+#define ENC_MINQP       28
+#endif
 #define ENC_GOP         30
 #ifdef AK_BOARD_AV100
 #define ENC_KBPS        2048     /* VBR+ max_kbps for 2560x1440 (first guess; no stock value read yet) */
+#elif defined(AK_SENSOR_SC3332)
+#define ENC_KBPS        3000     /* LSC 3225728: VBR+ ceiling raised from stock 1536 (2026-12-12, 1.36 Mbit/s smeared detail) */
 #else
 #define ENC_KBPS        1536     /* VBR+ max_kbps sent to CREATE_ENC (stock _ht_hw_settings.ini value) */
 #endif

@@ -629,7 +629,7 @@ int control_get_value(const char *key, char *out, size_t cap)
     if (ctl_sys_get(key, out, cap) == 0) return 0;
     if (ledsys_ctl_get(key, line, sizeof(line)) == 0 || audio_out_ctl_get(key, line, sizeof(line)) == 0 ||
         power_ctl_get(key, line, sizeof(line)) == 0 || ota_ctl_get(key, line, sizeof(line)) == 0 ||
-        rec_ctl_get(key, line, sizeof(line)) == 0) {
+        rec_ctl_get(key, line, sizeof(line)) == 0 || md_ctl_get(key, line, sizeof(line)) == 0) {
         size_t kl = strlen(key);
         if (strncmp(line, key, kl) != 0 || line[kl] != '=') return -1;   /* "ERR unknown param ..." */
         snprintf(out, cap, "%s", line + kl + 1);

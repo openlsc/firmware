@@ -9,7 +9,14 @@
 
 #include "video_cfg.h"
 
-static video_cfg_t g_active = { .bitrate = ENC_KBPS, .fps = ENC_FPS, .gop_s = VIDEO_GOP_S_DEF, .flip = 0, .mirror = 0 };
+#ifdef AK_SENSOR_SC3332
+#define VIDEO_ORIENT_DEF 1  /* LSC 3225728: the sensor is mounted upside down, 180 degrees by default (2026-12-12) */
+#else
+#define VIDEO_ORIENT_DEF 0
+#endif
+
+static video_cfg_t g_active = { .bitrate = ENC_KBPS, .fps = ENC_FPS, .gop_s = VIDEO_GOP_S_DEF, .flip = VIDEO_ORIENT_DEF,
+                                .mirror = VIDEO_ORIENT_DEF };
 static int g_loaded;
 
 void video_cfg_defaults(video_cfg_t *c)
@@ -17,8 +24,8 @@ void video_cfg_defaults(video_cfg_t *c)
     c->bitrate = ENC_KBPS;
     c->fps = ENC_FPS;
     c->gop_s = VIDEO_GOP_S_DEF;
-    c->flip = 0;
-    c->mirror = 0;
+    c->flip = VIDEO_ORIENT_DEF;
+    c->mirror = VIDEO_ORIENT_DEF;
 }
 
 int video_cfg_fps_ok(long fps) { return fps == 10 || fps == 15 || fps == 20 || fps == 25; }

@@ -35,6 +35,10 @@ typedef enum {
 /* LSC 3225730: the day frame timing caps hw_exp at 12418, so 15500 was never reached and auto stayed in day mode in
  * the dark (2026-12-04: lum 9, hw_exp 12418, gain at its maximum). 12000 is just under that ceiling. */
 #define NIGHT_DEF_TRIGGER_HW_EXP   12000
+#elif defined(AK_SENSOR_SC3332)
+/* LSC 3225728: at 15 fps the SC3332 caps hw_exp at 8192 (2026-12-12: dark room lum 1-7, hw_exp 8192, ISP gain at
+ * its maximum, auto stayed in day). A lit room reached 7509 at 1.0x gain, so the gain condition keeps them apart. */
+#define NIGHT_DEF_TRIGGER_HW_EXP   7900
 #else
 #define NIGHT_DEF_TRIGGER_HW_EXP   15500  /* day: AE saturated when hw_exp >= this (95 % of 16384) ... */
 #endif

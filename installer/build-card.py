@@ -71,6 +71,21 @@ INDOOR_STOCKS = [
     (INDOOR_STOCK_APP_SHA256, INDOOR_STOCK_APP_MD5, "LSC 3215672.3, 6.2802.78.158"),
     (INDOOR2_STOCK_APP_SHA256, INDOOR2_STOCK_APP_MD5, "LSC 3215672.2, 6.2802.61.133"),
 ]
+# LSC Outdoor 2K 3225728 (board SI F26320, AV130 + SC3332, same flash layout, kernel and U-Boot as the indoor):
+# its own stock APP. A card made from this camera's APP knows only this APP (see only_stocks_of), so it never
+# writes a camera of the other model.
+OUTDOOR_STOCK_APP_SHA256 = "4c799ee922149b5a273b1170fee0548c374dd98cc8113b2a3094873ca8bc5f13"   # LSC 3225728, 6.2023.79.159
+OUTDOOR_STOCK_APP_MD5 = "917350858c86eb08adf18f65f56a6a17"
+OUTDOOR_STOCKS = [(OUTDOOR_STOCK_APP_SHA256, OUTDOOR_STOCK_APP_MD5, "LSC 3225728 outdoor 2K, 6.2023.79.159")]
+
+
+def only_stocks_of(app_path):
+    """When APP_PATH is the outdoor camera's stock APP, the card accepts that APP only."""
+    if app_path and Path(app_path).is_file() and \
+            hashlib.sha256(Path(app_path).read_bytes()).hexdigest() == OUTDOOR_STOCK_APP_SHA256:
+        INDOOR_STOCKS[:] = OUTDOOR_STOCKS
+
+
 # Tests only (tests/installer_card_test.sh): a synthetic file accepted as one more stock APP, since the real one cannot
 # be part of the repository.
 if os.environ.get("OPENLSC_TEST_INDOOR_STOCK"):
@@ -451,6 +466,7 @@ def main():
         ap.error("--indoor-stock is needed for an install or update card (or build a --backup-only or --restore-only card)")
     if (args.backup_only or args.restore_only) and args.indoor_stock:
         ap.error("--backup-only and --restore-only take no --indoor-stock: those cards carry no image")
+    only_stocks_of(args.indoor_stock or (Path(args.restore_only) / "mtd7-APP.bin" if args.restore_only else None))
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         st, ssid, passphrase, extra = stage(args, work)

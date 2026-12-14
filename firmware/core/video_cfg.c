@@ -9,7 +9,14 @@
 
 #include "video_cfg.h"
 
-static video_cfg_t g_active = { .bitrate = ENC_KBPS, .fps = ENC_FPS, .gop_s = VIDEO_GOP_S_DEF, .flip = 0, .mirror = 0 };
+#ifdef AK_SENSOR_SC3332
+#define VIDEO_ORIENT_DEF 1  /* LSC 3225728: the sensor is mounted upside down, 180 degrees by default (2026-12-12) */
+#else
+#define VIDEO_ORIENT_DEF 0
+#endif
+
+static video_cfg_t g_active = { .bitrate = ENC_KBPS, .fps = ENC_FPS, .gop_s = VIDEO_GOP_S_DEF, .flip = VIDEO_ORIENT_DEF,
+                                .mirror = VIDEO_ORIENT_DEF };
 static int g_loaded;
 
 void video_cfg_defaults(video_cfg_t *c)
@@ -17,8 +24,8 @@ void video_cfg_defaults(video_cfg_t *c)
     c->bitrate = ENC_KBPS;
     c->fps = ENC_FPS;
     c->gop_s = VIDEO_GOP_S_DEF;
-    c->flip = 0;
-    c->mirror = 0;
+    c->flip = VIDEO_ORIENT_DEF;
+    c->mirror = VIDEO_ORIENT_DEF;
 }
 
 int video_cfg_fps_ok(long fps) { return fps == 10 || fps == 15 || fps == 20 || fps == 25; }
@@ -142,11 +149,11 @@ int video_kbps(void) { return g_active.bitrate; }
 int video_gop_frames(void) { return g_active.gop_s * g_active.fps; }
 int video_day_vts(void)
 {
-    switch (g_active.fps) { /* 34260 / fps; 10 and 15 are the stock values */
-    case 10: return 3426;
-    case 20: return 1713;
-    case 25: return 1370;
-    default: return 2284;
+    switch (g_active.fps) { /* SENSOR_LINES_PER_S / fps; 10 and 15 are the stock values */
+    case 10: return SENSOR_NIGHT_VTS;
+    case 20: return SENSOR_LINES_PER_S / 20;
+    case 25: return SENSOR_LINES_PER_S / 25;
+    default: return SENSOR_DAY_VTS_15;
     }
 }
 

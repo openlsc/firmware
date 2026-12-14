@@ -70,7 +70,7 @@ int isp_load_sensor_conf(void)
     };
     ret = ioctl(g_subdev, ISP_SENSOR_INIT_IOCTL, &conf);
     if (ret < 0) perror("ISP_SENSOR_INIT_IOCTL");
-    else printf("[ak_rtsp] GC20C3 sensor programmed: %u regs\n", conf.reg_count);
+    else printf("[ak_rtsp] " SENSOR_NAME " sensor programmed: %u regs\n", conf.reg_count);
 
 out:
     free(reg_table);

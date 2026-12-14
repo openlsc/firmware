@@ -242,7 +242,7 @@ int venc_create_encoder(void)
     req.enc.goplen           = video_gop_frames();
     req.enc.max_fps          = 0;    /* stock sends 0 for both channels (isp_hook_n.log) */
     req.enc.enc_level        = ENC_LEVEL; /* H.264 level*10: 4.0 for 1080p, 5.0 for 1440p (AV100) */
-    req.enc.qp_or_kbps       = 28;   /* VBR+: minqp (stock isp_hook_n.log capture) */
+    req.enc.qp_or_kbps       = ENC_MINQP; /* VBR+: minqp (stock 28, isp_hook_n.log capture) */
     req.enc.qp2              = 43;   /* VBR+: maxqp */
     req.enc.max_kbps_vbrp    = video_kbps(); /* VBR+: max_kbps */
     req.enc.initqp_vbrp      = 99;   /* VBR+: initqp — the "99" belongs here, not qp_or_kbps */
@@ -312,7 +312,7 @@ int venc_create_encoder(void)
         req.rc.flag2         = 0;   /* MVVRange_factor: the library default (40), as stock */
     } else {
         req.rc.cub_size      = 0;
-        req.rc.minqp         = 28;
+        req.rc.minqp         = ENC_MINQP;
         req.rc.maxqp         = 43;
         req.rc.srd_threshold = 128;
         req.rc.flag          = 1;   /* bEnableMMA = TRUE */

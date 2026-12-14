@@ -19,8 +19,11 @@ CFLAGS += $(EXTRA_CFLAGS)
 BOARD ?= av130
 ifeq ($(BOARD),av100)
 CFLAGS += -DAK_BOARD_AV100
+else ifeq ($(BOARD),av130o)
+# LSC 3225728 outdoor 2K: the indoor AV130 board with a SmartSens SC3332 (2304x1296)
+CFLAGS += -DAK_SENSOR_SC3332
 else ifneq ($(BOARD),av130)
-$(error BOARD must be av130 or av100, not "$(BOARD)")
+$(error BOARD must be av130, av130o or av100, not "$(BOARD)")
 endif
 
 # The small HTTP server and the credential store are off the video path: size over speed for their files only.

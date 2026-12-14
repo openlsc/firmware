@@ -45,7 +45,7 @@
 
 /* The day frame rate and VTS come from video_cfg.h (15 / 2284 by default; 10, 20 or 25 when configured). Night is always 10 fps. */
 #define NIGHT_FPS          10
-#define NIGHT_VTS        3426
+#define NIGHT_VTS        SENSOR_NIGHT_VTS
 
 #define POLL_US        (NL_POLL_MS * 1000)  /* 100 ms, matches stock's ht_night_mode_auto_th cadence */
 #define STALE_POLLS    10                   /* no new AE sample for 1 s (it ticks at 15 Hz): treat as no sample */
@@ -116,7 +116,8 @@ int  night_is_night(void) { return g_is_night; }
 
 static void set_frame_rate(int fps, int vts)
 {
-    uint32_t frame_rate[4] = { (uint32_t)fps, (uint32_t)vts, 8, (uint32_t)fps };
+    uint32_t frame_rate[4] = { (uint32_t)fps, (uint32_t)vts,
+                               (uint32_t)(vts == NIGHT_VTS ? SENSOR_FR_NIGHT_ARG : SENSOR_FR_DAY_ARG), (uint32_t)fps };
     isp_tunnel(ISP_INNER_SET_FRAME_RATE, frame_rate);
     uint32_t sensor_fps[4] = { (uint32_t)fps, 0, 0, (uint32_t)fps };
     isp_tunnel(ISP_INNER_SET_SENSOR_FPS, sensor_fps);

@@ -104,7 +104,7 @@ md5_of() {
   else openssl md5 -r "$1" | awk '{ print $1 }'; fi
 }
 # The stock APPs the cards accept: the digests pinned in build-card.py (one list for both).
-KNOWN=$(awk -F'"' '/^INDOOR_STOCK_APP_MD5 = / { print $2 " 3" } /^INDOOR2_STOCK_APP_MD5 = / { print $2 " 2" }' "$HERE/build-card.py")
+KNOWN=$(awk -F'"' '/^INDOOR_STOCK_APP_MD5 = / { print $2 " 3" } /^INDOOR2_STOCK_APP_MD5 = / { print $2 " 2" } /^OUTDOOR_STOCK_APP_MD5 = / { print $2 " o" }' "$HERE/build-card.py")
 if [ -n "${OPENLSC_TEST_INDOOR_STOCK:-}" ]; then KNOWN="$KNOWN
 $(md5_of "$OPENLSC_TEST_INDOOR_STOCK") 3"; fi
 BNAME=; APP=; NAMING=
@@ -137,6 +137,10 @@ if [ -n "$BACKUP" ]; then
   [ -n "$gen" ] || fail 4 "the backup's firmware (APP) is not the original firmware of a supported camera." \
     "OpenLSC knows the LSC 3215672.3 (6.2802.78.158) and .2 (6.2802.61.133). Was the backup made on the original" \
     "firmware? A backup made after OpenLSC was installed cannot be used here."
+  if [ "$KIND" = install ] && [ "$gen" = o ] && [ -z "$UNTESTED" ]; then
+    fail 4 "this is the LSC 3225728 outdoor 2K: OpenLSC has not been tested on it yet." \
+      "If you accept that risk, run the same command again with --i-understand-untested at the end."
+  fi
   if [ "$KIND" != restore ] && [ "$gen" = 2 ] && [ -z "$UNTESTED" ]; then
     fail 4 "this is the LSC 3215672.2: OpenLSC has not been tested on it yet." \
       "If you accept that risk, run the same command again with --i-understand-untested at the end."
@@ -247,7 +251,7 @@ BOOT='tools/build/bootstrap.sh && . tools/build/env.sh'
 case $KIND in
   install | update)
     step "Building OpenLSC from your backup (the first time downloads the toolchain)" firmware.log \
-      dev "$BOOT && make -C firmware/core -j4 ak_rtsp flash_tool && rm -rf installer/out/fw && FW_DIR=/tmp/fw bash firmware/board/av130/build_firmware.sh --backup-dir '/bk/$BNAME' $UNTESTED $OTAARG && mkdir -p installer/out/fw && cp /tmp/fw/ak_rtsp_firmware_* /tmp/fw/build_report.txt installer/out/fw/"
+      dev "$BOOT && make -C firmware/core clean >/dev/null && make -C firmware/core -j4 BOARD=${OPENLSC_BOARD:-av130} ak_rtsp flash_tool && rm -rf installer/out/fw && FW_DIR=/tmp/fw bash firmware/board/av130/build_firmware.sh --backup-dir '/bk/$BNAME' $UNTESTED $OTAARG && mkdir -p installer/out/fw && cp /tmp/fw/ak_rtsp_firmware_* /tmp/fw/build_report.txt installer/out/fw/"
     CARDARGS="--indoor-only --indoor-stock '/bk/$BNAME/${APP##*/}' --indoor-build /src/installer/out/fw"
     [ "$KIND" = install ] || CARDARGS="--update-only --indoor-stock '/bk/$BNAME/${APP##*/}' --indoor-build /src/installer/out/fw" ;;
   # restore: no firmware build and no flash_tool, the card only carries the backup's APP for the boot loader.

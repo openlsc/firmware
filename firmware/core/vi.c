@@ -59,6 +59,10 @@
  * into slice_num slices and fails STREAMON with EINVAL ("buf too small") when block_num > that count.
  * Seen on hardware 2026-11-27 with block_num 4 and a 4/3-frame buffer. So block_num = slice_num here. */
 #define MAIN_BLOCK_NUM 3
+#elif defined(AK_SENSOR_SC3332)
+/* 2304x1296 NV12 = 4478976 bytes, page-aligned 4481024; block_num as on the indoor AV130 (slice 3, block 4). */
+#define MAIN_BUF_SIZE  ((ENC_WIDTH * ENC_HEIGHT * 3 / 2 + 4095) / 4096 * 4096)
+#define MAIN_BLOCK_NUM 4
 #else
 #define MAIN_BUF_SIZE  3112960
 #define MAIN_BLOCK_NUM 4

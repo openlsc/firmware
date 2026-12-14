@@ -142,11 +142,11 @@ int video_kbps(void) { return g_active.bitrate; }
 int video_gop_frames(void) { return g_active.gop_s * g_active.fps; }
 int video_day_vts(void)
 {
-    switch (g_active.fps) { /* 34260 / fps; 10 and 15 are the stock values */
-    case 10: return 3426;
-    case 20: return 1713;
-    case 25: return 1370;
-    default: return 2284;
+    switch (g_active.fps) { /* SENSOR_LINES_PER_S / fps; 10 and 15 are the stock values */
+    case 10: return SENSOR_NIGHT_VTS;
+    case 20: return SENSOR_LINES_PER_S / 20;
+    case 25: return SENSOR_LINES_PER_S / 25;
+    default: return SENSOR_DAY_VTS_15;
     }
 }
 

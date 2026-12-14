@@ -30,10 +30,35 @@
 #define ENC_WIDTH       2560
 #define ENC_HEIGHT      1440
 #define ENC_LEVEL       50
+#elif defined(AK_SENSOR_SC3332)
+/* LSC 3225728: SC3332, 2304x1296 MIPI. Stock CREATE_ENC uses level 40 for this size (stock capture 2026-12-12). */
+#define ENC_WIDTH       2304
+#define ENC_HEIGHT      1296
+#define ENC_LEVEL       40
 #else
 #define ENC_WIDTH       1920
 #define ENC_HEIGHT      1080
 #define ENC_LEVEL       40
+#endif
+
+/* Sensor frame timing for AK_ISP_set_frame_rate {fps, vts, x, fps} (stock captures):
+ *   GC20C3: day {15,2284,8,15}  night {10,3426,8,10}   (VTS = 34260 / fps)
+ *   SC3332: day {15,2266,12,15} night {10,3400,4,10}   (VTS = 34000 / fps)
+ * The third word differs per sensor and per mode; it is sent as the stock app sends it. */
+#ifdef AK_SENSOR_SC3332
+#define SENSOR_NAME          "SC3332"
+#define SENSOR_LINES_PER_S   34000
+#define SENSOR_DAY_VTS_15    2266
+#define SENSOR_NIGHT_VTS     3400
+#define SENSOR_FR_DAY_ARG    12
+#define SENSOR_FR_NIGHT_ARG  4
+#else
+#define SENSOR_NAME          "GC20C3"
+#define SENSOR_LINES_PER_S   34260
+#define SENSOR_DAY_VTS_15    2284
+#define SENSOR_NIGHT_VTS     3426
+#define SENSOR_FR_DAY_ARG    8
+#define SENSOR_FR_NIGHT_ARG  8
 #endif
 #define ENC_FPS         15
 #define ENC_GOP         30

@@ -32,6 +32,8 @@ static kv_t g_kv[] = {
 #ifdef AK_BOARD_AV100
     { "power.battery", "89" }, { "power.battery_mv", "4101" }, { "power.battery_state", "5" }, { "power.rssi", "-56" },
     { "power.wake", "timer" }, { "power.state", "online" }, { "power.stay_min", "0" }, { "power.sleep", "0" },
+    { "video.flip", "0" }, { "video.mirror", "1" }, { "ptz.state", "idle" }, { "ptz.move", "0" }, { "ptz.stop", "0" },
+    { "ptz.calibrate", "0" },
 #endif
 };
 #define NKV (sizeof(g_kv) / sizeof(g_kv[0]))
@@ -362,6 +364,12 @@ static void test_state(void)
     CHECK(state_of(&h, "night_state", 1, v, sizeof(v), &retain) == 0);
     kv_set("night.state", "night");
     CHECK(state_of(&h, "night_state", 0, v, sizeof(v), &retain) == 1 && !strcmp(v, "night") && retain == 0);
+#ifdef AK_BOARD_AV100
+    CHECK(state_of(&h, "flip", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "OFF") && retain == 1);
+    CHECK(state_of(&h, "mirror", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "ON") && retain == 1);
+    CHECK(state_of(&h, "ptz_state", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "idle"));
+    CHECK(state_of(&h, "ptz_left", 1, v, sizeof(v), &retain) == 0);              /* a button has no state */
+#endif
     char small[3];
     CHECK(mqtt_ha_state(&h, idx_of("uptime"), 1, t, sizeof(t), small, sizeof(small), &retain) >= 0);   /* no overrun (ASan) */
     CHECK(mqtt_ha_state(&h, 999, 1, t, sizeof(t), v, sizeof(v), &retain) == 0);
@@ -401,6 +409,14 @@ static const cmd_t k_cmds[] = {
     { "talk", "on", 0, 0, 0, 0 }, { "talk", "1", 0, 0, 0, 0 }, { "talk", "TOGGLE", 0, 0, 0, 0 },
     { "beep", "PRESS", 1, "audio.out_test", "1", 0 }, { "beep", "press", 0, 0, 0, 0 }, { "beep", "1", 0, 0, 0, 0 },
     { "beep", "PRESSPRESS", 0, 0, 0, 0 },
+#ifdef AK_BOARD_AV100
+    { "flip", "ON", 1, "video.flip", "1", 1 }, { "flip", "OFF", 1, "video.flip", "0", 1 }, { "flip", "1", 0, 0, 0, 0 },
+    { "mirror", "ON", 1, "video.mirror", "1", 1 }, { "mirror", "on", 0, 0, 0, 0 },
+    { "ptz_up", "PRESS", 1, "ptz.move", "0,-100", 0 }, { "ptz_down", "PRESS", 1, "ptz.move", "0,100", 0 },
+    { "ptz_left", "PRESS", 1, "ptz.move", "-100,0", 0 }, { "ptz_right", "PRESS", 1, "ptz.move", "100,0", 0 },
+    { "ptz_stop", "PRESS", 1, "ptz.stop", "1", 0 }, { "ptz_calibrate", "PRESS", 1, "ptz.calibrate", "1", 0 },
+    { "ptz_left", "-100,0", 0, 0, 0, 0 }, { "ptz_up", "up", 0, 0, 0, 0 }, { "ptz_state", "idle", 0, 0, 0, 0 },
+#endif
 };
 
 static int cmd(mqtt_ha_t *h, const char *id, const char *payload, int retained)
@@ -488,6 +504,27 @@ static void test_commands(void)
 
 /* Saved changes: burst then slow refill; sliders only under the global command bucket; the rejected entity is
  * reported for a state republish; a command equal to the current value is free; the state survives re-init. */
+#ifdef AK_BOARD_AV100
+/* pan/tilt nudges repeat quickly: no 2 s gap for them, and they do not start one for the beep */
+static void test_fast_buttons(void)
+{
+    mqtt_ha_t h;
+    static mqtt_ha_limits_t lim;
+    memset(&lim, 0, sizeof(lim));
+    g_now = 500000;
+    mqtt_ha_init(&h, &g_ops_clk, "", "", NULL, 1);
+    mqtt_ha_use_limits(&h, &lim);
+    g_set_calls = 0;
+    CHECK(cmd(&h, "beep", "PRESS", 0) >= 0 && g_set_calls == 1);
+    CHECK(cmd(&h, "ptz_left", "PRESS", 0) >= 0 && g_set_calls == 2);
+    CHECK(cmd(&h, "ptz_left", "PRESS", 0) >= 0 && g_set_calls == 3);
+    CHECK(cmd(&h, "beep", "PRESS", 0) == -1 && g_set_calls == 3);                 /* the beep keeps its own gap */
+    g_now += MQTT_HA_BEEP_GAP_MS;
+    CHECK(cmd(&h, "ptz_right", "PRESS", 0) >= 0 && g_set_calls == 4);
+    CHECK(cmd(&h, "beep", "PRESS", 0) >= 0 && g_set_calls == 5);
+}
+#endif
+
 static void test_rate_limit(void)
 {
     mqtt_ha_t h;
@@ -645,6 +682,9 @@ int main(void)
     test_state();
     test_commands();
     test_rate_limit();
+#ifdef AK_BOARD_AV100
+    test_fast_buttons();
+#endif
     test_flood();
     test_fuzz();
 #ifdef AK_BOARD_AV100

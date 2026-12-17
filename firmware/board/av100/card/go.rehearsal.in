@@ -24,6 +24,9 @@ cp $R/erased-128k /usr/share/openlsc/erased-128k; cp $R/rescue.md5 /etc/openlsc/
 cp $R/main.sh /tmp/openlsc-main.sh; chmod 755 /tmp/openlsc-main.sh
 mount -t tmpfs -o size=256k,mode=0700 none /etc/config/openlsc
 [ -f $R/short_boots ] && cp $R/short_boots /etc/config/openlsc/.short_boots
+# Optional: openlsc/ptz_autocal on the card (empty file) calibrates the pan/tilt at each boot, as no position survives
+# a rehearsal.
+[ -f $C/openlsc/ptz_autocal ] && : > /etc/config/openlsc/ptz_autocal
 log "boot $n: stock stopped, programs copied; handing over to main.sh (rehearsal)"
 kill9 hbfeed.reh
 OPENLSC_REHEARSAL=1 /tmp/openlsc-main.sh &

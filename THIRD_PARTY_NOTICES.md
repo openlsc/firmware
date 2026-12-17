@@ -110,6 +110,7 @@ release that contains them.
 | libnl-tiny (OpenWrt, pinned commit) | LGPL-2.1 | `installer/hostapd/build.sh` (linked statically into hostapd; rebuild with the script to relink) | installer card |
 | dosfstools 4.2 (`fsck.fat`) | GPL-3.0-or-later | `firmware/aux/fsck/build-fsck.sh` | AV100 image (SD card repair) |
 | exfatprogs 1.2.6 (`fsck.exfat`) | GPL-2.0-only | `firmware/aux/fsck/build-fsck.sh` | AV100 image (SD card repair) |
+| Dropbear 2026.95 (`dropbear`) | MIT (bundled libtomcrypt and libtommath: public domain) | `firmware/aux/rehearsal-shell/build.sh` | not shipped: built by the owner for an AV100 rehearsal card |
 
 The GPL and LGPL programs run as separate processes; no OpenLSC code is linked with them.
 

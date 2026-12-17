@@ -110,6 +110,18 @@ every `interval` seconds.
 | `bitrate` | sensor | `video.bitrate` | kbit/s | |
 | `flip`, `mirror` | switch | `video.flip`, `video.mirror` | ON, OFF; state follows the last accepted pair or the reset defaults after a reload. The ISP has no readback | yes |
 
+AV100 (battery PTZ camera) only:
+
+| Entity id | Type | Camera key | Values | Saved on a command |
+|---|---|---|---|---|
+| `ptz_up`, `ptz_down`, `ptz_left`, `ptz_right` | button | `ptz.move` | PRESS: 100 motor steps (about 9 degrees) as seen in the picture | no |
+| `ptz_stop` | button | `ptz.stop` | PRESS | no |
+| `ptz_calibrate` | button | `ptz.calibrate` | PRESS: about 30 s of travel to both ends; needed before any move when no position is saved | no |
+| `ptz_state` | sensor (diagnostic) | `ptz.state` | idle, moving, calibrating, uncalibrated | |
+
+An empty `/etc/config/openlsc/ptz_autocal` makes `ak_rtsp` calibrate at start when no position is saved (a rehearsal
+card seeds it from `openlsc/ptz_autocal`, since a rehearsal keeps no position).
+
 "Optional" entities exist only when the camera reports the value. A volume or picture command changes RAM only: a
 slider drag must not write flash many times, and a later saved change of another setting does not make it permanent.
 
@@ -135,6 +147,7 @@ counted in `rejected` and not applied.
 | Every command | Burst of 10, then 5 per second. An excess command is dropped without a state publish, so a flood cannot make the camera publish back |
 | Saved (flash) changes: LED, IR, night mode, talk, flip, mirror | Burst of 4, then one more every 30 s (at most about 2900 writes a day). A refused one is published again with the real value, so Home Assistant snaps back |
 | Beep | At most one per 2 s |
+| Pan/tilt buttons (AV100) | Only the general bucket: no 2 s gap, so a held direction can repeat |
 
 A command that asks for the value the camera already has is acknowledged without writing and costs no token.
 If the ISP refused a flip or mirror change, the next orientation command counts toward the limit even when it

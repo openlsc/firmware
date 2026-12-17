@@ -32,6 +32,9 @@ struct motor_reset_data { int total_steps, cur_step; };
 #ifndef PTZ_FILE
 #define PTZ_FILE     "/etc/config/openlsc/ptz"
 #endif
+#ifndef PTZ_AUTOCAL_FILE
+#define PTZ_AUTOCAL_FILE "/etc/config/openlsc/ptz_autocal"   /* empty: calibrate at start when no position is saved */
+#endif
 #define RUN_KEEP_MS  1500
 #define PAUSE_MS     3000
 #define RESET_MAX_MS 90000
@@ -300,6 +303,17 @@ static int restore_position(int pos[2])
     return 0;
 }
 
+/* A rehearsal keeps the settings in RAM, so no position survives a boot: an empty ptz_autocal file in the settings
+ * directory asks for the calibration at start instead of leaving pan/tilt refused until someone calibrates. g_lock
+ * held. */
+static void autocal_locked(void)
+{
+    if (g_state != ST_UNCAL || access(PTZ_AUTOCAL_FILE, F_OK) != 0) return;
+    g_req = REQ_CALIBRATE;
+    pthread_cond_signal(&g_cond);
+    printf("[ptz] %s present: calibrating\n", PTZ_AUTOCAL_FILE);
+}
+
 void ptz_init(void)
 {
     for (int a = TILT; a <= PAN; a++) {
@@ -329,6 +343,7 @@ void ptz_init(void)
     pthread_t th;
     if (pthread_create(&th, NULL, worker, NULL) == 0) pthread_detach(th);
     else g_state = ST_NONE;
+    autocal_locked();
     pthread_mutex_unlock(&g_lock);
 }
 

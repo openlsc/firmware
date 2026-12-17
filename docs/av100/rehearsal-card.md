@@ -11,7 +11,8 @@ The stock boot runs `test_shell/go` from the card (the stock `check_test_shell.s
 
 1. checks every file of `rehearsal/` against `rehearsal/MD5SUMS`; a mismatch is logged and the stock firmware keeps
    running;
-2. keeps the AIC heartbeat alive (`hbfeed`), stops `app_watchdog`, `app_boot` and `app_media`;
+2. keeps the AIC heartbeat alive (`hbfeed`), stops `app_watchdog`, `app_boot` and `app_media`, and the two stock
+   watchers left without them (`check_sleep.sh`, `check_minota.sh`);
 3. copies the image's programs into the stock RAM root and mounts a tmpfs at `/etc/config/openlsc`: every setting lives
    in RAM and is gone at the next boot;
 4. starts the image's own `main.sh` with `OPENLSC_REHEARSAL=1`: CONFIG is not mounted or erased, the card's
@@ -54,7 +55,12 @@ openlsc/wifi.env               Wi-Fi (SSID=, PASS=), as for an install
 openlsc/mqtt.env               MQTT broker (MQTT_HOST=, MQTT_USER=, MQTT_PASS=, ...)
 openlsc/ntp.conf               up to 3 lines server=NAME, for example server=192.0.2.1
 openlsc/power.conf             the awake policy (power.md)
+openlsc/leds                   status=on|off|auto and ir_led=auto|off, seeded by go at each boot
+openlsc/rtsp_auth              USER:openlsc:HA1, the RTSP Digest login, seeded by go at each boot
 ```
+
+`rtsp_auth` holds `USER:openlsc:HA1` with `HA1 = md5("USER:openlsc:PASSWORD")` in lower-case hex, one line, the
+format `openlsc_rtsp_auth.sh` writes on an installed camera. Clients then use `rtsp://USER:PASSWORD@<camera-ip>:8554/`.
 
 The `openlsc/` files are described in [app2-format.md](app2-format.md) (step 6 of `main.sh`). They hold secrets in
 clear text: the card is as sensitive as the Wi-Fi password.

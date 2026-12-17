@@ -46,6 +46,11 @@ Recorders and apps reach the camera by its RTSP address: there is no device disc
 ONVIF, Inc.; OpenLSC implements only the RTSP audio backchannel header of its streaming specification and is not an ONVIF
 product.
 
+An optional gateway, [tools/onvif-gateway](../tools/onvif-gateway/README.md), runs on another machine of the LAN (a
+Home Assistant host, for example) and answers ONVIF discovery, device, media and pan/tilt requests for one camera: it
+advertises the camera's RTSP address and turns pan/tilt moves into the camera's MQTT buttons. It is host-tested only and
+is not an ONVIF-conformant product either.
+
 ## System and security
 
 | Feature | Default | Port | Status | Notes |

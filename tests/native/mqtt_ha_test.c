@@ -32,6 +32,7 @@ static kv_t g_kv[] = {
 #ifdef AK_BOARD_AV100
     { "power.battery", "89" }, { "power.battery_mv", "4101" }, { "power.battery_state", "5" }, { "power.rssi", "-56" },
     { "power.wake", "timer" }, { "power.state", "online" }, { "power.stay_min", "0" }, { "power.sleep", "0" },
+    { "video.flip", "0" }, { "video.mirror", "1" },
 #endif
 };
 #define NKV (sizeof(g_kv) / sizeof(g_kv[0]))
@@ -362,6 +363,10 @@ static void test_state(void)
     CHECK(state_of(&h, "night_state", 1, v, sizeof(v), &retain) == 0);
     kv_set("night.state", "night");
     CHECK(state_of(&h, "night_state", 0, v, sizeof(v), &retain) == 1 && !strcmp(v, "night") && retain == 0);
+#ifdef AK_BOARD_AV100
+    CHECK(state_of(&h, "flip", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "OFF") && retain == 1);
+    CHECK(state_of(&h, "mirror", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "ON") && retain == 1);
+#endif
     char small[3];
     CHECK(mqtt_ha_state(&h, idx_of("uptime"), 1, t, sizeof(t), small, sizeof(small), &retain) >= 0);   /* no overrun (ASan) */
     CHECK(mqtt_ha_state(&h, 999, 1, t, sizeof(t), v, sizeof(v), &retain) == 0);
@@ -401,6 +406,10 @@ static const cmd_t k_cmds[] = {
     { "talk", "on", 0, 0, 0, 0 }, { "talk", "1", 0, 0, 0, 0 }, { "talk", "TOGGLE", 0, 0, 0, 0 },
     { "beep", "PRESS", 1, "audio.out_test", "1", 0 }, { "beep", "press", 0, 0, 0, 0 }, { "beep", "1", 0, 0, 0, 0 },
     { "beep", "PRESSPRESS", 0, 0, 0, 0 },
+#ifdef AK_BOARD_AV100
+    { "flip", "ON", 1, "video.flip", "1", 1 }, { "flip", "OFF", 1, "video.flip", "0", 1 }, { "flip", "1", 0, 0, 0, 0 },
+    { "mirror", "ON", 1, "video.mirror", "1", 1 }, { "mirror", "on", 0, 0, 0, 0 },
+#endif
 };
 
 static int cmd(mqtt_ha_t *h, const char *id, const char *payload, int retained)

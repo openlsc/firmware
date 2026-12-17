@@ -78,6 +78,9 @@ static const ent_t g_ent[] = {
     { "sd_card",      "SD card",         "sensor", "rec.card",        NULL,           0, 0,   NULL, NULL, F_SCAN | F_DIAG },
     { "sd_pending",   "Clips not uploaded", "sensor", "rec.pending",  NULL,           0, 0,   NULL, NULL, F_MEASURE },
     { "sd_free",      "SD card free",    "sensor", "rec.free_mb",     NULL,           0, 0,   "MB", "data_size", F_MEASURE | F_DIAG },
+    /* picture orientation (video_ctl.h): applied at once by the ISP and saved */
+    { "flip",         "Flip (vertical)", "switch", "video.flip",      NULL,           0, 0,   NULL, NULL, CTL | F_PERSIST | F_BOOL },
+    { "mirror",       "Mirror (horizontal)", "switch", "video.mirror", NULL,          0, 0,   NULL, NULL, CTL | F_PERSIST | F_BOOL },
 #endif
 };
 #define N_ENT (sizeof(g_ent) / sizeof(g_ent[0]))

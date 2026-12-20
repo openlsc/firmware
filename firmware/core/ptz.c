@@ -109,22 +109,6 @@ static int any_running(void)
     return r0 || r1;
 }
 
-/* Called by the worker only, without the lock. */
-static void save_position(int force)
-{
-    int p = axis_pos(PAN, NULL), t = axis_pos(TILT, NULL);
-    if (p < 0 || t < 0) return;
-    if (!force && p == g_saved[PAN] && t == g_saved[TILT]) return;
-    char buf[48];
-    int n = ptz_state_format(p, t, buf, sizeof(buf));
-    if (n > 0 && cfg_write_atomic(PTZ_FILE, buf, (size_t)n) == 0) {
-        g_saved[PAN] = p;
-        g_saved[TILT] = t;
-    } else {
-        printf("[ptz] saving the position failed: %s\n", strerror(errno));
-    }
-}
-
 /* Only the motor worker changes the saved coordinates. Never restore an old
  * coordinate frame after the driver has lost its reference. */
 static void invalidate_position(void)
@@ -132,6 +116,28 @@ static void invalidate_position(void)
     g_saved[PAN] = g_saved[TILT] = -1;
     if (unlink(PTZ_FILE) < 0 && errno != ENOENT)
         printf("[ptz] cannot remove stale position: %s\n", strerror(errno));
+}
+
+/* Keep the worker busy through the atomic write. A storage error does not
+ * lose the current motor reference, but an older position is unsafe on wake. */
+static int save_position(int force)
+{
+    int p = axis_pos(PAN, NULL), t = axis_pos(TILT, NULL);
+    if (p < PTZ_PAN_MIN || p > PTZ_PAN_MAX || t < PTZ_TILT_MIN || t > PTZ_TILT_MAX) {
+        printf("[ptz] invalid final position: pan %d tilt %d\n", p, t);
+        return -1;
+    }
+    if (!force && p == g_saved[PAN] && t == g_saved[TILT]) return 0;
+    char buf[48];
+    int n = ptz_state_format(p, t, buf, sizeof(buf));
+    if (n > 0 && cfg_write_atomic(PTZ_FILE, buf, (size_t)n) == 0) {
+        g_saved[PAN] = p;
+        g_saved[TILT] = t;
+    } else {
+        printf("[ptz] saving the position failed: %s\n", strerror(errno));
+        invalidate_position();
+    }
+    return 0;
 }
 
 static int calibrate(void)
@@ -191,8 +197,8 @@ static void *worker(void *arg)
             g_run_dir[0] = g_run_dir[1] = 0;
             pthread_mutex_unlock(&g_lock);
             int ok = calibrate() == 0;
-            if (ok) save_position(1);
-            else {
+            if (ok) ok = save_position(1) == 0;
+            if (!ok) {
                 axis_stop(TILT);
                 axis_stop(PAN);
                 invalidate_position();
@@ -259,13 +265,36 @@ static void *worker(void *arg)
             continue;
         }
         g_run_dir[0] = g_run_dir[1] = 0;
-        g_state = ST_IDLE;
         pthread_mutex_unlock(&g_lock);
         md_pause(PAUSE_MS);
-        save_position(0);
+        int valid = save_position(0) == 0;
+        if (!valid) invalidate_position();
         pthread_mutex_lock(&g_lock);
+        if (!valid && g_req != REQ_CALIBRATE) g_req = REQ_NONE;
+        g_calibrated = valid;
+        g_state = valid ? ST_IDLE : ST_UNCAL;
     }
     return NULL;
+}
+
+static int restore_position(int pos[2])
+{
+    char buf[128];
+    int fd = open(PTZ_FILE, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        if (errno != ENOENT) printf("[ptz] opening position: %s\n", strerror(errno));
+        return 0;
+    }
+    ssize_t n = read(fd, buf, sizeof(buf));
+    if (n < 0) printf("[ptz] reading position: %s\n", strerror(errno));
+    close(fd);
+    if (n < 0) return 0;
+    if ((size_t)n < sizeof(buf) && !memchr(buf, 0, (size_t)n)) {
+        buf[n] = 0;
+        if (ptz_state_parse(buf, &pos[PAN], &pos[TILT]) == 0) return 1;
+    }
+    printf("[ptz] invalid saved position\n");
+    return 0;
 }
 
 void ptz_init(void)
@@ -280,26 +309,17 @@ void ptz_init(void)
         }
     }
     int pos[2] = { AX[TILT].middle, AX[PAN].middle };
-    char buf[128] = "";
-    int fd = open(PTZ_FILE, O_RDONLY | O_CLOEXEC);
-    if (fd >= 0) {
-        ssize_t n = read(fd, buf, sizeof(buf) - 1);
-        close(fd);
-        buf[n > 0 ? n : 0] = 0;
-    }
-    int p, t;
-    if (ptz_state_parse(buf, &p, &t) == 0) {
-        pos[PAN] = p;
-        pos[TILT] = t;
-        g_saved[PAN] = p;
-        g_saved[TILT] = t;
-        g_calibrated = 1;
-    }
+    int restored = restore_position(pos);
     for (int a = TILT; a <= PAN; a++) {
         struct motor_parm parm = { pos[a], AX[a].speed, 4096, AX[a].total, AX[a].boundary };
-        if (ioctl(g_fd[a], MOTOR_PARM, &parm) < 0) printf("[ptz] motor%d parameters: %s\n", a, strerror(errno));
+        if (ioctl(g_fd[a], MOTOR_PARM, &parm) < 0) {
+            printf("[ptz] motor%d parameters: %s\n", a, strerror(errno));
+            restored = 0;
+        }
     }
     pthread_mutex_lock(&g_lock);
+    g_calibrated = restored;
+    if (restored) memcpy(g_saved, pos, sizeof(g_saved));
     g_state = g_calibrated ? ST_IDLE : ST_UNCAL;
     printf("[ptz] pan %d tilt %d (%s)\n", axis_pos(PAN, NULL), axis_pos(TILT, NULL),
            g_calibrated ? "saved position" : "uncalibrated: SET ptz.calibrate 1");

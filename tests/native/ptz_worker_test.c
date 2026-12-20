@@ -21,7 +21,7 @@ static int fake_wait(unsigned int us);
 #undef ioctl
 
 static int pos[2] = {800, 1875};
-static int fail_status, stuck, resets, writes, moves;
+static int fail_write, fail_status, stuck, resets, writes, moves;
 static int64_t elapsed;
 static int fake_clock(clockid_t id, struct timespec *ts)
 {
@@ -54,6 +54,10 @@ void md_pause(int ms) { assert(ms == PAUSE_MS); }
 void orient_get(int *flip, int *mirror) { *flip = *mirror = 0; }
 int cfg_write_atomic(const char *path, const char *data, size_t len)
 {
+    pthread_mutex_lock(&g_lock);
+    assert(g_state == ST_MOVING || g_state == ST_CALIBRATING);
+    pthread_mutex_unlock(&g_lock);
+    if (fail_write) { errno = ENOSPC; return -1; }
     FILE *f = fopen(path, "w");
     assert(f && fwrite(data, 1, len, f) == len && fclose(f) == 0);
     writes++;
@@ -96,6 +100,28 @@ int main(void)
     assert(!pthread_create(&thread, NULL, worker, NULL));
     wait_state(ST_IDLE);
     assert(resets == 2 && writes == 1 && access(PTZ_FILE, F_OK) == 0);
+    int restored[2];
+    assert(restore_position(restored) && restored[PAN] == 1875 && restored[TILT] == 1015);
+    assert(command("ptz.stop", "1") == 0);
+    wait_state(ST_IDLE);
+    assert(writes == 1);
+    assert(command("ptz.move", "80,0") == 0);
+    wait_state(ST_IDLE);
+    assert(writes == 2 && restore_position(restored) && restored[PAN] == 1955);
+    fail_write = 1;
+    assert(command("ptz.move", "-80,0") == 0);
+    wait_state(ST_IDLE);
+    assert(writes == 2 && !restore_position(restored));
+    fail_write = 0;
+    assert(command("ptz.stop", "1") == 0);
+    wait_state(ST_IDLE);
+    assert(writes == 3 && restore_position(restored) && restored[PAN] == 1875);
+    pos[TILT] = 0;
+    assert(command("ptz.stop", "1") == 0);
+    wait_state(ST_UNCAL);
+    assert(writes == 3 && !restore_position(restored));
+    assert(command("ptz.calibrate", "1") == 0);
+    wait_state(ST_IDLE);
     fail_status = 1;
     assert(command("ptz.move", "80,0") == 1);
     assert(command("ptz.calibrate", "1") == 0);
@@ -107,12 +133,12 @@ int main(void)
     elapsed = resets = 0;
     assert(command("ptz.calibrate", "1") == 0);
     wait_state(ST_UNCAL);
-    assert(elapsed == RESET_MAX_MS && writes == 1);
+    assert(elapsed == RESET_MAX_MS && writes == 4);
     stuck = 2;
     elapsed = resets = moves = 0;
     assert(command("ptz.calibrate", "1") == 0);
     wait_state(ST_UNCAL);
-    assert(elapsed == 30200 && writes == 1);
+    assert(elapsed == 30200 && writes == 4);
     puts("ptz_worker: OK");
     return 0;
 }

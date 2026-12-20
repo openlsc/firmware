@@ -133,12 +133,25 @@ driver's position keeps counting, which shifts the coordinate frame; this shows 
 to go below its boundary (50) without an error.
 
 Within the range the tilt is repeatable: three 800 ↔ 1400 cycles at 150 Hz returned to the same view (frame
-similarity equal to two grabs without moving). Only the first frame after a reset differs slightly. So: home once
-at boot, keep moves within about 450–1580, and prefer 150 Hz.
+similarity equal to two grabs without moving). Only the first frame after a reset differs slightly. OpenLSC limits tilt to 450–1580 steps at 150 Hz.
 
 **Pan.** A ±200 round trip returns to exactly the same view. The pan end stops are not measured.
 
 Grab frames at least 5 s after a move; an RTSP grab right after a move can show a frame from before it.
+
+### Position and sleep
+
+A normal boot restores the saved position without moving the motors. If no valid position exists, use
+`SET ptz.calibrate 1` before moving. While calibration is queued or running the camera refuses another
+calibration and other motor commands. Failed homing or untrustworthy final coordinates leave the camera
+uncalibrated. The worker removes stale saved coordinates and logs any filesystem error.
+
+After a move finishes, the worker saves changed coordinates immediately, before reporting idle. A failed
+write leaves the current motor reference usable and the worker attempts to remove the obsolete file.
+Automatic sleep waits for queued moves, calibration and the final write, even without a live viewer.
+An explicit sleep request or network recovery blocks new moves while accepted work finishes. After four
+minutes of stalled motor work the camera logs a warning and allows sleep to protect the battery. If
+standby fails and the host remains awake, it accepts commands again.
 
 ## Open
 

@@ -1,6 +1,7 @@
 /* See power.h. */
 #include "power.h"
 #include "rec.h"
+#include "ptz.h"
 
 #ifdef AK_BOARD_AV100
 #include <errno.h>
@@ -368,7 +369,7 @@ static void bounded_sync(int ms)
     if (!g_sync_done) printf("[power] sync did not finish in %d ms (SD card?), sleeping anyway\n", ms);
 }
 
-static void go_to_sleep(const char *why)
+static void go_to_sleep(const char *why, int drain_ptz)
 {
     if (ota_busy()) { printf("[power] not sleeping (%s): a firmware update is running\n", why); return; }
     pthread_mutex_lock(&g_lock);
@@ -384,6 +385,10 @@ static void go_to_sleep(const char *why)
     int allowed = (!strcmp(standby, "error:connect") || link_lost) && aic_reset_allowed(&resets);
     int aic_reset;
     if (!power_sleep_plan(standby, link_lost, allowed, &aic_reset)) return;
+    /* Reserve before any shutdown side effects. An explicit request or
+     * the one-shot network watchdog must survive a busy motor worker. */
+    if (!ptz_prepare_sleep(drain_ptz)) return;
+    if (ota_busy()) { ptz_cancel_sleep(); return; }
     int connected = !strcmp(standby, "ready");
     if (aic_reset) {
         printf("[power] %s: AIC reboot to bring Wi-Fi back (%ld before in a row)\n",
@@ -424,6 +429,7 @@ static void go_to_sleep(const char *why)
             g_standby = "error:sleep";
             pthread_mutex_unlock(&g_lock);
             printf("[power] standby request failed; host MQTT left running\n");
+            ptz_cancel_sleep();
             set_state("online");
             return;
         }
@@ -445,6 +451,7 @@ static void go_to_sleep(const char *why)
         g_standby = "error:sleep";
         pthread_mutex_unlock(&g_lock);
     }
+    ptz_cancel_sleep();
     set_state("online");
 }
 
@@ -474,7 +481,7 @@ void power_timer_wake(void)
         printf("[power] timer wake: staying awake (%s)\n", stay ? "stay request" : "autosleep off");
         return;
     }
-    go_to_sleep("timer wake done");
+    go_to_sleep("timer wake done", 0);
 }
 
 static int key_int(const char *key)
@@ -498,7 +505,7 @@ static void network_lost(void)
     pthread_mutex_unlock(&g_lock);
     if (!ready) return;
     printf("[power] no network for %d s while awake: Wi-Fi lost\n", NET_LOST_MS / 1000);
-    go_to_sleep("network lost while awake");
+    go_to_sleep("network lost while awake", 1);
 }
 
 static void *policy_thread(void *arg)
@@ -538,8 +545,8 @@ static void *policy_thread(void *arg)
         if (now_req) g_sleep_now = 0;
         int may = g_standby && g_autosleep && t >= g_hold_until_ms;
         pthread_mutex_unlock(&g_lock);
-        if (now_req) go_to_sleep("requested");
-        else if (may) go_to_sleep("nothing keeps the camera awake");
+        if (now_req) go_to_sleep("requested", 1);
+        else if (may) go_to_sleep("nothing keeps the camera awake", 0);
     }
     return NULL;
 }

@@ -12,6 +12,17 @@
 static char test_app_boot[512] = "/nonexistent/app_boot";
 #define APP_BOOT_PATH test_app_boot
 #include "power.c"
+static int ptz_busy, ptz_reserved, ptz_drains;
+int ptz_prepare_sleep(int drain)
+{
+    assert(!ptz_reserved);
+    if (ptz_busy && !drain) return 0;
+    if (ptz_busy) ptz_drains++;
+    ptz_busy = 0;
+    ptz_reserved = 1;
+    return 1;
+}
+void ptz_cancel_sleep(void) { assert(ptz_reserved); ptz_reserved = 0; }
 static int standby_calls, deep_calls, stopped, flushed, flushed_sleeping, disconnects;
 int osl_aic_mqtt_disconnect(void) { ++disconnects; return 0; }
 int osl_mqtt_standby(void) { ++standby_calls; return -1; }
@@ -24,7 +35,7 @@ void mqtt_svc_flush(unsigned ms) { (void)ms; ++flushed; flushed_sleeping += !sta
 static int ota_running, guards_cleared;
 int ota_busy(void) { return ota_running; }
 void audio_out_clear_guard(void) { ++guards_cleared; }
-void ledsys_before_sleep(void) {}
+void ledsys_before_sleep(void) { assert(ptz_reserved); }
 static int rec_closes;
 void rec_close_sync(int timeout_ms) { (void)timeout_ms; ++rec_closes; }
 int  rec_busy(void) { return 0; }
@@ -94,29 +105,29 @@ int main(int argc, char **argv)
     const char *errors[] = {"error:config", "error:subscribe", "error:sleep"};
     for (size_t i = 0; i < sizeof errors / sizeof *errors; ++i) {
         g_standby = errors[i];
-        go_to_sleep("requested");
+        go_to_sleep("requested", 1);
         assert(!standby_calls && !deep_calls && !stopped && !flushed);
     }
     assert(!guards_cleared);
     /* no network: an AIC reboot (its Wi-Fi can stay dead otherwise), then the deep sleep if the AIC did not cut the
      * power; never an endless wait that drains the battery */
     g_standby = "error:connect";
-    go_to_sleep("nothing keeps the camera awake");
+    go_to_sleep("nothing keeps the camera awake", 0);
     assert(!standby_calls && !disconnects && deep_calls == 1 && stopped == 1 && !flushed && guards_cleared == 1);
-    assert(aic_reboots == 1);
+    assert(aic_reboots == 1 && !ptz_reserved);
     deep_calls = stopped = guards_cleared = 0;
     /* a firmware update holds the camera awake whatever asks for sleep */
     g_standby = "ready";
     g_wake = OSL_WAKE_WIFI;
     ota_running = 1;
-    go_to_sleep("idle");
+    go_to_sleep("idle", 0);
     assert(!standby_calls && !disconnects && !deep_calls && !stopped && !flushed && !guards_cleared);
     ota_running = 0;
     /* on stock (app_boot present, it starts BLE at every host boot), an AIC that has not booted since standby (a
      * Wi-Fi wake) must not enter standby again: deep sleep instead */
     snprintf(test_app_boot, sizeof test_app_boot, "%s.app_boot", path);
     populate(test_app_boot, "", 0600);
-    go_to_sleep("idle");
+    go_to_sleep("idle", 0);
     assert(!standby_calls && disconnects == 1 && deep_calls == 1 && stopped == 1 && !flushed);
     assert(guards_cleared == 1);     /* the speaker crash guard is cleared before the power cut */
     assert(!strcmp(g_standby, "ready"));
@@ -126,8 +137,14 @@ int main(int argc, char **argv)
     for (size_t i = 0; i < sizeof fresh / sizeof *fresh; ++i) assert(aic_fresh(fresh[i]));
     assert(!aic_fresh(OSL_WAKE_WIFI) && !aic_fresh(0x81) && !aic_fresh(-1));
     g_wake = OSL_WAKE_TIMER;
-    go_to_sleep("requested");
-    go_to_sleep("idle");
+    /* An automatic attempt while moving has no shutdown side effects.
+     * An explicit request waits for the worker and releases it on standby failure. */
+    ptz_busy = 1;
+    go_to_sleep("idle", 0);
+    assert(!ptz_reserved && ptz_busy && !standby_calls && !flushed && guards_cleared == 1);
+    go_to_sleep("requested", 1);
+    assert(!ptz_reserved && !ptz_busy && ptz_drains == 1);
+    go_to_sleep("idle", 0);
     assert(standby_calls == 1 && disconnects == 1 && !deep_calls && !stopped);
     /* "sleeping" is published before the standby request, on the session a failed request leaves running */
     assert(flushed == 1 && flushed_sleeping == 1);
@@ -138,7 +155,7 @@ int main(int argc, char **argv)
     standby_calls = disconnects = deep_calls = stopped = flushed = flushed_sleeping = 0;
     g_standby = "ready";
     g_wake = OSL_WAKE_WIFI;
-    go_to_sleep("idle");
+    go_to_sleep("idle", 0);
     assert(standby_calls == 1 && !disconnects && !deep_calls && !stopped && flushed == 1 && flushed_sleeping == 1);
 #endif
     puts("AIC MQTT tests passed");

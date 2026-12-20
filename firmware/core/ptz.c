@@ -51,6 +51,8 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_cond = PTHREAD_COND_INITIALIZER;
 static int g_fd[2] = { -1, -1 };
 static int g_calibrated;
+static int g_sleeping;
+static int64_t g_worker_started;
 static state_t g_state = ST_NONE;
 static req_t g_req;
 static int g_req_target[2]; /* REQ_GOTO: motor positions */
@@ -187,6 +189,7 @@ static void *worker(void *arg)
     pthread_mutex_lock(&g_lock);
     for (;;) {
         while (g_req == REQ_NONE) pthread_cond_wait(&g_cond, &g_lock);
+        g_worker_started = now_ms();
         req_t r = g_req;
         g_req = REQ_NONE;
         int target[2] = { g_req_target[0], g_req_target[1] };
@@ -329,6 +332,41 @@ void ptz_init(void)
     pthread_mutex_unlock(&g_lock);
 }
 
+/* Two 90 s reset windows, 30 s to centre, plus margin for driver
+ * calls and the final write. A wedged driver must not flatten the battery. */
+#define PTZ_DRAIN_MS 240000
+int ptz_prepare_sleep(int drain)
+{
+    pthread_mutex_lock(&g_lock);
+    int64_t until = now_ms() + PTZ_DRAIN_MS;
+    while (g_req != REQ_NONE || g_state == ST_MOVING || g_state == ST_CALIBRATING) {
+        int64_t now = now_ms();
+        if (now >= until || ((g_state == ST_MOVING || g_state == ST_CALIBRATING) &&
+                             now - g_worker_started >= PTZ_DRAIN_MS)) {
+            printf("[ptz] worker stalled, proceeding with sleep without a confirmed position\n");
+            break;
+        }
+        if (!drain) {
+            pthread_mutex_unlock(&g_lock);
+            return 0;
+        }
+        g_sleeping = 1;
+        pthread_mutex_unlock(&g_lock);
+        usleep(100000);
+        pthread_mutex_lock(&g_lock);
+    }
+    g_sleeping = 1;
+    pthread_mutex_unlock(&g_lock);
+    return 1;
+}
+
+void ptz_cancel_sleep(void)
+{
+    pthread_mutex_lock(&g_lock);
+    g_sleeping = 0;
+    pthread_mutex_unlock(&g_lock);
+}
+
 static const char *state_name(state_t s)
 {
     switch (s) {
@@ -364,6 +402,8 @@ int ptz_ctl_set(const char *key, const char *val, char *msg, size_t cap)
     int rc = 1;
     if (g_state == ST_NONE) {
         snprintf(msg, cap, "ERR %s: this camera has no pan/tilt", key);
+    } else if (g_sleeping && (strcmp(key, "ptz.stop") || g_state != ST_MOVING)) {
+        snprintf(msg, cap, "ERR %s: sleeping", key);
     } else if (g_state == ST_CALIBRATING || g_req == REQ_CALIBRATE) {
         snprintf(msg, cap, "ERR %s: calibrating", key);
     } else if (!strcmp(key, "ptz.calibrate")) {
@@ -450,6 +490,8 @@ void ptz_ctl_list(void (*emit)(void *arg, const char *line), void *arg)
 #else
 #include <string.h>
 void ptz_init(void) {}
+int ptz_prepare_sleep(int drain) { (void)drain; return 1; }
+void ptz_cancel_sleep(void) {}
 int  ptz_ctl_get(const char *key, char *out, size_t cap) { (void)key; (void)out; (void)cap; return -1; }
 int  ptz_ctl_set(const char *key, const char *val, char *msg, size_t cap) { (void)key; (void)val; (void)msg; (void)cap; return -1; }
 void ptz_ctl_list(void (*emit)(void *arg, const char *line), void *arg) { (void)emit; (void)arg; }

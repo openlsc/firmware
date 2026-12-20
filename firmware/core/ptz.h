@@ -27,6 +27,12 @@
 /* main(), once the stream is up. Opens the motors, restores the saved position, starts the worker thread. */
 void ptz_init(void);
 
+/* Reserve the motors before cutting host power. Automatic sleep retries on
+ * the next policy tick if busy. A requested sleep or network recovery drains
+ * accepted work while refusing new movement. Release if the host stays up. */
+int ptz_prepare_sleep(int drain);
+void ptz_cancel_sleep(void);
+
 int  ptz_ctl_get(const char *key, char *out, size_t cap);
 /* 0 with "OK ..." in msg, 1 with "ERR ..." in msg, -1 when key is not a ptz key. */
 int  ptz_ctl_set(const char *key, const char *val, char *msg, size_t cap);

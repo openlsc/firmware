@@ -64,6 +64,9 @@ static const ent_t g_ent[] = {
     { "motion",       "Motion detected", "binary_sensor", "md.state", NULL,          0, 0,   NULL, "motion", F_SCAN | F_BOOL },
     { "motion_detect", "Motion detection", "switch", "md.enabled",     NULL,          0, 0,   NULL, NULL, CTL | F_BOOL | F_PERSIST },
     { "motion_sensitivity", "Motion sensitivity", "select", "md.sensitivity", "low,medium,high", 0, 0, NULL, NULL, CTL | F_PERSIST },
+    /* picture orientation (orient.h): applied at once by the ISP and saved */
+    { "flip",         "Flip (vertical)", "switch", "video.flip",      NULL,           0, 0,   NULL, NULL, CTL | F_BOOL | F_PERSIST },
+    { "mirror",       "Mirror (horizontal)", "switch", "video.mirror", NULL,          0, 0,   NULL, NULL, CTL | F_BOOL | F_PERSIST },
 #ifdef AK_BOARD_AV100
     /* LSC 3225730 battery camera (power.h): telemetry, plus staying awake and sleeping now */
     { "battery",      "Battery",         "sensor", "power.battery",   NULL,           0, 0,   "%", "battery", F_MEASURE | F_ASLEEP },

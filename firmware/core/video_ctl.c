@@ -36,13 +36,26 @@ static void fmt_key(const video_cfg_t *c, const char *key, char *out, size_t cap
     else snprintf(out, cap, "%s=%d", key, pending(c));
 }
 
+/* video.flip and video.mirror: what the ISP holds (orient.c), from memory. The saved file says what is wanted, and the
+ * MQTT module asks every few seconds: no file read for them. */
+static int is_orient(const char *k) { return !strcmp(k, "video.flip") || !strcmp(k, "video.mirror"); }
+
+static void orient_into(video_cfg_t *c)
+{
+    orient_get_applied(&c->flip, &c->mirror);
+}
+
 int video_ctl_get(const char *key, char *out, size_t cap)
 {
     if (!is_ours(key)) return -1;
     video_cfg_t c;
-    pthread_mutex_lock(&g_lock);
-    video_cfg_read(&c);
-    pthread_mutex_unlock(&g_lock);
+    if (is_orient(key)) {
+        orient_into(&c);
+    } else {
+        pthread_mutex_lock(&g_lock);
+        video_cfg_read(&c);
+        pthread_mutex_unlock(&g_lock);
+    }
     fmt_key(&c, key, out, cap);
     return 0;
 }
@@ -124,6 +137,7 @@ void video_ctl_list(void (*emit)(void *arg, const char *line), void *arg)
     pthread_mutex_lock(&g_lock);
     video_cfg_read(&c); /* once: a malformed file is logged once per LIST, not four times */
     pthread_mutex_unlock(&g_lock);
+    orient_into(&c);
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
         fmt_key(&c, keys[i], line, sizeof(line));
         emit(arg, line);

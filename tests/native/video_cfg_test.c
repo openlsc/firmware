@@ -11,12 +11,19 @@
 #include "video_cfg.h"
 #include "video_ctl.h"
 
-/* orient.c drives the ISP and cannot run on the host: video_ctl.c only needs the call to succeed. */
+/* orient.c drives the ISP and cannot run on the host: a stand-in that remembers what it was told, and reports a
+ * different ISP state on demand (g_isp_*), to show that video.flip/video.mirror come from it and not from the file. */
+static int g_isp_flip, g_isp_mirror;
 int orient_set(int flip, int mirror)
 {
-    (void)flip;
-    (void)mirror;
+    g_isp_flip = flip;
+    g_isp_mirror = mirror;
     return 0;
+}
+void orient_get_applied(int *flip, int *mirror)
+{
+    *flip = g_isp_flip;
+    *mirror = g_isp_mirror;
 }
 
 static int fails;
@@ -153,6 +160,17 @@ int main(int argc, char **argv)
         char all[300] = "";
         video_ctl_list(emit, all);
         CHECK(!strcmp(all, "video.bitrate_cfg=800|video.fps_cfg=10|video.gop_cfg=3|video.cfg_pending=1|video.flip=0|video.mirror=0|"), "LIST has the six keys");
+    }
+    {
+        /* flip and mirror report what the ISP holds (orient.c, in memory), not the file */
+        CHECK(video_ctl_set("video.mirror", "1", msg, sizeof(msg)) == 0 && !strcmp(msg, "OK video.mirror=1"), "SET mirror 1");
+        CHECK(video_ctl_get("video.mirror", line, sizeof(line)) == 0 && !strcmp(line, "video.mirror=1"), "GET mirror 1");
+        g_isp_mirror = 0;                                  /* the ISP refused or reloaded: the file still says 1 */
+        video_cfg_read(&c);
+        CHECK(c.mirror == 1, "the file keeps the wanted mirror");
+        CHECK(video_ctl_get("video.mirror", line, sizeof(line)) == 0 && !strcmp(line, "video.mirror=0"), "GET mirror follows the ISP");
+        CHECK(video_ctl_get("video.flip", line, sizeof(line)) == 0 && !strcmp(line, "video.flip=0"), "GET flip from memory");
+        CHECK(video_ctl_set("video.mirror", "0", msg, sizeof(msg)) == 0, "back to mirror 0");
     }
 
     printf("apply at start\n");

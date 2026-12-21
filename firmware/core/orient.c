@@ -45,6 +45,14 @@ void orient_get(int *flip, int *mirror)
     pthread_mutex_unlock(&g_lock);
 }
 
+void orient_get_applied(int *flip, int *mirror)
+{
+    pthread_mutex_lock(&g_lock);
+    *flip = g_ready ? g_sent_flip : g_flip;
+    *mirror = g_ready ? g_sent_mirror : g_mirror;
+    pthread_mutex_unlock(&g_lock);
+}
+
 void orient_ready(void)
 {
     pthread_mutex_lock(&g_lock);

@@ -80,12 +80,22 @@ void md_ctl_list(void (*e)(void *, const char *), void *a) { e(a, "md.stub=7"); 
 int  talk_ctl_get(const char *k, char *o, size_t c) { (void)k; (void)o; (void)c; return -1; }
 int  talk_ctl_set(const char *k, const char *v, char *m, size_t c) { (void)k; (void)v; (void)m; (void)c; return -1; }
 void talk_ctl_list(void (*e)(void *, const char *), void *a) { e(a, "talk.stub=4"); }
-int  video_ctl_get(const char *k, char *o, size_t c) { (void)k; (void)o; (void)c; return -1; }
+int video_ctl_get(const char *k, char *o, size_t c)
+{
+    if (strcmp(k, "video.flip") && strcmp(k, "video.mirror")) return -1;
+    snprintf(o, c, "%s=%d", k, !strcmp(k, "video.mirror"));
+    return 0;
+}
 int  video_ctl_set(const char *k, const char *v, char *m, size_t c) { (void)k; (void)v; (void)m; (void)c; return -1; }
 void video_ctl_list(void (*e)(void *, const char *), void *a) { e(a, "video.stub=5"); }
 void video_ctl_set_persist(int on) { (void)on; }
 void ledsys_before_sleep(void) {}
-int  ptz_ctl_get(const char *k, char *o, size_t c) { (void)k; (void)o; (void)c; return -1; }
+int ptz_ctl_get(const char *k, char *o, size_t c)
+{
+    if (!strcmp(k, "ptz.state")) { snprintf(o, c, "ptz.state=idle"); return 0; }
+    if (!strcmp(k, "ptz.pan")) { snprintf(o, c, "ptz.pan=1875"); return 0; }
+    return -1;
+}
 int  ptz_ctl_set(const char *k, const char *v, char *m, size_t c) { (void)k; (void)v; (void)m; (void)c; return -1; }
 void ptz_ctl_list(void (*e)(void *, const char *), void *a) { (void)e; (void)a; }
 void md_npu_thumb(void (*e)(void *, const char *), void *a) { (void)e; (void)a; }
@@ -554,6 +564,11 @@ static void test_server(void)
     {
         char val[32];
         CHECK(control_get_value("md.state", val, sizeof(val)) == 0 && !strcmp(val, "1"));
+        CHECK(control_get_value("ptz.state", val, sizeof(val)) == 0 && !strcmp(val, "idle"));
+        CHECK(control_get_value("ptz.pan", val, sizeof(val)) == 0 && !strcmp(val, "1875"));
+        CHECK(control_get_value("ptz.nope", val, sizeof(val)) == -1);
+        CHECK(control_get_value("video.flip", val, sizeof(val)) == 0 && !strcmp(val, "0"));
+        CHECK(control_get_value("video.mirror", val, sizeof(val)) == 0 && !strcmp(val, "1"));
         CHECK(control_get_value("night.state", val, sizeof(val)) == 0 && !strcmp(val, "day"));
         CHECK(control_get_value("isp.contrast", val, sizeof(val)) == 0);
         CHECK(control_get_value("night.mode", val, sizeof(val)) == 0 && !strcmp(val, "auto"));

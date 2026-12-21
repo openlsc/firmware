@@ -108,6 +108,7 @@ every `interval` seconds.
 | `temperature` | sensor, optional (diagnostic) | `sys.temp` | degrees C | |
 | `fps` | sensor | `video.fps_actual` | fps (tenths) | |
 | `bitrate` | sensor | `video.bitrate` | kbit/s | |
+| `flip`, `mirror` | switch | `video.flip`, `video.mirror` | ON, OFF; the state is what the ISP holds (`orient.c`, from memory) | yes |
 
 "Optional" entities exist only when the camera reports the value. A volume or picture command changes RAM only: a
 slider drag must not write flash many times, and a later saved change of another setting does not make it permanent.
@@ -132,7 +133,7 @@ counted in `rejected` and not applied.
 | Limit | Rule |
 |---|---|
 | Every command | Burst of 10, then 5 per second. An excess command is dropped without a state publish, so a flood cannot make the camera publish back |
-| Saved (flash) changes: LED, IR, night mode, talk | Burst of 4, then one more every 30 s (at most about 2900 writes a day). A refused one is published again with the real value, so Home Assistant snaps back |
+| Saved (flash) changes: LED, IR, night mode, talk, flip, mirror | Burst of 4, then one more every 30 s (at most about 2900 writes a day). A refused one is published again with the real value, so Home Assistant snaps back |
 | Beep | At most one per 2 s |
 
 A command that asks for the value the camera already has is acknowledged without writing and costs no token.

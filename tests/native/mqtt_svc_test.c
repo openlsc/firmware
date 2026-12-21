@@ -44,6 +44,7 @@ static kv_t g_kv[] = {
     { "led.status", "auto" }, { "night.ir_led", "auto" }, { "night.mode", "auto" }, { "audio.out_volume", "60" },
     { "isp.brightness", "0" }, { "isp.contrast", "0" }, { "isp.saturation", "0" }, { "isp.sharpness", "0" },
     { "md.state", "0" }, { "md.enabled", "1" }, { "md.sensitivity", "medium" },
+    { "video.flip", "0" }, { "video.mirror", "1" },
     { "audio.talk_enable", "1" }, { "audio.out_test", "0" }, { "night.state", "day" }, { "sys.time_set", "1" },
     { "rtsp.clients", "0" }, { "net.wifi_rssi", "-60" }, { "sys.uptime", "100" }, { "sys.cpu", "5" },
     { "sys.mem_free", "20000" }, { "sys.temp", "unknown" }, { "video.fps_actual", "150" }, { "video.bitrate", "1500" },
@@ -566,7 +567,7 @@ static void test_session(void)
     /* availability first, retained; discovery retained; states */
     CHECK(pub_find(0, "openlsc/openlsc-0f0f/status", v, sizeof(v), &retain) == 0 && !strcmp(v, "online") && retain == 1);
     int disc = pub_count_prefix(0, "homeassistant/");
-    CHECK(disc == 23);                                          /* 22 documents + an empty one clearing the absent temperature */
+    CHECK(disc == 25);                                          /* 24 documents + an empty one clearing the absent temperature */
     CHECK(pub_find(0, "homeassistant/select/openlsc_aabbccddee0f/status_led/config", v, sizeof(v), &retain) > 0 && retain == 1);
     CHECK(strstr(v, "\"unique_id\":\"openlsc_aabbccddee0f_status_led\"") != NULL);
     CHECK(pub_find(0, "homeassistant/sensor/openlsc_aabbccddee0f/temperature/config", v, sizeof(v), &retain) > 0 && v[0] == '\0' && retain == 1);
@@ -746,7 +747,7 @@ static void test_session(void)
     CHECK(WAIT_FOR(BGET(connects) == c0 + 1, 10000));
     CHECK(wait_state("connected", 10000));
     CHECK(WAIT_FOR(BGET(subs) == BGET(connects), 10000));
-    CHECK(pub_count_prefix(base, "homeassistant/") == 23);
+    CHECK(pub_count_prefix(base, "homeassistant/") == 25);
     /* the flash-write bucket survives the reconnect: a new session does not refill it (skipped when 25 s went by) */
     if (now_ms() - t_saved < 25000) {
         calls = set_calls();

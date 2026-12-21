@@ -26,6 +26,7 @@ static kv_t g_kv[] = {
     { "led.status", "auto" }, { "night.ir_led", "auto" }, { "night.mode", "auto" }, { "audio.out_volume", "60" },
     { "isp.brightness", "0" }, { "isp.contrast", "5" }, { "isp.saturation", "-7" }, { "isp.sharpness", "50" },
     { "md.state", "0" }, { "md.enabled", "1" }, { "md.sensitivity", "medium" },
+    { "video.flip", "0" }, { "video.mirror", "1" },
     { "audio.talk_enable", "1" }, { "audio.out_test", "0" }, { "night.state", "day" }, { "sys.time_set", "0" },
     { "rtsp.clients", "0" }, { "net.wifi_rssi", "-61" }, { "sys.uptime", "1234" }, { "sys.cpu", "7" },
     { "sys.mem_free", "20480" }, { "sys.temp", "unknown" }, { "video.fps_actual", "149" }, { "video.bitrate", "1500" },
@@ -346,6 +347,9 @@ static void test_state(void)
     kv_set("md.state", "1");
     CHECK(state_of(&h, "motion", 0, v, sizeof(v), &retain) == 1 && !strcmp(v, "ON") && !retain);
     CHECK(!mqtt_ha_is_periodic(idx_of("motion")));
+    CHECK(state_of(&h, "flip", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "OFF") && retain == 1);
+    CHECK(state_of(&h, "mirror", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "ON") && retain == 1);
+    CHECK(!mqtt_ha_is_periodic(idx_of("flip")));
     CHECK(state_of(&h, "talk", 1, v, sizeof(v), &retain) == 1 && !strcmp(v, "ON") && retain == 1);
     kv_set("audio.talk_enable", "0");
     CHECK(state_of(&h, "talk", 0, v, sizeof(v), &retain) == 1 && !strcmp(v, "OFF"));
@@ -405,6 +409,8 @@ static const cmd_t k_cmds[] = {
     { "motion_detect", "OFF", 1, "md.enabled", "0", 1 },
     { "motion_sensitivity", "high", 1, "md.sensitivity", "high", 1 },
     { "motion_sensitivity", "max", 0, 0, 0, 0 },
+    { "flip", "ON", 1, "video.flip", "1", 1 }, { "flip", "OFF", 1, "video.flip", "0", 1 }, { "flip", "1", 0, 0, 0, 0 },
+    { "mirror", "ON", 1, "video.mirror", "1", 1 }, { "mirror", "on", 0, 0, 0, 0 },
     { "talk", "ON", 1, "audio.talk_enable", "1", 1 }, { "talk", "OFF", 1, "audio.talk_enable", "0", 1 },
     { "talk", "on", 0, 0, 0, 0 }, { "talk", "1", 0, 0, 0, 0 }, { "talk", "TOGGLE", 0, 0, 0, 0 },
     { "beep", "PRESS", 1, "audio.out_test", "1", 0 }, { "beep", "press", 0, 0, 0, 0 }, { "beep", "1", 0, 0, 0, 0 },

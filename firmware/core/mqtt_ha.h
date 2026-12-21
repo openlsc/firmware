@@ -19,9 +19,9 @@
 #include <stdint.h>
 
 #ifdef AK_BOARD_AV100
-#define MQTT_HA_MAX_ENT 36          /* + the battery camera's power entities */
+#define MQTT_HA_MAX_ENT 38          /* + the battery camera's power entities */
 #else
-#define MQTT_HA_MAX_ENT 24
+#define MQTT_HA_MAX_ENT 26
 #endif
 #define MQTT_HA_VAL_MAX 24          /* longest published state text, with the NUL */
 #define MQTT_HA_PAYLOAD_MAX 1024    /* longest discovery document the builder may produce */

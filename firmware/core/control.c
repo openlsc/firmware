@@ -620,7 +620,8 @@ int control_get_setting(const char *key, char *out, size_t cap)
 }
 
 /* Value (text, without "key=") of any key the camera knows: picture keys, night.mode, night.state, the LED, audio and
- * talk keys, motion detection and the metrics. The reader of the MQTT module (mqtt_ops.c). 0, or -1 for an unknown key. */
+ * talk keys, motion detection, pan/tilt, the video settings and orientation, and the metrics. The reader of the MQTT
+ * module (mqtt_ops.c). 0, or -1 for an unknown key. */
 int control_get_value(const char *key, char *out, size_t cap)
 {
     char line[160];
@@ -630,6 +631,8 @@ int control_get_value(const char *key, char *out, size_t cap)
     if (ledsys_ctl_get(key, line, sizeof(line)) == 0 || audio_out_ctl_get(key, line, sizeof(line)) == 0 ||
         power_ctl_get(key, line, sizeof(line)) == 0 || ota_ctl_get(key, line, sizeof(line)) == 0 ||
         (!strncmp(key, "md.", 3) && md_ctl_get(key, line, sizeof(line)) == 0) ||
+        (!strncmp(key, "ptz.", 4) && ptz_ctl_get(key, line, sizeof(line)) == 0) ||
+        (!strncmp(key, "video.", 6) && video_ctl_get(key, line, sizeof(line)) == 0) ||
         rec_ctl_get(key, line, sizeof(line)) == 0) {
         size_t kl = strlen(key);
         if (strncmp(line, key, kl) != 0 || line[kl] != '=') return -1;   /* "ERR unknown param ..." */

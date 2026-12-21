@@ -98,6 +98,8 @@ them from the camera itself (`ak_rtsp ctl SET audio.out_volume N`, `ak_rtsp ctl 
 | Beep | at most one every 2 seconds |
 
 A command that asks for the value the camera already has is acknowledged without writing anything and costs no token.
+If the ISP refused a flip or mirror change, the next orientation command counts toward the limit even when it
+matches the displayed value. This lets you retry the saved setting or cancel it before the next reload.
 The limits survive a reconnect (a new session does not refill the buckets), so reconnecting is no way around them.
 
 ### Topics

@@ -3,6 +3,8 @@
 #include "mqtt_ops.h"
 
 #include "control.h"
+#include "orient.h"
+#include <string.h>
 #include "hostname.h"
 #include <stdint.h>
 #include <time.h>
@@ -28,4 +30,9 @@ static int64_t ops_now_ms(void)
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-const mqtt_ops_t mqtt_ops_camera = { ops_get, ops_set, ops_hostname, ops_version, ops_now_ms, ota_command };
+static int ops_pending(const char *key)
+{
+    return (!strcmp(key, "video.flip") || !strcmp(key, "video.mirror")) && orient_pending();
+}
+
+const mqtt_ops_t mqtt_ops_camera = { ops_get, ops_set, ops_hostname, ops_version, ops_now_ms, ota_command, ops_pending };

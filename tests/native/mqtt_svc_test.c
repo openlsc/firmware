@@ -95,7 +95,7 @@ static int f_ota(const char *payload, size_t len, char *msg, size_t cap)
     return 0;
 }
 static int ota_calls(void) { pthread_mutex_lock(&g_cam_mu); int n = g_ota_calls; pthread_mutex_unlock(&g_cam_mu); return n; }
-static const mqtt_ops_t g_ops = { f_get, f_set, f_host, f_ver, f_now, f_ota };
+static const mqtt_ops_t g_ops = { f_get, f_set, f_host, f_ver, f_now, f_ota, NULL };
 static int set_calls(void) { pthread_mutex_lock(&g_cam_mu); int n = g_set_calls; pthread_mutex_unlock(&g_cam_mu); return n; }
 
 static int64_t f_now(void) { return now_ms(); }

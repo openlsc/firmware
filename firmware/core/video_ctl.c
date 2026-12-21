@@ -42,7 +42,7 @@ static int is_orient(const char *k) { return !strcmp(k, "video.flip") || !strcmp
 
 static void orient_into(video_cfg_t *c)
 {
-    orient_get_applied(&c->flip, &c->mirror);
+    orient_get(&c->flip, &c->mirror);
 }
 
 int video_ctl_get(const char *key, char *out, size_t cap)

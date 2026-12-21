@@ -174,6 +174,7 @@ static void switch_to_night_locked(void)
                         "day calibration + IR-cut/frame-rate switch only\n");
     } else {
         isp_reset_picture_baselines();
+        (void)orient_after_mode_switch();
     }
     /* The pipeline reload just re-sent module 0x14 (AE), which includes its
      * own EXPOSURE sub-block — the exact same "reset the dead-band/exp_max
@@ -188,7 +189,6 @@ static void switch_to_night_locked(void)
         ae_set_tuning(&t);
     }
     imgq_after_mode_switch(1);
-    orient_after_mode_switch();
     md_pause(MD_PAUSE_SETTLE_MS);
 }
 
@@ -203,6 +203,7 @@ static void switch_to_day_locked(void)
         fprintf(stderr, "[night] day ISP calibration reload failed\n");
     } else {
         isp_reset_picture_baselines();
+        (void)orient_after_mode_switch();
     }
     /* See switch_to_night()'s matching comment — the reload can reset AE
      * dead-band/exp_max fields, re-apply current tuning to be safe. */
@@ -213,7 +214,6 @@ static void switch_to_day_locked(void)
     }
     /* The day reload sent the file's WB block; img.wb=manual puts its own back. */
     imgq_after_mode_switch(0);
-    orient_after_mode_switch();
     md_pause(MD_PAUSE_SETTLE_MS);
 }
 
@@ -261,14 +261,19 @@ static void reapply_ae(void)
 static void night_light_locked(int on)
 {
     md_pause(MD_PAUSE_SWITCH_MS); /* the light and the ISP reload: not movement */
+    int rc;
     if (on) {
         ircut_set_night_light(1);
         ircut_filter(0);
-        if (isp_pipeline_init() == 0) isp_reset_picture_baselines();
+        rc = isp_pipeline_init();
     } else {
         ircut_set_night_light(0);
         ircut_filter(1);
-        if (isp_pipeline_init_night() == 0) isp_reset_picture_baselines();
+        rc = isp_pipeline_init_night();
+    }
+    if (rc == 0) {
+        isp_reset_picture_baselines();
+        (void)orient_after_mode_switch();
     }
     reapply_ae();
     imgq_after_mode_switch(!on);

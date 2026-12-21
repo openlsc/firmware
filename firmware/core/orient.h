@@ -12,15 +12,15 @@
  * it only remembers. */
 int orient_set(int flip, int mirror);
 
-/* The wanted orientation (what orient_set was last given), for ptz.c's directions. Any thread. */
+/* One picture orientation for PTZ, 8091 and MQTT. Before ISP startup this is
+ * the requested pair, afterwards the last accepted pair or reload defaults. */
 void orient_get(int *flip, int *mirror);
 
-/* The orientation the ISP holds: what it last accepted once it is up, the wanted one before. Read from memory, for
- * the video.flip / video.mirror keys (8091, MQTT). Any thread. */
-void orient_get_applied(int *flip, int *mirror);
+/* A refused write still needs a retry, even if a single axis already matches. */
+int orient_pending(void);
 
 /* main.c: the ISP is initialised and streaming; sends the remembered orientation if it is not the default. */
 void orient_ready(void);
 
-/* night.c, at the end of every day/night switch (ISP configuration lock held). */
-void orient_after_mode_switch(void);
+/* After a successful ISP reload, with isp_cfg_lock held. Returns -1 on refusal. */
+int orient_after_mode_switch(void);

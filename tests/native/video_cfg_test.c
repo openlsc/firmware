@@ -20,7 +20,7 @@ int orient_set(int flip, int mirror)
     g_isp_mirror = mirror;
     return 0;
 }
-void orient_get_applied(int *flip, int *mirror)
+void orient_get(int *flip, int *mirror)
 {
     *flip = g_isp_flip;
     *mirror = g_isp_mirror;

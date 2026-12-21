@@ -35,6 +35,8 @@ int  isp_set_wb_manual(uint16_t r, uint16_t g, uint16_t b)
 }
 int  isp_pipeline_init(void) { g_init_day++; return g_fail_init ? -1 : 0; }
 int  isp_pipeline_init_night(void) { g_init_night++; return g_fail_init ? -1 : 0; }
+static int orientation_calls, refuse_orientation;
+int orient_after_mode_switch(void) { orientation_calls++; return -refuse_orientation; }
 void isp_reset_picture_baselines(void) { g_resets++; }
 void ae_get_tuning(ae_tuning_t *out) { memset(out, 0, sizeof(*out)); out->speed = 7; }
 int  ae_set_tuning(const ae_tuning_t *in) { CHECK(in->speed == 7); g_ae_sets++; return 0; }
@@ -186,8 +188,11 @@ int main(void)
     CHECK(g_init_night == 1 && g_ae_sets == 2 && g_wb_manual_calls == 2);
     g_fail_init = 1;
     CHECK(imgq_ctl_set("img.reload", "1", msg, sizeof(msg)) == 1 && strstr(msg, "could not be re-sent"));
-    CHECK(g_ae_sets == 2);
+    CHECK(g_ae_sets == 2 && orientation_calls == 2);
     g_fail_init = 0;
+    refuse_orientation = 1;
+    CHECK(imgq_ctl_set("img.reload", "1", msg, sizeof(msg)) == 1 && strstr(msg, "orientation refused"));
+    refuse_orientation = 0;
 
     /* img.dump: bad value, then a driver that reads nothing */
     CHECK(imgq_ctl_set("img.dump", "everything", msg, sizeof(msg)) == 1 && strstr(msg, "confirmed|all"));

@@ -14,6 +14,7 @@
 #include "isp_blocks.h"
 #include "night.h"
 #include "imgq.h"
+#include "orient.h"
 #include "cfg_file.h"
 
 /* Day white-balance gains of the hand-made manual block (R, G, B; 256 = 1.0x): the values the sensor_isp.conf
@@ -203,6 +204,10 @@ static int do_reload(char *msg, size_t cap)
     ae_get_tuning(&t);
     ae_set_tuning(&t);
     if (!night && !g_wb_conf) isp_set_wb_manual(WB_MANUAL_R, WB_MANUAL_G, WB_MANUAL_B);
+    if (orient_after_mode_switch() != 0) {
+        snprintf(msg, cap, "ERR img.reload: calibration loaded but orientation refused");
+        return 1;
+    }
     snprintf(msg, cap, "OK img.reload=1 (%s calibration re-sent, AE tuning re-applied%s)", night ? "night" : "day",
              (!night && !g_wb_conf) ? ", manual WB re-applied" : "");
     return 0;

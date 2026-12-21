@@ -68,8 +68,8 @@ static void f_host(char *out) { strcpy(out, "openlsc-0f0f"); }
 static const char *f_ver(void) { return "b12-abc1234"; }
 static int64_t g_now = 1000;
 static int64_t f_now(void) { return g_now; }
-static const mqtt_ops_t g_ops = { f_get, f_set, f_host, f_ver, NULL, NULL };
-static const mqtt_ops_t g_ops_clk = { f_get, f_set, f_host, f_ver, f_now, NULL };
+static const mqtt_ops_t g_ops = { f_get, f_set, f_host, f_ver, NULL, NULL, NULL };
+static const mqtt_ops_t g_ops_clk = { f_get, f_set, f_host, f_ver, f_now, NULL, NULL };
 
 /* ------------------------------------------------------------------ strict JSON validator (objects of strings, numbers, true/false, arrays, objects) */
 typedef struct { const char *p, *end; int err; int depth; } js_t;
@@ -500,6 +500,23 @@ static void test_commands(void)
     CHECK(mqtt_ha_command(&h, "openlsc/openlsc-0f0f/volume/set", 31, (const uint8_t *)"33", 2, 0) == -2);
 }
 
+static int mirror_pending(const char *key) { return !strcmp(key, "video.mirror"); }
+
+static void test_orientation_retry(void)
+{
+    mqtt_ha_t h;
+    mqtt_ops_t ops = g_ops_clk;
+    ops.pending = mirror_pending;
+    mqtt_ha_init(&h, &ops, "", "", NULL, 1);
+    /* A rejected ON can leave OFF on the ISP and ON saved. OFF must reach
+     * the setter to cancel that request, even though it matches the picture. */
+    kv_set("video.mirror", "0");
+    g_set_calls = 0;
+    CHECK(cmd(&h, "mirror", "OFF", 0) == (int)idx_of("mirror") && g_set_calls == 1 && g_set_persist);
+    ops.pending = NULL;
+    CHECK(cmd(&h, "mirror", "OFF", 0) == (int)idx_of("mirror") && g_set_calls == 1);
+}
+
 /* Saved changes: burst then slow refill; sliders only under the global command bucket; the rejected entity is
  * reported for a state republish; a command equal to the current value is free; the state survives re-init. */
 static void test_rate_limit(void)
@@ -658,6 +675,7 @@ int main(void)
     test_discovery();
     test_state();
     test_commands();
+    test_orientation_retry();
     test_rate_limit();
     test_flood();
     test_fuzz();

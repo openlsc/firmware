@@ -108,7 +108,7 @@ every `interval` seconds.
 | `temperature` | sensor, optional (diagnostic) | `sys.temp` | degrees C | |
 | `fps` | sensor | `video.fps_actual` | fps (tenths) | |
 | `bitrate` | sensor | `video.bitrate` | kbit/s | |
-| `flip`, `mirror` | switch | `video.flip`, `video.mirror` | ON, OFF; the state is what the ISP holds (`orient.c`, from memory) | yes |
+| `flip`, `mirror` | switch | `video.flip`, `video.mirror` | ON, OFF; state follows the last accepted pair or the reset defaults after a reload. The ISP has no readback | yes |
 
 "Optional" entities exist only when the camera reports the value. A volume or picture command changes RAM only: a
 slider drag must not write flash many times, and a later saved change of another setting does not make it permanent.
@@ -137,6 +137,8 @@ counted in `rejected` and not applied.
 | Beep | At most one per 2 s |
 
 A command that asks for the value the camera already has is acknowledged without writing and costs no token.
+If the ISP refused a flip or mirror change, the next orientation command counts toward the limit even when it
+matches the displayed value. This lets you retry the saved setting or cancel it before the next reload.
 
 ## 7. Tests
 

@@ -463,7 +463,8 @@ int mqtt_ha_command(mqtt_ha_t *h, const char *topic, size_t tlen, const uint8_t 
     int64_t now = h->ops->now_ms ? h->ops->now_ms() : 0;
     int limited = h->ops->now_ms != NULL;
     /* the same value as now: nothing to apply, nothing to write, no token */
-    if (!button && !mailbox && h->ops->get(g_ent[idx].key, cur, sizeof(cur)) == 0 && !strcmp(cur, val)) {
+    if (!button && !mailbox && h->ops->get(g_ent[idx].key, cur, sizeof(cur)) == 0 && !strcmp(cur, val) &&
+        !(h->ops->pending && h->ops->pending(g_ent[idx].key))) {
         h->reject_idx = -1;
         h->applied++;
         return (int)idx;

@@ -38,6 +38,8 @@ typedef struct {
     int64_t     (*now_ms)(void);              /* monotonic milliseconds; NULL = no rate limit on saved changes */
     /* BASE/ota/set (not retained, not an entity: mqtt_svc.c routes it before the entity table). NULL = no OTA. */
     int         (*ota)(const char *payload, size_t len, char *msg, size_t cap);
+    /* Optional: a matching reported value still needs the setter (e.g. an ISP refusal). */
+    int         (*pending)(const char *key);
 } mqtt_ops_t;
 
 /* Command rate limits (all token buckets, evaluated with ops->now_ms; NULL now_ms = no limits):
@@ -46,7 +48,7 @@ typedef struct {
  *  - saved (flash) changes: burst MQTT_HA_PERSIST_BURST, one token back every MQTT_HA_PERSIST_REFILL_MS. A Home
  *    Assistant scene that sets LED + IR + night mode + talk fits in the burst; sustained use is one change per 30 s
  *    (about 2900 flash writes a day at the very most, and a flood is cut to that). A command whose value already is the
- *    current one is applied without touching the setter and costs no token. A refused saved command is counted in
+ *    current one with no pending change is applied without touching the setter and costs no token. A refused saved command is counted in
  *    `invalid` and the entity's state is published again so Home Assistant shows the real value.
  *  - beep: at most one per MQTT_HA_BEEP_GAP_MS.
  * The state lives in an mqtt_ha_limits_t (a zeroed one starts full) that survives mqtt_ha_init(), so a reconnect (a new session) does not refill

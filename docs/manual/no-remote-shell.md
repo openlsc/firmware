@@ -4,6 +4,10 @@ The image contains no SSH, Telnet or FTP server. The camera is used through its 
 8091, and the optional MQTT and relay clients). A root shell is only available from the UART console, or from code on a
 microSD card that carries the maintenance flag (section 3).
 
+The solar camera's rehearsal card (code on the card, no flash write) can start a root shell or an SSH server when the
+card holds the files that ask for them; the image itself still has none. See
+[the rehearsal card](../av100/rehearsal-card.md#4-debug-shells).
+
 ---
 
 ## 1. What is removed at build time

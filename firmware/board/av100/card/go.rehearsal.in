@@ -28,4 +28,12 @@ mount -t tmpfs -o size=256k,mode=0700 none /etc/config/openlsc
 log "boot $n: stock stopped, programs copied; handing over to main.sh (rehearsal)"
 kill9 hbfeed.reh
 OPENLSC_REHEARSAL=1 /tmp/openlsc-main.sh &
+# Optional debug shell, rehearsal card only (docs/av100/rehearsal-card.md): .telnet and openlsc/tshell give a root shell
+# without a password on port 24, until .telnet is removed. The vendor kernel has no pty driver, so BusyBox telnetd exits
+# at its first client; tshell serves /bin/sh on pipes. Restarted in a loop, errors in rehearsal-shell.log. No flash write.
+if [ -f $C/.telnet ] && [ -f $C/openlsc/tshell ]; then
+  cp $C/openlsc/tshell /tmp/tshell && chmod 700 /tmp/tshell
+  ( while [ -f $C/.telnet ]; do /tmp/tshell 24 2>> $C/rehearsal-shell.log; echo "[$(up)] tshell exited rc=$?" >> $C/rehearsal-shell.log; sleep 3; done ) &
+  log "boot $n: root shell on port 24 (.telnet present)"
+fi
 ( k=0; while [ $k -lt 400 ]; do cp /var/log/openlsc.log $C/rehearsal-openlsc.$n.log 2>/dev/null; cp /tmp/ak.log $C/rehearsal-ak.$n.log 2>/dev/null; cp /tmp/osl.log $C/rehearsal-osl.$n.log 2>/dev/null; cp /tmp/rescue.log $C/rehearsal-rescue.$n.log 2>/dev/null; read u x < /proc/uptime; echo "$u" > $C/rehearsal-uptime.$n; $BB sync; sleep 3; k=$((k+1)); done ) &

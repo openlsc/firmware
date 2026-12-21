@@ -48,6 +48,8 @@ openlsc/wifi.env               Wi-Fi (SSID=, PASS=), as for an install
 openlsc/mqtt.env               MQTT broker (MQTT_HOST=, MQTT_USER=, MQTT_PASS=, ...)
 openlsc/ntp.conf               up to 3 lines server=NAME, for example server=192.0.2.1
 openlsc/power.conf             the awake policy (power.md)
+.telnet                        optional root shell on port 24 (section 4)
+openlsc/tshell                 the program behind it
 ```
 
 The `openlsc/` files are described in [app2-format.md](app2-format.md) (step 6 of `main.sh`). They hold secrets in
@@ -57,13 +59,36 @@ Logs written on the card while the camera runs (copied every 3 s for the first 2
 
 | File | Contents |
 |---|---|
-| `rehearsal.log` | per boot: MD5 errors and the hand-over line (the boot counter) |
+| `rehearsal.log` | per boot: MD5 errors, the hand-over line (the boot counter), debug shells |
 | `rehearsal-openlsc.N.log` | `main.sh` of boot N |
 | `rehearsal-ak.N.log` | `ak_rtsp` of boot N |
 | `rehearsal-uptime.N` | the last uptime seen: how long boot N lasted |
+| `rehearsal-shell.log` | errors of the port 24 shell |
 
-## 4. Status
+## 4. Debug shell
+
+The image has no remote shell ([no remote shell](../manual/no-remote-shell.md)). A rehearsal card can start one, because
+code on the card already runs as root: it needs files on the card, and is not started once they are removed. Use it on
+a trusted network only, and remove it after use.
+
+The vendor kernel registers no pty driver: `/dev/ptmx` gives ENXIO, so BusyBox `telnetd` exits at its first client
+("can't find free pty"). `tshell` serves `/bin/sh -i` on pipes instead: no prompt unless asked for, no line editing, no
+`vi` or `top`. Build it (static ARMv5, linked with `time32_shim`):
+
+```bash
+bash firmware/aux/rehearsal-shell/build.sh      # dist/rehearsal-shell/tshell
+```
+
+**Port 24, no password.** Copy `dist/rehearsal-shell/tshell` to `openlsc/tshell` and create an empty `.telnet` at the
+root of the card. Then `telnet <camera-ip> 24` (or `nc <camera-ip> 24`) gives `/bin/sh -i` as root to anyone on the
+network. Delete `.telnet` to stop it.
+
+From a shell, `ak_rtsp ctl "GET key"` and `ak_rtsp ctl "SET key value"` reach every control key
+([control port](../../specs/control-port.md)): `SET` is accepted from the camera itself.
+
+## 5. Status
 
 Measured on one LSC 3225730, stock firmware of the verified dump, rehearsal boots from a 1 GB card: the MD5 check (a
-corrupted card leaves the stock firmware running), the hand-over and the logs on the card. The six-boot cap is
-host-checked only.
+corrupted card leaves the stock firmware running), the hand-over, the logs on the card, and the port 24 shell (several
+clients in a row). The six-boot cap is host-checked only. The pty finding is from `/proc/tty/drivers` and
+`/proc/devices` on the same camera.

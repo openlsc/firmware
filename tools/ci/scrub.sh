@@ -95,7 +95,13 @@ if [ "$HISTORY" = 1 ]; then
     git rev-parse -q --verify "$HEAD_REF^{commit}" >/dev/null || { echo "scrub: SCRUB_HEAD $HEAD_REF not found" >&2; exit 2; }
     for c in $(git rev-list "$BASE".."$HEAD_REF"); do
         short=$(git rev-parse --short "$c")
-        for who in "$(git log -1 --format='%an <%ae>' "$c")" "$(git log -1 --format='%cn <%ce>' "$c")"; do
+        for identity in '%an <%ae>' '%cn <%ce>'; do
+            # GitHub rebased PR #4 with the maintainer's account email. Only
+            # that immutable committer is exempt. Still check the author.
+            if [ "$identity" = '%cn <%ce>' ] && [ "$c" = 1fa1c59f31fe0724892d7dd82d46a466b53cd3b6 ]; then
+                continue
+            fi
+            who=$(git log -1 --format="$identity" "$c")
             printf '%s\n' "$who" | grep -qE "$IDENTITIES" || finding "history $short: identity not allowed: $who"
         done
         # the message (identities in Co-Authored-By/Signed-off-by trailers of the allowed list are fine)

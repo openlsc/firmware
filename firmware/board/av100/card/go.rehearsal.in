@@ -36,4 +36,18 @@ if [ -f $C/.telnet ] && [ -f $C/openlsc/tshell ]; then
   ( while [ -f $C/.telnet ]; do /tmp/tshell 24 2>> $C/rehearsal-shell.log; echo "[$(up)] tshell exited rc=$?" >> $C/rehearsal-shell.log; sleep 3; done ) &
   log "boot $n: root shell on port 24 (.telnet present)"
 fi
+# Optional SSH, rehearsal card only: openlsc/ssh/dropbear and openlsc/ssh/authorized_keys give a public key login as
+# root on port 22, until openlsc/ssh/ is removed. dropbear 2025.87 or later (-D), linked with time32_shim
+# (firmware/aux/rehearsal-shell/build.sh). The key sits in /ssh: dropbear refuses an authorized_keys under a group- or
+# world-writable directory such as /tmp. The host key is made in RAM at the first login. /etc/passwd is a link into
+# CONFIG: it is replaced in RAM by a root entry. No pty: the client prints "PTY allocation request failed" and gets a
+# shell without a prompt (ssh ... sh -i for one). Errors in rehearsal-ssh.log.
+if [ -f $C/openlsc/ssh/dropbear ] && [ -f $C/openlsc/ssh/authorized_keys ]; then
+  mkdir -p /ssh /etc/dropbear; chmod 700 /ssh /etc/dropbear
+  cp $C/openlsc/ssh/dropbear /ssh/dropbear; cp $C/openlsc/ssh/authorized_keys /ssh/authorized_keys
+  chmod 700 /ssh/dropbear; chmod 600 /ssh/authorized_keys
+  rm -f /etc/passwd; echo 'root:x:0:0:root:/:/bin/sh' > /etc/passwd
+  ( while [ -d $C/openlsc/ssh ]; do /ssh/dropbear -F -R -s -D /ssh -p 22 2>> $C/rehearsal-ssh.log; echo "[$(up)] dropbear exited rc=$?" >> $C/rehearsal-ssh.log; sleep 5; done ) &
+  log "boot $n: SSH on port 22 (openlsc/ssh present, key login only)"
+fi
 ( k=0; while [ $k -lt 400 ]; do cp /var/log/openlsc.log $C/rehearsal-openlsc.$n.log 2>/dev/null; cp /tmp/ak.log $C/rehearsal-ak.$n.log 2>/dev/null; cp /tmp/osl.log $C/rehearsal-osl.$n.log 2>/dev/null; cp /tmp/rescue.log $C/rehearsal-rescue.$n.log 2>/dev/null; read u x < /proc/uptime; echo "$u" > $C/rehearsal-uptime.$n; $BB sync; sleep 3; k=$((k+1)); done ) &

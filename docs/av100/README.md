@@ -17,7 +17,7 @@ measured on one camera; other units or firmware versions may differ.
 | [media.md](media.md) | Video and audio differences from the AV130, encoder bring-up, first-frame timing, talk, lights, pan/tilt measurements |
 | [npu.md](npu.md) | Person detection with the NPU by reusing the stock `app_media` from the owner's flash; thresholds |
 | [sd-recording.md](sd-recording.md) | Event clips on the SD card, rotation, the loopback clip server, card health |
-| [rehearsal-card.md](rehearsal-card.md) | Running a build from the card without writing the flash: card layout, logs, optional debug shell |
+| [rehearsal-card.md](rehearsal-card.md) | Running a build from the card without writing the flash: card layout, logs, optional debug shells |
 
 ## Code map
 

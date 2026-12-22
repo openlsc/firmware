@@ -21,9 +21,10 @@ temporary directory (deleted afterwards). Never set it in public CI: the stock f
     sh firmware/board/av100/test_main_sh.sh                   # podman
     CONTAINER=docker sh firmware/board/av100/test_main_sh.sh  # docker (GitHub-hosted runners)
 
-Three throwaway `busybox:1.37` containers run `test_main_inner.sh` (overlay/bin/main.sh: provisioning, crash-loop
+Four throwaway `busybox:1.37` containers run `test_main_inner.sh` (overlay/bin/main.sh: provisioning, crash-loop
 guard, safe mode, deep sleep fallback, GET_MAC, network handover, relay identity and address handling, log mirror),
-`test_card_inner.sh` (card/go.flash-app2.in and rescue/restore-stock.sh against a fake /proc/mtd and APP2 file) and
+`test_card_inner.sh` (card/go.flash-app2.in and rescue/restore-stock.sh against a fake /proc/mtd and APP2 file),
+`test_rehearsal_inner.sh` (payload checks, boot reservations, storage failures and diagnostic numbering) and
 `test_ota_inner.sh` (overlay/usr/bin/openlsc-ota with real signatures). Each inner script first strips the container's
 BusyBox down to the applets the camera has (`test_stock_env.sh`), so a script calling a missing command fails as it
 would on the camera. They overwrite /bin, /sbin and /etc: never run the inner scripts on a host.
@@ -32,8 +33,13 @@ openlsc-ota's test needs `openlsc-verify` and `openlsc-sign` for the container's
 test_main_sh.sh builds them from `firmware/verify` with a static musl gcc in an `alpine:3.21` container. Optional
 environment: `PLATFORM` (e.g. `linux/arm64`; default the engine's native one), `BUSYBOX_IMAGE`, `ALPINE_IMAGE`,
 `OPENLSC_TEST_BIN` (a directory with prebuilt static `openlsc-verify` and `openlsc-sign`, skips the alpine build).
-Needs network access for the image pulls (`--pull=missing`). Exit status 0 when all three pass; each check prints
+Needs network access for the image pulls (`--pull=missing`). Exit status 0 when all four pass; each check prints
 `ok` or `FAIL`.
+
+The rehearsal test runs a generated `go` with dummy programs and records when it would stop stock processes.
+A legacy handover or a new `boot N: rehearsal reserved` line consumes one attempt. A reservation counts even if
+startup fails before handover. The default limit is six. Removing `rehearsal.log` resets the limit and existing
+diagnostic filenames are skipped. The tests simulate storage failures and cannot verify physical SD card durability.
 
 ## 3. Helpers in firmware/aux (seconds; the fsck build takes a few minutes)
 

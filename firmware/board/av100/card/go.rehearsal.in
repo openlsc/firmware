@@ -5,15 +5,64 @@
 # Optional: rehearsal/short_boots on the card seeds the short-boot counter (6 = safe mode and the fallback sleep).
 PATH=${OPENLSC_TEST_PATH:+$OPENLSC_TEST_PATH:}/bin:/sbin:/usr/bin:/usr/sbin; export PATH
 C=/tmp/sdcard; R=$C/rehearsal; LOG=$C/rehearsal.log; BB=/bin/busybox
-up() { read u x < /proc/uptime; echo "$u"; }
-log() { echo "[$(up)] $*" >> $LOG; $BB sync; }
-pids() { for d in /proc/[0-9]*; do c=; read c < $d/comm 2>/dev/null; [ "$c" = "$1" ] && echo ${d#/proc/}; done; }
-kill9() { for p in $(pids $1); do kill -9 $p; done; }
-# Per-boot logs (each boot overwrote the last one otherwise), and a cap so a test that keeps rebooting ends.
-n=$(( $($BB awk 'END{print NR}' $LOG 2>/dev/null) + 1 )); MAX=${OPENLSC_REHEARSAL_MAX:-6}
-if [ $n -gt $MAX ]; then log "boot $n: rehearsal cap $MAX reached, stock left running"; exit 0; fi
-for f in @FILES@; do [ "$(md5sum $R/$f | $BB awk '{print $1}')" = "$($BB awk -v f=$f '$2==f{print $1}' $R/MD5SUMS)" ] || { log "$f does not match MD5SUMS"; exit 1; }; done
-cp $R/hbfeed /tmp/hbfeed.reh && chmod 755 /tmp/hbfeed.reh
+up() { read -r u _ < /proc/uptime; echo "$u"; }
+log() { echo "[$(up)] $*" >> "$LOG" && $BB sync; }
+pids() { for d in /proc/[0-9]*; do c=; read -r c < "$d/comm" 2>/dev/null; [ "$c" = "$1" ] && echo "${d#/proc/}"; done; }
+kill9() { for p in $(pids "$1"); do kill -9 "$p"; done; }
+# Old cards logged a handover only. Reserve new attempts before stopping
+# stock so a crash during setup counts too. Diagnostic lines never count.
+history_counts() {
+    # shellcheck disable=SC2016 # awk fields
+    $BB awk '
+        /boot [0-9]+: stock stopped, programs copied/ || /boot [0-9]+: rehearsal reserved$/ {
+            attempts++
+            match($0, /boot [0-9]+:/)
+            id = substr($0, RSTART + 5, RLENGTH - 6) + 0
+            if (id > highest) highest = id
+        }
+        END { print attempts+0, highest+0 }
+    ' "$LOG"
+}
+MAX=${OPENLSC_REHEARSAL_MAX:-6}
+case "$MAX" in *[!0-9]*) exit 1 ;; esac
+[ -e "$LOG" ] || : >> "$LOG" || exit 1
+[ -f "$LOG" ] || exit 1
+counts=$(history_counts) || exit 1
+attempts=${counts% *}
+n=$(( ${counts#* } + 1 ))
+if ! [ "$attempts" -lt "$MAX" ]; then
+    log "rehearsal cap $MAX reached, stock left running"
+    exit 0
+fi
+# Deleting rehearsal.log resets the cap, but keep old diagnostic files.
+while [ -e "$C/rehearsal-uptime.$n" ] || [ -e "$C/rehearsal-openlsc.$n.log" ] ||
+      [ -e "$C/rehearsal-ak.$n.log" ] || [ -e "$C/rehearsal-osl.$n.log" ] ||
+      [ -e "$C/rehearsal-rescue.$n.log" ]; do
+    n=$((n + 1))
+done
+
+# Check both inputs independently. Missing payload and missing manifest
+# entry used to compare equal when both commands produced empty output.
+check_file() {
+    [ -f "$R/$1" ] && [ -s "$R/$1" ] || return 1
+    # shellcheck disable=SC2016 # awk fields
+    expected=$($BB awk -v f="$1" '
+        $2 == f { count++; digest = $1; if (NF != 2) bad = 1 }
+        END { if (count != 1 || bad || length(digest) != 32 || digest ~ /[^0-9a-fA-F]/) exit 1
+              print tolower(digest) }
+    ' "$R/MD5SUMS") || return 1
+    actual=$(md5sum "$R/$1") || return 1
+    [ "${actual%% *}" = "$expected" ]
+}
+[ -f "$R/MD5SUMS" ] || { log "missing MD5SUMS"; exit 1; }
+# shellcheck disable=SC2043 # compose.py expands the payload list.
+for f in @FILES@; do
+    check_file "$f" || { log "$f does not match MD5SUMS"; exit 1; }
+done
+cp "$R/hbfeed" /tmp/hbfeed.reh && chmod 755 /tmp/hbfeed.reh || exit 1
+log "boot $n: rehearsal reserved" || exit 1
+confirmed=$(history_counts) || exit 1
+[ "$confirmed" = "$((attempts + 1)) $n" ] || exit 1
 /tmp/hbfeed.reh 778 1000 /tmp/hbfeed.log 60 > /dev/null 2>&1 &
 kill9 app_watchdog; kill9 app_boot; kill9 app_media
 i=0; while [ $i -lt 100 ] && [ -n "$(pids app_media)$(pids app_boot)$(pids app_watchdog)" ]; do usleep 50000; i=$((i+1)); done
@@ -24,7 +73,7 @@ cp $R/erased-128k /usr/share/openlsc/erased-128k; cp $R/rescue.md5 /etc/openlsc/
 cp $R/main.sh /tmp/openlsc-main.sh; chmod 755 /tmp/openlsc-main.sh
 mount -t tmpfs -o size=256k,mode=0700 none /etc/config/openlsc
 [ -f $R/short_boots ] && cp $R/short_boots /etc/config/openlsc/.short_boots
-log "boot $n: stock stopped, programs copied; handing over to main.sh (rehearsal)"
+log "handover $n: stock stopped, programs copied; handing over to main.sh (rehearsal)"
 kill9 hbfeed.reh
 OPENLSC_REHEARSAL=1 /tmp/openlsc-main.sh &
-( k=0; while [ $k -lt 400 ]; do cp /var/log/openlsc.log $C/rehearsal-openlsc.$n.log 2>/dev/null; cp /tmp/ak.log $C/rehearsal-ak.$n.log 2>/dev/null; cp /tmp/osl.log $C/rehearsal-osl.$n.log 2>/dev/null; cp /tmp/rescue.log $C/rehearsal-rescue.$n.log 2>/dev/null; read u x < /proc/uptime; echo "$u" > $C/rehearsal-uptime.$n; $BB sync; sleep 3; k=$((k+1)); done ) &
+( k=0; while [ $k -lt 400 ]; do cp /var/log/openlsc.log $C/rehearsal-openlsc.$n.log 2>/dev/null; cp /tmp/ak.log $C/rehearsal-ak.$n.log 2>/dev/null; cp /tmp/osl.log $C/rehearsal-osl.$n.log 2>/dev/null; cp /tmp/rescue.log $C/rehearsal-rescue.$n.log 2>/dev/null; read -r u _ < /proc/uptime; echo "$u" > $C/rehearsal-uptime.$n; $BB sync; sleep 3; k=$((k+1)); done ) &

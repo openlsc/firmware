@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs overlay/bin/main.sh (test_main_inner.sh), the flash scripts (test_card_inner.sh) and openlsc-ota
+# Runs overlay/bin/main.sh (test_main_inner.sh), the flash and rehearsal scripts and openlsc-ota
 # (test_ota_inner.sh) under BusyBox ash in throwaway containers, with stubs for the camera's hardware. The inner
 # scripts strip the container's BusyBox down to the camera's command set and write to /bin, /sbin and /etc, so they
 # must only ever run in a throwaway container, never on a host. Usage: firmware/board/av100/test_main_sh.sh
@@ -31,7 +31,7 @@ else
            gcc -std=c99 -D_POSIX_C_SOURCE=200809L -O2 -static -o /o/openlsc-sign openlsc_sign.c trailer.c $M'
 fi
 rc=0
-for t in test_main_inner.sh test_card_inner.sh test_ota_inner.sh; do
+for t in test_main_inner.sh test_card_inner.sh test_rehearsal_inner.sh test_ota_inner.sh; do
   echo "== $t"
   "$CT" run "$@" -i -v "$HERE:/t:ro" -v "$V:/v:ro" "$BUSYBOX_IMAGE" sh -s < "$HERE/$t" || rc=1
 done

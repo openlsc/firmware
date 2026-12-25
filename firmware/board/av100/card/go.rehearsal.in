@@ -73,7 +73,15 @@ cp $R/erased-128k /usr/share/openlsc/erased-128k; cp $R/rescue.md5 /etc/openlsc/
 cp $R/main.sh /tmp/openlsc-main.sh; chmod 755 /tmp/openlsc-main.sh
 mount -t tmpfs -o size=256k,mode=0700 none /etc/config/openlsc
 [ -f $R/short_boots ] && cp $R/short_boots /etc/config/openlsc/.short_boots
+# Optional settings that main.sh does not import, seeded into the RAM settings at each boot:
+# openlsc/leds (status=on|off|auto, ir_led=auto|off) and openlsc/rtsp_auth (one line USER:openlsc:HA1, the RTSP Digest
+# login; see openlsc_rtsp_auth.sh for the format).
+[ -f "$C/openlsc/leds" ] && cp "$C/openlsc/leds" /etc/config/openlsc/leds
+[ -f "$C/openlsc/rtsp_auth" ] && cp "$C/openlsc/rtsp_auth" /etc/config/openlsc/rtsp_auth && chmod 600 /etc/config/openlsc/rtsp_auth
 log "handover $n: stock stopped, programs copied; handing over to main.sh (rehearsal)"
 kill9 hbfeed.reh
+# rcS's check_sleep.sh and check_minota.sh wait for flags that only the stopped stock programs write (a sleep request, a
+# downloaded firmware to flash). check_sleep.sh forks a sleep ten times a second, which alone keeps the load near 1.
+kill9 check_sleep.sh; kill9 check_minota.sh
 OPENLSC_REHEARSAL=1 /tmp/openlsc-main.sh &
 ( k=0; while [ $k -lt 400 ]; do cp /var/log/openlsc.log $C/rehearsal-openlsc.$n.log 2>/dev/null; cp /tmp/ak.log $C/rehearsal-ak.$n.log 2>/dev/null; cp /tmp/osl.log $C/rehearsal-osl.$n.log 2>/dev/null; cp /tmp/rescue.log $C/rehearsal-rescue.$n.log 2>/dev/null; read -r u _ < /proc/uptime; echo "$u" > $C/rehearsal-uptime.$n; $BB sync; sleep 3; k=$((k+1)); done ) &

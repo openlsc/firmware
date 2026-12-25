@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 OpenLSC contributors
+#
+# Example systemd unit. Install the files in /opt/openlsc-onvif-gateway, the
+# config in /etc/openlsc-onvif-gateway/gateway.ini, then:
+#   systemctl enable --now onvif-gateway.service
+# Secrets may go in /etc/openlsc-onvif-gateway/env (mode 0600) as
+#   ONVIF_GW_MQTT_PASSWORD=...
+#   ONVIF_GW_PASSWORD=...
+
+[Unit]
+Description=ONVIF gateway for an OpenLSC camera
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/openlsc-onvif-gateway/onvif_gateway.py --config /etc/openlsc-onvif-gateway/gateway.ini
+EnvironmentFile=-/etc/openlsc-onvif-gateway/env
+Restart=on-failure
+RestartSec=5
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

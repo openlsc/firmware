@@ -12,6 +12,7 @@ static int fake_ioctl(int fd, unsigned long op, void *arg);
 static int fake_clock(clockid_t id, struct timespec *ts);
 static int fake_wait(unsigned int us);
 #define PTZ_FILE "ptz"
+#define PTZ_AUTOCAL_FILE "ptz_autocal"
 #define AK_BOARD_AV100
 #define ioctl fake_ioctl
 #define clock_gettime fake_clock
@@ -236,6 +237,18 @@ int main(void)
     g_fd[TILT] = TILT;
     g_fd[PAN] = PAN;
     g_state = ST_UNCAL;
+    autocal_locked();                             /* no flag file: nothing asked */
+    assert(g_req == REQ_NONE);
+    FILE *flag = fopen(PTZ_AUTOCAL_FILE, "w");
+    assert(flag && fclose(flag) == 0);
+    g_state = ST_IDLE;
+    autocal_locked();                             /* a saved position: no calibration */
+    assert(g_req == REQ_NONE);
+    g_state = ST_UNCAL;
+    autocal_locked();
+    assert(g_req == REQ_CALIBRATE);
+    g_req = REQ_NONE;
+    assert(unlink(PTZ_AUTOCAL_FILE) == 0);
     assert(command("ptz.calibrate", "1") == 0);
     assert(command("ptz.calibrate", "1") == 1);
     assert(command("ptz.move", "80,0") == 1);

@@ -146,10 +146,17 @@ A normal boot restores the saved position without moving the motors. If no valid
 calibration and other motor commands. Failed homing or untrustworthy final coordinates leave the camera
 uncalibrated. The worker removes stale saved coordinates and logs any filesystem error.
 
-After a move finishes, the worker saves changed coordinates immediately, before reporting idle. A failed
-write leaves the current motor reference usable and the worker attempts to remove the obsolete file.
+The worker removes the saved position before it turns the motors and saves the new one after the move. To
+limit flash wear it saves at most once per 30 s: a position reached sooner stays in RAM until the 30 s are
+over or the camera goes to sleep. If `ak_rtsp` crashes, the power fails or `/sbin/reboot` runs before that,
+the camera starts uncalibrated instead of with a wrong position. A failed write leaves the current motor
+reference usable.
+
+A `ptz.move` sent during another move counts from where that move ends, so quick nudges add up. After a stop
+or a held turn (`ptz.run`) it counts from the real position.
+
 Automatic sleep waits for queued moves, calibration and the final write, even without a live viewer.
-An explicit sleep request or network recovery blocks new moves while accepted work finishes. After four
+An explicit sleep request or network recovery blocks new moves while accepted work finishes and is saved. After four
 minutes of stalled motor work the camera logs a warning and allows sleep to protect the battery. If
 standby fails and the host remains awake, it accepts commands again.
 

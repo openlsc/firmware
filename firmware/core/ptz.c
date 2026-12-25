@@ -35,6 +35,7 @@ struct motor_reset_data { int total_steps, cur_step; };
 #define RUN_KEEP_MS  1500
 #define PAUSE_MS     3000
 #define RESET_MAX_MS 90000
+#define SAVE_EVERY_MS 30000 /* flash wear: at most one position write per 30 s, except before a sleep */
 
 enum { TILT = 0, PAN = 1 };
 /* Driver parameters as stock sets them (total and boundary), at speeds that keep the steps: the tilt lost steps on
@@ -59,7 +60,14 @@ static int g_req_target[2]; /* REQ_GOTO: motor positions */
 static int g_req_dir[2];    /* REQ_RUN: -1, 0, 1 per motor */
 static int g_run_dir[2];    /* the hold being carried out, all 0 when none */
 static int64_t g_run_until;
+static int g_goto;          /* the move being carried out is a REQ_GOTO, to g_dest */
+static int g_dest[2];
+static int g_unsaved;       /* standing still at a position that is not in the file yet */
+static int g_flush;         /* a sleep waits for that position: save it now */
+static int g_saving;        /* the worker is writing it */
+/* Worker only: what the file holds, -1 when there is none, and when the next write is due. */
 static int g_saved[2] = { -1, -1 };
+static int64_t g_save_after;
 
 static int64_t now_ms(void)
 {
@@ -120,8 +128,10 @@ static void invalidate_position(void)
         printf("[ptz] cannot remove stale position: %s\n", strerror(errno));
 }
 
-/* Keep the worker busy through the atomic write. A storage error does not
- * lose the current motor reference, but an older position is unsafe on wake. */
+/* 0 when the position is in the file (or could not be written), 1 when the write
+ * has to wait for SAVE_EVERY_MS, -1 when the position cannot be trusted. Keep
+ * the worker busy through the atomic write. A storage error does not lose the
+ * current motor reference, but an older position is unsafe on wake. */
 static int save_position(int force)
 {
     int p = axis_pos(PAN, NULL), t = axis_pos(TILT, NULL);
@@ -129,7 +139,9 @@ static int save_position(int force)
         printf("[ptz] invalid final position: pan %d tilt %d\n", p, t);
         return -1;
     }
-    if (!force && p == g_saved[PAN] && t == g_saved[TILT]) return 0;
+    if (p == g_saved[PAN] && t == g_saved[TILT]) return 0;
+    if (!force && now_ms() < g_save_after) return 1;
+    g_save_after = now_ms() + SAVE_EVERY_MS;
     char buf[48];
     int n = ptz_state_format(p, t, buf, sizeof(buf));
     if (n > 0 && cfg_write_atomic(PTZ_FILE, buf, (size_t)n) == 0) {
@@ -183,22 +195,55 @@ static int calibrate(void)
     return -1;
 }
 
+/* Wait for a request; meanwhile write a position that had to wait, when it is
+ * due or a sleep asks for it. g_lock held on entry and return. */
+static void wait_request(void)
+{
+    while (g_req == REQ_NONE) {
+        if (!g_unsaved) {
+            pthread_cond_wait(&g_cond, &g_lock);
+            continue;
+        }
+        if (!g_flush && now_ms() < g_save_after) {
+            pthread_mutex_unlock(&g_lock);
+            usleep(50000);
+            pthread_mutex_lock(&g_lock);
+            continue;
+        }
+        g_saving = 1;
+        g_worker_started = now_ms();
+        pthread_mutex_unlock(&g_lock);
+        int valid = save_position(1) == 0;
+        if (!valid) invalidate_position();
+        pthread_mutex_lock(&g_lock);
+        g_saving = g_unsaved = g_flush = 0;
+        if (!valid) {
+            g_calibrated = 0;
+            g_state = ST_UNCAL;
+            if (g_req != REQ_CALIBRATE) g_req = REQ_NONE;
+        }
+    }
+}
+
 static void *worker(void *arg)
 {
     (void)arg;
     pthread_mutex_lock(&g_lock);
     for (;;) {
-        while (g_req == REQ_NONE) pthread_cond_wait(&g_cond, &g_lock);
+        wait_request();
         g_worker_started = now_ms();
         req_t r = g_req;
         g_req = REQ_NONE;
+        g_unsaved = 0; /* decided again when the motors stand still */
         int target[2] = { g_req_target[0], g_req_target[1] };
         int dir[2] = { g_req_dir[0], g_req_dir[1] };
 
         if (r == REQ_CALIBRATE) {
             g_state = ST_CALIBRATING;
             g_run_dir[0] = g_run_dir[1] = 0;
+            g_goto = 0;
             pthread_mutex_unlock(&g_lock);
+            invalidate_position(); /* homing moves the coordinate frame */
             int ok = calibrate() == 0;
             if (ok) ok = save_position(1) == 0;
             if (!ok) {
@@ -208,6 +253,7 @@ static void *worker(void *arg)
             }
             md_pause(PAUSE_MS);
             pthread_mutex_lock(&g_lock);
+            g_flush = 0;
             g_calibrated = ok;
             g_state = g_calibrated ? ST_IDLE : ST_UNCAL;
             printf("[ptz] calibration %s\n", ok ? "done" : "failed");
@@ -216,7 +262,13 @@ static void *worker(void *arg)
 
         g_state = ST_MOVING;
         g_run_dir[0] = g_run_dir[1] = 0;
+        g_goto = r == REQ_GOTO;
+        memcpy(g_dest, target, sizeof(g_dest));
         pthread_mutex_unlock(&g_lock);
+        /* The file goes before the motors turn: a crash or power loss then
+         * means "uncalibrated" at the next boot, never a wrong position. */
+        if (g_saved[PAN] >= 0 && (r == REQ_RUN || (r == REQ_GOTO && memcmp(target, g_saved, sizeof(target)))))
+            invalidate_position();
         md_pause(PAUSE_MS);
         int failed = 0;
         for (int a = TILT; a <= PAN; a++) {
@@ -254,6 +306,7 @@ static void *worker(void *arg)
                 invalidate_position();
                 pthread_mutex_lock(&g_lock);
                 g_calibrated = 0;
+                g_goto = 0;
                 g_state = ST_UNCAL;
                 if (g_req != REQ_CALIBRATE) g_req = REQ_NONE;
                 break;
@@ -268,12 +321,16 @@ static void *worker(void *arg)
             continue;
         }
         g_run_dir[0] = g_run_dir[1] = 0;
+        int force = g_sleeping || g_flush;
         pthread_mutex_unlock(&g_lock);
         md_pause(PAUSE_MS);
-        int valid = save_position(0) == 0;
+        int saved = save_position(force), valid = saved >= 0;
         if (!valid) invalidate_position();
         pthread_mutex_lock(&g_lock);
         if (!valid && g_req != REQ_CALIBRATE) g_req = REQ_NONE;
+        g_unsaved = saved == 1;
+        if (!g_unsaved) g_flush = 0;
+        g_goto = 0;
         g_calibrated = valid;
         g_state = valid ? ST_IDLE : ST_UNCAL;
     }
@@ -339,13 +396,14 @@ int ptz_prepare_sleep(int drain)
 {
     pthread_mutex_lock(&g_lock);
     int64_t until = now_ms() + PTZ_DRAIN_MS;
-    while (g_req != REQ_NONE || g_state == ST_MOVING || g_state == ST_CALIBRATING) {
+    while (g_req != REQ_NONE || g_state == ST_MOVING || g_state == ST_CALIBRATING || g_unsaved) {
         int64_t now = now_ms();
-        if (now >= until || ((g_state == ST_MOVING || g_state == ST_CALIBRATING) &&
+        if (now >= until || ((g_state == ST_MOVING || g_state == ST_CALIBRATING || g_saving) &&
                              now - g_worker_started >= PTZ_DRAIN_MS)) {
             printf("[ptz] worker stalled, proceeding with sleep without a confirmed position\n");
             break;
         }
+        if (g_unsaved) g_flush = 1; /* the worker looks every 50 ms */
         if (!drain) {
             pthread_mutex_unlock(&g_lock);
             return 0;
@@ -452,8 +510,9 @@ int ptz_ctl_set(const char *key, const char *val, char *msg, size_t cap)
                 orient_get(&flip, &mirror);
                 ptz_view_to_motor(x, y, flip, mirror, &dp, &dt);
                 /* From where the motors are going, so that quick nudges add up. */
-                int base_p = g_req == REQ_GOTO ? g_req_target[PAN] : axis_pos(PAN, NULL);
-                int base_t = g_req == REQ_GOTO ? g_req_target[TILT] : axis_pos(TILT, NULL);
+                const int *going = g_req == REQ_GOTO ? g_req_target : g_req == REQ_NONE && g_goto ? g_dest : NULL;
+                int base_p = going ? going[PAN] : axis_pos(PAN, NULL);
+                int base_t = going ? going[TILT] : axis_pos(TILT, NULL);
                 if (base_p < 0 || base_t < 0) {
                     snprintf(msg, cap, "ERR ptz.move: position unreadable");
                     pthread_mutex_unlock(&g_lock);

@@ -89,6 +89,10 @@ uint32_t  g_vi_sub_mmap_offsets[VI_SUB_BUF_COUNT];
 void     *g_vi_td_bufs[VI_TD_BUF_COUNT];
 uint32_t  g_vi_td_buf_sizes[VI_TD_BUF_COUNT];
 
+#ifdef AK_BOARD_AV100
+static void *g_3dnr_buf = MAP_FAILED; /* never read or written here: the mapping is what matters, see map_3dnr_buffer() */
+#endif
+
 /* -------------------------------------------------------------------------
  * Open ISP + VI device nodes only (VENC must NOT be open during STREAMON).
  *
@@ -115,6 +119,22 @@ static int open_isp_vi_devices(void)
     printf("[ak_rtsp] ISP/VI devices opened\n");
     return 0;
 }
+
+#ifdef AK_BOARD_AV100
+/* The AV100 ISP driver allocates the 3D noise reduction reference buffer, and gives the ISP its address, only in the
+ * mmap() handler of /dev/isp-param-0; closing the device frees it again, so the one of the stock app_fast is gone when
+ * we start. Without it the driver logs "isp_3d_dma_overflow" four times per frame. The stock app_fast maps it between
+ * the ISP parameters and the VI channel setup. Not fatal: the stream also runs without the buffer. */
+static void map_3dnr_buffer(void)
+{
+    uint32_t size = sensor_3dnr_buf_size();
+    g_3dnr_buf = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, g_isp_fd, 0);
+    if (g_3dnr_buf == MAP_FAILED)
+        fprintf(stderr, "[ak_rtsp] 3D NR buffer (%u bytes): %s, continuing without it\n", (unsigned)size, strerror(errno));
+    else
+        printf("[ak_rtsp] 3D NR buffer mapped (%u bytes)\n", (unsigned)size);
+}
+#endif
 
 /* Open VENC device nodes — call AFTER vi_start_capture() returns (STREAMON done). */
 static int open_venc_devices(void)
@@ -166,6 +186,9 @@ static void close_devices(void)
     if (g_vid_sub  >= 0) close(g_vid_sub);
     if (g_vid_main >= 0) close(g_vid_main);
     if (g_subdev   >= 0) close(g_subdev);
+#ifdef AK_BOARD_AV100
+    if (g_3dnr_buf != MAP_FAILED) munmap(g_3dnr_buf, sensor_3dnr_buf_size());
+#endif
     if (g_isp_fd   >= 0) close(g_isp_fd);
 }
 
@@ -193,6 +216,7 @@ static void close_devices(void)
  *   sensor_detect             — which sensor the stock boot loaded (sensor.h)
  *   isp_load_sensor_conf      — program the sensor's I2C registers
  *   isp_pipeline_init         — program 24 ISP image-pipeline modules
+ *   map_3dnr_buffer           — AV100: the ISP's 3D NR buffer, before the VI channels
  *   vi_set_channel_attr       — set done_mode/slice/crop/res/buf_size BEFORE REQBUFS
  *   vi_start_capture          — STREAMOFF(stale) → REQBUFS → QUERYBUF → QBUF →
  *                               STREAMON (b2i_pp_chn_init fires, no VENC open) →
@@ -332,6 +356,9 @@ int main(int argc, char **argv)
      * in ae_init_isp_params, then the encoder). Absent file = the compiled-in defaults. */
     video_cfg_load();
     if (ae_init_isp_params()     < 0) goto err;
+#ifdef AK_BOARD_AV100
+    map_3dnr_buffer();
+#endif
 
     ircut_init();
     if (vi_set_channel_attr()    < 0) goto err;

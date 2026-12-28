@@ -8,6 +8,13 @@ assistant, which OpenLSC no longer has), never published; they are kept as histo
 
 ### Added
 
+- AV100 (3225730): `compose.py` knows a second stock version, 6.10.42 (`STOCK_VERSIONS`: the SPL, DTB, KERNEL and APP2
+  SHA-256s must all belong to one version and `etc/app_swver` must match; a mixed or unknown set is refused). 6.10.42 is
+  rehearsal only: `compose.py` writes `card-rehearsal/` and `MANIFEST.txt` and nothing else, so no `APP2.bin`,
+  `CONFIG.bin`, `flash-full.bin`, `card-flash/` or stock restore files, because no OpenLSC image has run on it and
+  `restore-stock.sh` only knows 6.10.33. `overlay/bin/main.sh` takes the ISP tuning file from exactly one
+  `/mnt/216-15fps-mo*.conf` (6.10.42 names it `216-15fps-mo_0702.conf`); with none or more than one it logs an error,
+  does not start `ak_rtsp` and falls back to the deep sleep.
 - Kit signing: `tools/release/sign_kit.sh` signs a kit's `SHA256SUMS` with the project's kit key and checks the result.
   `kit/verify_kit.sh` trusts `keys/allowed_signers` when no `--allowed-signers` is given. The kit key is separate from
   the image key ([keys/README.md](keys/README.md)). Its fingerprints are also published outside the repository, at

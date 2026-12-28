@@ -4,7 +4,10 @@
 All tests but one are synthetic (no stock content). ComposeStockTests runs compose.py end to end and needs the owner's
 own stock backup: set OPENLSC_AV100_PARTITIONS to the directory with SPL.bin ... AK_CONFIG.bin (as for compose.py
 --partitions); without it the test is skipped. It uses stand-in ARM ELF files for the programs, so no build is needed."""
+import contextlib
+import io
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -12,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import app2
 import compose
@@ -192,6 +196,12 @@ class ComposeStockTests(unittest.TestCase):
                             "--ak-rtsp", str(bins["ak_rtsp"]), "--hbfeed", str(bins["hbfeed"]), "--osl", str(bins["osl"]),
                             "--relay", str(bins["camera-relay"]), "--verify", str(bins["openlsc-verify"]),
                             "--fsck", str(t / "fsck"), "--out", str(out)], check=True, stdout=subprocess.DEVNULL)
+            parts = {n: (Path(os.environ["OPENLSC_AV100_PARTITIONS"]) / f"{n}.bin").read_bytes() for n in compose.HASHED_PARTS}
+            version = compose.stock_version(parts)
+            self.assertTrue((out / "card-rehearsal/test_shell/go").is_file())
+            if not compose.STOCK_VERSIONS[version]["flash"]:
+                self.assertEqual(sorted(p.name for p in out.iterdir()), ["MANIFEST.txt", "card-rehearsal"])
+                return
             img = (out / "APP2.bin").read_bytes()
             self.assertEqual(len(img), app2.PART_SIZE)
             man, data = app2.parse(img)
@@ -211,6 +221,106 @@ class ComposeStockTests(unittest.TestCase):
             self.assertEqual(len((out / "flash-full.bin").read_bytes()), 8 << 20)
             go = (out / "card-flash/test_shell/go").read_text()
             self.assertNotIn("@", go.replace("$@", ""))
+
+
+class StockVersionTests(unittest.TestCase):
+    """compose.stock_version on synthetic partitions: every partition of one entry matches, or the run is refused."""
+    NAMES = ("APP2", "KERNEL", "SPL", "DTB")
+
+    def setUp(self):
+        self.parts = {v: {n: f"{v}-{n}".encode() for n in self.NAMES} for v in ("0xA", "0xB")}
+        table = {v: {"flash": v == "0xA", "sha": {n: compose.sha(b) for n, b in p.items()}} for v, p in self.parts.items()}
+        self.saved = compose.STOCK_VERSIONS
+        compose.STOCK_VERSIONS = {"0x061033": table["0xA"], "0x061042": table["0xB"]}
+        self.addCleanup(setattr, compose, "STOCK_VERSIONS", self.saved)
+
+    def test_each_version_is_recognised(self):
+        self.assertEqual(compose.stock_version(self.parts["0xA"]), "0x061033")
+        self.assertEqual(compose.stock_version(self.parts["0xB"]), "0x061042")
+
+    def test_mixed_versions_refused(self):
+        mixed = dict(self.parts["0xA"], KERNEL=self.parts["0xB"]["KERNEL"])
+        with self.assertRaisesRegex(SystemExit, "different stock versions"):
+            compose.stock_version(mixed)
+
+    def test_unknown_partition_named(self):
+        odd = dict(self.parts["0xB"], DTB=b"other")
+        with self.assertRaisesRegex(SystemExit, r"DTB\.bin does not match any verified stock dump"):
+            compose.stock_version(odd)
+
+
+@unittest.skipUnless(shutil.which("lz4"), "needs the lz4 command")
+class ComposeSyntheticStockTests(unittest.TestCase):
+    """compose.py end to end on a synthetic stock (no vendor content): the outputs each stock version gets."""
+
+    @classmethod
+    def make_stock(cls, d, tag, app_swver):
+        """A stock backup in d whose etc/app_swver is app_swver; returns the SHA-256s that identify it."""
+        d.mkdir()
+        overlay = compose.HERE / "overlay"
+        dirs = {str(q) for p in overlay.rglob("*") if p.is_file() for q in p.relative_to(overlay).parents if str(q) != "."}
+        files = {n: b"stock " + n.encode() for n in compose.REMOVE | {"bin/main.sh", "sbin/reboot"}}
+        files["etc/app_hwver"] = b"0x070000\n"
+        files["etc/app_swver"] = app_swver.encode() + b"\n"
+        for n in ("bin/app_boot", "bin/app_media"):  # removed from the image: the rebuilt initrd must not outgrow the stock one
+            files[n] = os.urandom(500_000)
+        ents = [compose.entry(n, b"", 0o40755, i) for i, n in enumerate(sorted(dirs), 1)]
+        ents += [compose.entry(n, b, 0o100755, len(ents) + i) for i, (n, b) in enumerate(sorted(files.items()), 1)]
+        ramfs = compose.lz4(["-l", "-12", "-c"], compose.newc_write(ents))
+        img = make_image(FILES[:3] + [(compose.RAMFS, "#", ramfs)])
+        for n, _, size in compose.PARTS:
+            blob = img if n == "APP2" else (b"AK3918AV100N_V1 " if n == "SPL" else b"") + f"{tag} {n}".encode()
+            (d / f"{n}.bin").write_bytes(blob.ljust(size, b"\0"))
+        return {n: compose.sha((d / f"{n}.bin").read_bytes()) for n in compose.HASHED_PARTS}
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.t = Path(tmp.name)
+        cls.flash_dir, cls.rehearsal_dir = cls.t / "flash", cls.t / "rehearsal"
+        cls.table = {"0x061033": {"flash": True, "sha": cls.make_stock(cls.flash_dir, "A", "0x061033")},
+                     "0x061042": {"flash": False, "sha": cls.make_stock(cls.rehearsal_dir, "B", "0x061042")}}
+        for n in ("ak_rtsp", "hbfeed", "osl", "camera-relay", "openlsc-verify"):
+            fake_arm_elf(cls.t / n)
+        (cls.t / "fsck").mkdir()
+        for n in ("fsck.fat", "fsck.exfat"):
+            fake_arm_elf(cls.t / "fsck" / n)
+
+    def compose(self, parts, table, name):
+        out = self.t / name
+        argv = ["compose.py", "--partitions", str(parts), "--ak-rtsp", str(self.t / "ak_rtsp"), "--hbfeed", str(self.t / "hbfeed"),
+                "--osl", str(self.t / "osl"), "--relay", str(self.t / "camera-relay"), "--verify", str(self.t / "openlsc-verify"),
+                "--fsck", str(self.t / "fsck"), "--out", str(out)]
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(compose, "STOCK_VERSIONS", table), \
+                contextlib.redirect_stdout(io.StringIO()):
+            compose.main()
+        return out
+
+    def test_flash_version_gets_the_flash_outputs_and_the_restore_files(self):
+        out = self.compose(self.flash_dir, self.table, "out-flash")
+        self.assertEqual(sorted(p.name for p in out.iterdir()),
+                         ["APP2.bin", "CONFIG.bin", "MANIFEST.txt", "card-flash", "card-rehearsal", "flash-full.bin", "layout.txt", "ramfs"])
+        self.assertEqual(len((out / "flash-full.bin").read_bytes()), 8 << 20)
+        self.assertEqual(sorted(p.name for p in (out / "card-rehearsal/openlsc").iterdir()), ["app2-stock.bin", "rescue-restore-stock.sh"])
+        self.assertRegex((out / "card-rehearsal/rehearsal/rescue.md5").read_text(), r"^[0-9a-f]{32}  restore-stock\.sh$")
+
+    def test_rehearsal_only_version_gets_the_rehearsal_card_alone(self):
+        out = self.compose(self.rehearsal_dir, self.table, "out-rehearsal")
+        self.assertEqual(sorted(p.name for p in out.iterdir()), ["MANIFEST.txt", "card-rehearsal"])
+        self.assertEqual(sorted(p.name for p in (out / "card-rehearsal").iterdir()), ["rehearsal", "test_shell"])  # no openlsc/
+        allow = (out / "card-rehearsal/rehearsal/rescue.md5").read_text()
+        self.assertTrue(allow.strip())  # the rehearsal's go refuses an empty payload
+        self.assertIsNone(re.search(r"[0-9a-fA-F]{32}", allow))  # and no restore script is allowed to run
+        self.assertIn(" rescue.md5\n", (out / "card-rehearsal/rehearsal/MD5SUMS").read_text())
+        self.assertIn("rehearsal only", (out / "MANIFEST.txt").read_text())
+
+    def test_app_swver_must_match_the_partitions(self):
+        wrong = self.t / "wrong"  # partitions registered as 6.10.42 whose initrd says 6.10.33
+        table = {"0x061042": {"flash": False, "sha": self.make_stock(wrong, "C", "0x061033")}}
+        with self.assertRaisesRegex(SystemExit, "etc/app_swver is 0x061033"):
+            self.compose(wrong, table, "out-wrong")
+        self.assertFalse((self.t / "out-wrong").exists())
 
 
 class OtaPubTests(unittest.TestCase):

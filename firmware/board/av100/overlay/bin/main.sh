@@ -216,7 +216,15 @@ hwaddr() { ifconfig iot0 2>/dev/null | awk '/HWaddr/{print toupper($NF)}'; }
   : > /tmp/openlsc.getmac ) &        # 8b waits for this: both use netlink port $NET_PID (rehearsal 6, boot 2)
 
 # 8. ak_rtsp takes over the heartbeat on the same netlink port within a fraction of a second.
-cp /mnt/216-15fps-mo.conf /tmp/sensor_isp.conf
+# The ISP tuning file is /mnt/216-15fps-mo.conf on 6.10.33 and /mnt/216-15fps-mo_0702.conf on 6.10.42: exactly one.
+# A shell loop counts them: the camera's BusyBox has no wc or grep.
+n=0; conf=
+for f in /mnt/216-15fps-mo*.conf; do [ -f "$f" ] || continue; n=$((n+1)); conf=$f; done
+if [ "$n" -ne 1 ]; then
+  log "error: expected exactly one /mnt/216-15fps-mo*.conf, found $n: ak_rtsp not started"
+  fallback_sleep "tuning file" & exit 1       # as in safe mode: the heartbeat stops after the rescue window
+fi
+cp "$conf" /tmp/sensor_isp.conf
 kill9 hbfeed; i=0; while [ -n "$(pids hbfeed)" ] && [ $i -lt 50 ]; do usleep 20000; i=$((i+1)); done
 ( /usr/bin/ak_rtsp > /tmp/ak.log 2>&1; rc=$?
   kill9 camera-relay

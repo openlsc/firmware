@@ -61,13 +61,24 @@ verified backup of the whole flash before writing anything, and do not publish i
 
 ## Stock software versions
 
+Two stock versions are known. `compose.py` tells them apart by the SHA-256 of the SPL, DTB, KERNEL and APP2
+partitions (`STOCK_VERSIONS`), needs all four to belong to the same version, and checks `etc/app_swver` against it. A
+mixed or unknown set is refused.
+
+| `etc/app_swver` | Version | Status | What `compose.py` writes |
+|---|---|---|---|
+| `0x061033` | 6.10.33 | the reference: OpenLSC images flashed and running | the rehearsal card and the flash outputs |
+| `0x061042` | 6.10.42 | reported on one unit (issue #15), rehearsal only | the rehearsal card only: no `APP2.bin`, `CONFIG.bin`, `flash-full.bin`, `card-flash/` or stock restore files (`restore-stock.sh` only knows 6.10.33) |
+
 - Kernel: Linux 4.4.282, AnyCloud39AV100 SDK V1.08 kernel.
 - APP2 initrd: a legacy LZ4 stream that decompresses to a 5,399,040-byte newc archive with 137 entries.
-  `etc/app_swver` `0x061033`, `etc/app_hwver` `0x070000`, `etc/Version` SDK V1.02.05. The APP2 header area also
-  contains the string `6.107-26031903`.
+  `etc/app_hwver` `0x070000` and `etc/Version` SDK V1.02.05, on both versions. The APP2 header area contains the string
+  `6.107-26031903` on 6.10.33 and `6.107-260702` on 6.10.42, whose kernel was built on 2026-07-01.
 - `etc/mcu_swver` `0x061006` and `etc/mcu_hwver` `0x070000` describe the AIC firmware and agree with its boot log.
-- Tuning file: `216-15fps-mo.conf` (tuning tool 6.107), two SC431AI profiles at 2560 × 1440; the file name says
-  15 fps and the profile metadata 30 fps. The camera runs at 15 fps (see [media.md](media.md)).
+- Tuning file: `216-15fps-mo.conf` on 6.10.33 and `216-15fps-mo_0702.conf` on 6.10.42 (188,512 bytes, version 7, 24
+  modules and a 159-register sensor section), tuning tool 6.107, two SC431AI profiles at 2560 × 1440; the file name says
+  15 fps and the profile metadata 30 fps. The camera runs at 15 fps (see [media.md](media.md)). `main.sh` needs exactly
+  one `/mnt/216-15fps-mo*.conf`.
 - APP2 lists `aic8800_netdrv.ko` (the OSLINK/SDIO driver) and `ak_npu.ko` 1.0.01 (see [npu.md](npu.md)).
 
 ## Stock start-up

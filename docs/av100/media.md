@@ -29,7 +29,7 @@ kernel image and `ak_pcm.ko`, and by reading struct layouts from the stock `ak_v
 | VENC CREATE_ENC | `0x405c56e0` with a **92-byte** request: the indoor 96-byte layout without its 4-byte gap in the encoder config. `chn_id` +0, encoder config +0x04..+0x2f, smart +0x30, `rc_flag` +0x38, rc +0x3c. The size follows the kernel build. |
 | VENC QUERY_CHN | `0x405c56ce` (92 bytes) |
 | VI CROPCAP | only the read-write form `0xc02c563a` exists; the write-only form fails (non-fatal) |
-| Main stream | 2560 × 1440 at 15 fps, tuning file `/mnt/216-15fps-mo.conf` |
+| Main stream | 2560 × 1440 at 15 fps, tuning file `/mnt/216-15fps-mo.conf` (`216-15fps-mo_0702.conf` on stock 6.10.42) |
 | VI buffers | main channel `block_num` 3 (see below) |
 | Kernel patches | none: the indoor build's fixed-address kernel patch through `/dev/mem` must not run on 4.4.282 |
 | Kernel modules | ISP, sensor and VENC are built into the kernel; nothing to insert or remove |

@@ -7,7 +7,8 @@ unless the owner points it at their own stock backup.
 
     (cd firmware/board/av100 && python3 -m unittest -v test_app2)
 
-Needs Python 3.9+ only. 15 tests: 14 synthetic tests (APP2 parse/pack/verify, alignment, signature trailer, newc round trip)
+Needs Python 3.9+ and the `lz4` command for the compose tests. 24 tests: 23 synthetic tests (APP2 parse/pack/verify, alignment, signature trailer, newc round trip,
+stock version selection, `compose.py` end to end on a synthetic stock: the outputs of a flash version and of a rehearsal-only one)
 and `ComposeStockTests`, which is skipped unless `OPENLSC_AV100_PARTITIONS` names a directory with the owner's own stock
 partitions (`SPL.bin` ... `AK_CONFIG.bin`, the same as `compose.py --partitions`; needs the `lz4` command). It
 runs compose.py end to end with stand-in ARM ELF files for the programs and checks the image it writes into a
@@ -22,7 +23,7 @@ temporary directory (deleted afterwards). Never set it in public CI: the stock f
     CONTAINER=docker sh firmware/board/av100/test_main_sh.sh  # docker (GitHub-hosted runners)
 
 Four throwaway `busybox:1.37` containers run `test_main_inner.sh` (overlay/bin/main.sh: provisioning, crash-loop
-guard, safe mode, deep sleep fallback, GET_MAC, network handover, relay identity and address handling, log mirror),
+guard, safe mode, deep sleep fallback, ISP tuning file selection, GET_MAC, network handover, relay identity and address handling, log mirror),
 `test_card_inner.sh` (card/go.flash-app2.in and rescue/restore-stock.sh against a fake /proc/mtd and APP2 file),
 `test_rehearsal_inner.sh` (payload checks, boot reservations, storage failures and diagnostic numbering) and
 `test_ota_inner.sh` (overlay/usr/bin/openlsc-ota with real signatures). Each inner script first strips the container's

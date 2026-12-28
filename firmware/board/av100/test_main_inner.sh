@@ -64,6 +64,7 @@ printf '192.0.2.1\n42719\naic-x\nu\np' > /tmp/sdcard/openlsc/aic-mqtt.conf; chmo
 printf '#!/bin/sh\n: > /tmp/rescued\n' > /tmp/sdcard/openlsc/rescue.sh     # an allowed rescue script
 md5sum /tmp/sdcard/openlsc/rescue.sh | awk '{print $1"  test-rescue.sh"}' > /etc/openlsc/rescue.md5
 mkdir -p /etc/config/openlsc; printf 'x' > /etc/config/openlsc/tuya_user.db
+echo tuning-plain > /mnt/216-15fps-mo.conf; rm -f /tmp/sensor_isp.conf
 run
 # shellcheck disable=SC2034 # used by the expect checks
 A=/etc/config/openlsc
@@ -75,6 +76,7 @@ expect "card files renamed" '[ -f /tmp/sdcard/openlsc/wifi.env.imported ] && [ !
 expect "tuya db removed" '[ ! -f $A/tuya_user.db ]'
 expect "rescue ran" 'awk "/rescue: running/{f=1} END{exit !f}" /var/log/openlsc.log'
 expect "ak_rtsp launched" 'awk "/ak_rtsp launched/{f=1} END{exit !f}" /var/log/openlsc.log'
+expect "tuning file copied" '[ "$(cat /tmp/sensor_isp.conf 2>/dev/null)" = tuning-plain ]'
 expect "short-boot counter reset" '[ "$(cat $A/.short_boots)" = 0 ]'
 expect "no secret in the log" '! awk "/s3cr=t|p@ss/{f=1} END{exit !f}" /var/log/openlsc.log'
 expect "aic_mqtt is mode 0600 (ak_rtsp rejects anything else)" '[ "$(ls -l $A/aic_mqtt | cut -c1-10)" = "-rw-------" ]'
@@ -96,6 +98,32 @@ cleanup
 setup fail-once
 run
 expect "erase fallback" 'awk "/erasing mtdblock8/{e=1} /mounted after erase/{m=1} END{exit !(e&&m)}" /var/log/openlsc.log'
+cleanup
+
+# 1b. Stock 6.10.42 names the tuning file 216-15fps-mo_0702.conf: it must still become /tmp/sensor_isp.conf
+setup ok
+rm /mnt/216-15fps-mo.conf; echo tuning-0702 > /mnt/216-15fps-mo_0702.conf; rm -f /tmp/sensor_isp.conf
+run
+expect "suffixed tuning file copied" '[ "$(cat /tmp/sensor_isp.conf 2>/dev/null)" = tuning-0702 ]'
+cleanup
+
+# 1c. No tuning file, or more than one: the error is logged, ak_rtsp is not started and the heartbeat is not left on for
+#     ever (the same fallback sleep as safe mode: a short window here, then the 0x18 frame)
+setup ok
+rm -f /mnt/216-15fps-mo*.conf /tmp/sensor_isp.conf
+HOLD=2 WAIT=5 run
+expect "no tuning file: error logged" 'awk "/expected exactly one .*found 0: ak_rtsp not started/{f=1} END{exit !f}" /var/log/openlsc.log'
+expect "no tuning file: ak_rtsp not launched" '! awk "/ak_rtsp launched/{f=1} END{exit !f}" /var/log/openlsc.log && [ ! -f /tmp/sensor_isp.conf ]'
+expect "no tuning file: ends in a deep-sleep request" 'frame_ok && awk "/tuning file: deep sleep after/{f=1} END{exit !f}" /var/log/openlsc.log'
+cleanup
+setup ok
+rm -f /mnt/216-15fps-mo*.conf
+echo first > /mnt/216-15fps-mo.conf; echo second > /mnt/216-15fps-mo_0702.conf
+rm -f /tmp/sensor_isp.conf
+HOLD=2 WAIT=5 run
+expect "two tuning files: error logged" 'awk "/expected exactly one .*found 2: ak_rtsp not started/{f=1} END{exit !f}" /var/log/openlsc.log'
+expect "two tuning files: none is used" '! awk "/ak_rtsp launched/{f=1} END{exit !f}" /var/log/openlsc.log && [ ! -f /tmp/sensor_isp.conf ]'
+expect "two tuning files: ends in a deep-sleep request" 'frame_ok && awk "/tuning file: deep sleep after/{f=1} END{exit !f}" /var/log/openlsc.log'
 cleanup
 
 # 4. Safe mode after 4 short boots: no ak_rtsp; the 5th short boot retries

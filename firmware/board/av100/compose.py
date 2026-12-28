@@ -16,7 +16,7 @@ The kernel modules, app_fast, the ISP tuning file and the fast-start parameters 
 
 Inputs: the stock partitions come ONLY from --partitions, a directory with the owner's own backup of this camera
 (SPL.bin ... AK_CONFIG.bin, one file per partition, read from the camera's flash). Their SHA-256s are checked against
-the verified stock firmware below; nothing proprietary ships with OpenLSC. The OpenLSC programs default to their
+the verified stock firmware versions below (STOCK_VERSIONS); nothing proprietary ships with OpenLSC. The OpenLSC programs default to their
 build outputs in this repository (each can be given explicitly instead):
   firmware/core/ak_rtsp-av100          make -C firmware/core av100
   firmware/verify/openlsc-verify          make -C firmware/verify
@@ -24,14 +24,18 @@ build outputs in this repository (each can be given explicitly instead):
   dist/aux/hbfeed, dist/aux/osl        firmware/aux/build.sh
   dist/aux/fsck/fsck.{fat,exfat}       firmware/aux/fsck/build-fsck.sh (--fsck "" leaves them out)
 
-Outputs (default: build/av100/app2-candidate/, git-ignored; it holds proprietary stock files, never publish it):
-  APP2.bin        4,374,528-byte partition image for 0x3C4000
+Outputs (default: build/av100/app2-candidate/, git-ignored; it holds proprietary stock files, never publish it).
+Only a stock version whose image has run on hardware (STOCK_VERSIONS, "flash") gets the flash outputs; any other
+version gets the rehearsal card and MANIFEST.txt only:
+  card-rehearsal/ card contents for the rehearsal on a stock boot (no flash writes)
+  MANIFEST.txt    input and output hashes (and, with the flash outputs, the file changes and the size checks)
+  APP2.bin        4,374,528-byte partition image for 0x3C4000 (flash outputs only, like the rest of the list)
   CONFIG.bin      131,072 bytes of 0xFF for 0x3A4000 (mounts as an empty JFFS2; the stock Tuya data is in the backup)
   flash-full.bin  the stock 8 MiB dump with only APP2 and CONFIG replaced, plus layout.txt for flashrom
   ramfs/          the new initrd, unpacked as newc members (for review)
   card-flash/     card contents for the one-shot installer (test_shell/go, flash/, openlsc/)
-  card-rehearsal/ card contents for the rehearsal on a stock boot (no flash writes)
-  MANIFEST.txt    input and output hashes, the file changes and the size checks
+The rehearsal card of a flash version also carries the stock restore files (openlsc/app2-stock.bin and
+openlsc/rescue-restore-stock.sh); restore-stock.sh only knows that version, so no other version gets them.
 
 Writing any of this to the camera needs the owner's separate, explicit permission.
 """
@@ -51,12 +55,24 @@ REPO = HERE.parent.parent.parent  # firmware/board/av100 -> the repository root
 sys.path.insert(0, str(HERE))
 import app2  # noqa: E402
 
-STOCK = {  # partition SHA-256s of the verified stock firmware (docs/av100/hardware.md)
-    "APP2": "96b39688aae26ce9491e5c335c4feb7d9bac8fea37515c32ec1a0c9628a12a30",
-    "KERNEL": "1cb20d54433a3981af6bc036594b1d9fb77443bdff5d181c7e450a0766c37fce",
-    "SPL": "08d56d8a4e824881818a74f7304e7683d98a6c95ce84074624c328fa38deb9c4",
-    "DTB": "25daa93b1a984d8f1ef969a3744c2cb529444d3e73cd8243dd89645c26ac3ac8",
+# Partition SHA-256s of the known stock firmware, by etc/app_swver (docs/av100/hardware.md). All four must match one
+# entry. "flash" says whether the flash outputs (card-flash/, flash-full.bin) are produced: only for a version whose
+# image ran on hardware; the others get the rehearsal card only (no flash writes).
+STOCK_VERSIONS = {
+    "0x061033": {"flash": True, "sha": {
+        "APP2": "96b39688aae26ce9491e5c335c4feb7d9bac8fea37515c32ec1a0c9628a12a30",
+        "KERNEL": "1cb20d54433a3981af6bc036594b1d9fb77443bdff5d181c7e450a0766c37fce",
+        "SPL": "08d56d8a4e824881818a74f7304e7683d98a6c95ce84074624c328fa38deb9c4",
+        "DTB": "25daa93b1a984d8f1ef969a3744c2cb529444d3e73cd8243dd89645c26ac3ac8",
+    }},
+    "0x061042": {"flash": False, "sha": {  # one unit, issue #15
+        "APP2": "24fe1e4266da8095dd3dfa5e963dbffede20d063788e6d8a565e04acfdf40779",
+        "KERNEL": "74e2299281b6cf0f9de1f9e5b69d5fab0419e660d7dcde42ad52a4dcd4552dd8",
+        "SPL": "1bda753961abb49ba9bed9847e673dea3916f83a9ef8dd7af6f7d9ca8bc937ab",
+        "DTB": "f8f239dca8de3f9d0b84faab774ea3c23c6fb98d3a195f8bd4288ca632ed80fe",
+    }},
 }
+HASHED_PARTS = ("APP2", "KERNEL", "SPL", "DTB")   # the partitions STOCK_VERSIONS identifies a stock version by
 PARTS = [("SPL", 0x0, 0x10000), ("ENV", 0x10000, 0x1000), ("ENVBK", 0x11000, 0x1000), ("DTB", 0x12000, 0x10000),
          ("KERNEL", 0x22000, 0x35A000), ("ROOTFS", 0x37C000, 0x4000), ("FACTORY", 0x380000, 0x4000),
          ("PARAM", 0x384000, 0x20000), ("CONFIG", 0x3A4000, 0x20000), ("APP2", 0x3C4000, 0x42C000),
@@ -135,6 +151,18 @@ def lz4(args, data):
 
 
 # --- checks -------------------------------------------------------------------------------------------
+def stock_version(parts):
+    """The etc/app_swver key of STOCK_VERSIONS whose four SHA-256s all match the partitions, else SystemExit."""
+    hashes = {n: sha(parts[n]) for n in HASHED_PARTS}
+    for version, info in STOCK_VERSIONS.items():
+        if hashes == info["sha"]:
+            return version
+    bad = [n for n, h in hashes.items() if all(h != i["sha"][n] for i in STOCK_VERSIONS.values())]
+    if not bad:
+        raise SystemExit("the partitions come from different stock versions")
+    raise SystemExit(f"{bad[0]}.bin does not match any verified stock dump ({hashes[bad[0]][:12]}...)")
+
+
 def check_binary(path, what, limit):
     b = Path(path).read_bytes()
     # ELF32, little endian, ARM, executable, no PT_INTERP (static), no .symtab worth keeping (size limit)
@@ -218,9 +246,10 @@ def main():
     for n, (_, off, size) in zip(parts, PARTS):
         if len(parts[n]) != size:
             raise SystemExit(f"{n}.bin is {len(parts[n])} bytes, expected {size}")
-    for n, want in STOCK.items():
-        if sha(parts[n]) != want:
-            raise SystemExit(f"{n}.bin does not match the verified stock dump ({sha(parts[n])[:12]}...)")
+    version = stock_version(parts)
+    stock = STOCK_VERSIONS[version]["sha"]
+    # compose.py: only produces flash outputs (card-flash/, APP2.bin, CONFIG.bin, flash-full.bin) for versions that have run on hardware
+    flash_ok = STOCK_VERSIONS[version]["flash"]
     if b"AK3918AV100N_V1" not in parts["SPL"]:
         raise SystemExit("SPL lacks AK3918AV100N_V1: not this board")
     ak = check_binary(a.ak_rtsp, "ak_rtsp", 700_000)
@@ -239,8 +268,11 @@ def main():
     overlay = {str(p.relative_to(HERE / "overlay")): p.read_bytes()
                for p in sorted((HERE / "overlay").rglob("*")) if p.is_file()}
     main_sh = overlay["bin/main.sh"]
-    rescue = sorted((HERE / "rescue").glob("*.sh"))
-    allow = b"".join(b"%s  %s\n" % (hashlib.md5(p.read_bytes()).hexdigest().encode(), p.name.encode()) for p in rescue)
+    # restore-stock.sh only knows the version that has run on hardware: another version gets no restore script and an
+    # allowlist (never empty: the rehearsal's go refuses an empty payload) that matches nothing
+    rescue = sorted((HERE / "rescue").glob("*.sh")) if flash_ok else []
+    allow = b"".join(b"%s  %s\n" % (hashlib.md5(p.read_bytes()).hexdigest().encode(), p.name.encode()) for p in rescue) \
+        if flash_ok else b"# no rescue script is allowed for this stock version\n"
 
     stock_img = parts["APP2"]
     man, data = app2.parse(stock_img)
@@ -253,6 +285,9 @@ def main():
     hw = byname["etc/app_hwver"]["data"].strip()
     if hw != b"0x070000":
         raise SystemExit(f"etc/app_hwver is {hw!r}, expected 0x070000")
+    sw = byname["etc/app_swver"]["data"].strip().decode()
+    if sw != version:
+        raise SystemExit(f"etc/app_swver is {sw}, but the partitions are the verified stock {version}")
     missing = REMOVE - byname.keys()
     if missing:
         raise SystemExit(f"stock initrd lacks {sorted(missing)}")
@@ -298,7 +333,7 @@ def main():
         kept.append(entry(name, blob, mode, ino)); ino += 1; added.append(name)
     image_info = (f"LSC 3225730 openlsc AV100 image\nak_rtsp sha256 {sha(ak)}\nhbfeed sha256 {sha(hb)}\nosl sha256 {sha(osl)}\ncamera-relay sha256 {sha(relay)}\n"
                   + "".join(f"{n} sha256 {sha(b)}\n" for n, b, _ in keys + certs + npu_files + fsck_files) +
-                  f"main.sh sha256 {sha(main_sh)}\nbase APP2 sha256 {STOCK['APP2']}\n").encode()
+                  f"main.sh sha256 {sha(main_sh)}\nbase APP2 sha256 {stock['APP2']}\n").encode()
     kept.append(entry("etc/openlsc/image", image_info, 0o100644, ino)); added.append("etc/openlsc/image")
     new_cpio = newc_write(kept)
     if [e["name"] for e in newc_read(new_cpio)] != [e["name"] for e in kept]:
@@ -319,53 +354,9 @@ def main():
     if out.exists():
         shutil.rmtree(out)
     out.parent.mkdir(parents=True, exist_ok=True)
+    md5 = lambda b: hashlib.md5(b).hexdigest()
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         work = Path(tmp)
-        src = work / "src"
-        (src / "files").mkdir(parents=True)
-        for n, blob in files.items():
-            (src / "files" / n).write_bytes(new_lz4 if n == RAMFS else blob)
-        (src / "manifest.json").write_text(json.dumps(man))
-        img_path = work / "APP2.bin"
-        app2.pack(src, img_path)
-        img = img_path.read_bytes()
-        m2, d2 = app2.parse(img)
-        if app2.check(img, m2, d2) or len(img) != app2.PART_SIZE:
-            raise SystemExit("candidate APP2 failed its own verification")
-        if img[-app2.SIGN_TRAILER:].strip(b"\xff"):
-            raise SystemExit("candidate APP2 has content in the signature trailer area (last 4096 bytes)")
-        o2, end = app2.layout(m2, d2)
-        got = {e["name"]: img[o:o + e["size"]] for e, o in zip(m2["files"], o2) if o is not None}
-        if any(got[n] != (new_lz4 if n == RAMFS else files[n]) for n in files) or \
-           [(e["name"], e["type"]) for e in m2["files"]] != [(e["name"], e["type"]) for e in man["files"]] or \
-           m2["params"] != man["params"] or m2["rootfs_len"] != man["rootfs_len"]:
-            raise SystemExit("candidate APP2 does not unpack to the intended contents")
-        config = b"\xff" * 0x20000
-        full = bytearray()
-        for n, off, size in PARTS:
-            full += img if n == "APP2" else config if n == "CONFIG" else parts[n]
-        assert len(full) == 8 << 20
-        rdir = work / "ramfs"
-        for e in kept:
-            p = rdir / e["name"]
-            kind = e["mode"] >> 12
-            if kind == 0o4:
-                p.mkdir(parents=True, exist_ok=True)
-            elif kind == 0o12:
-                p.parent.mkdir(parents=True, exist_ok=True); p.symlink_to(e["data"].decode())
-            else:
-                p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(e["data"]); p.chmod(e["mode"] & 0o777 | 0o200)
-        (work / "CONFIG.bin").write_bytes(config)
-        md5 = lambda b: hashlib.md5(b).hexdigest()
-        # card-flash/: copy to the card root (installer as test_shell/go, images under flash/)
-        cf = work / "card-flash"
-        (cf / "test_shell").mkdir(parents=True); (cf / "flash").mkdir()
-        go = (HERE / "card/go.flash-app2.in").read_text()
-        go = go.replace("@STOCK_MD5@", md5(stock_img)).replace("@CAND_MD5@", md5(img)).replace("@HBFEED_MD5@", md5(hb))
-        (cf / "test_shell/go").write_text(go)
-        (cf / "flash/app2-candidate.bin").write_bytes(img)
-        (cf / "flash/app2-stock.bin").write_bytes(stock_img)
-        (cf / "flash/hbfeed").write_bytes(hb)
         # card-rehearsal/: the image's programs under rehearsal/, the rehearsal payload as test_shell/go
         cr = work / "card-rehearsal"
         (cr / "test_shell").mkdir(parents=True); (cr / "rehearsal").mkdir()
@@ -375,37 +366,92 @@ def main():
             (cr / "rehearsal" / n).write_bytes(b)
         (cr / "rehearsal/MD5SUMS").write_text("".join(f"{md5(b)} {n}\n" for n, b in rfiles.items()))
         (cr / "test_shell/go").write_text((HERE / "card/go.rehearsal.in").read_text().replace("@FILES@", " ".join(rfiles)))
-        for d in (cf, cr):
-            (d / "openlsc").mkdir()
-            for p in rescue:
-                (d / "openlsc" / ("rescue-" + p.name)).write_bytes(p.read_bytes())
-            (d / "openlsc/app2-stock.bin").write_bytes(stock_img)
-        (work / "flash-full.bin").write_bytes(bytes(full))
-        (work / "layout.txt").write_text("".join(f"{off:08x}:{off + size - 1:08x} {n}\n" for n, off, size in PARTS))
         removed = sorted(REMOVE)
-        lines_extra = [f"card-flash/test_shell/go: installer, stock md5 {md5(stock_img)}, candidate md5 {md5(img)}",
-                       "card-rehearsal/test_shell/go: rehearsal on a stock boot (no flash writes)"]
-        lines = [
-            "LSC 3225730 AV100 APP2 + CONFIG candidate (offline; not flashed)",
-            f"inputs: APP2 {STOCK['APP2']}  ak_rtsp {sha(ak)}  hbfeed {sha(hb)}  main.sh {sha(main_sh)}",
-            f"APP2.bin       {sha(img)}  used {end} of {app2.PART_SIZE} ({app2.PART_SIZE - app2.SIGN_TRAILER - end} free before the signature trailer)",
-            "signature: none (last 4096 bytes erased; sign with tools/release/sign_image.sh --board av100)",
-            f"CONFIG.bin     {sha(config)}  (blank JFFS2)",
-            f"flash-full.bin {sha(bytes(full))}  (stock with APP2 and CONFIG replaced; flashrom -l layout.txt -i APP2 -i CONFIG)",
-            f"initrd: cpio {len(new_cpio)} (stock {len(stock_cpio)}), lz4 {len(new_lz4)} (stock {len(stock_lz4)}), sha {sha(new_lz4)}",
-            f"secret scan: {len(secret_values(a.secrets))} value(s) checked, none present",
-            "removed: " + " ".join(removed),
-            "added: " + " ".join(added),
-            "replaced: " + " ".join(replaced),
-            "rescue allowlist:", allow.decode().rstrip(),
-        ] + lines_extra
+        if flash_ok:
+            src = work / "src"
+            (src / "files").mkdir(parents=True)
+            for n, blob in files.items():
+                (src / "files" / n).write_bytes(new_lz4 if n == RAMFS else blob)
+            (src / "manifest.json").write_text(json.dumps(man))
+            img_path = work / "APP2.bin"
+            app2.pack(src, img_path)
+            img = img_path.read_bytes()
+            m2, d2 = app2.parse(img)
+            if app2.check(img, m2, d2) or len(img) != app2.PART_SIZE:
+                raise SystemExit("candidate APP2 failed its own verification")
+            if img[-app2.SIGN_TRAILER:].strip(b"\xff"):
+                raise SystemExit("candidate APP2 has content in the signature trailer area (last 4096 bytes)")
+            o2, end = app2.layout(m2, d2)
+            got = {e["name"]: img[o:o + e["size"]] for e, o in zip(m2["files"], o2) if o is not None}
+            if any(got[n] != (new_lz4 if n == RAMFS else files[n]) for n in files) or \
+               [(e["name"], e["type"]) for e in m2["files"]] != [(e["name"], e["type"]) for e in man["files"]] or \
+               m2["params"] != man["params"] or m2["rootfs_len"] != man["rootfs_len"]:
+                raise SystemExit("candidate APP2 does not unpack to the intended contents")
+            config = b"\xff" * 0x20000
+            full = bytearray()
+            for n, off, size in PARTS:
+                full += img if n == "APP2" else config if n == "CONFIG" else parts[n]
+            assert len(full) == 8 << 20
+            rdir = work / "ramfs"
+            for e in kept:
+                p = rdir / e["name"]
+                kind = e["mode"] >> 12
+                if kind == 0o4:
+                    p.mkdir(parents=True, exist_ok=True)
+                elif kind == 0o12:
+                    p.parent.mkdir(parents=True, exist_ok=True); p.symlink_to(e["data"].decode())
+                else:
+                    p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(e["data"]); p.chmod(e["mode"] & 0o777 | 0o200)
+            (work / "CONFIG.bin").write_bytes(config)
+            # card-flash/: copy to the card root (installer as test_shell/go, images under flash/)
+            cf = work / "card-flash"
+            (cf / "test_shell").mkdir(parents=True); (cf / "flash").mkdir()
+            go = (HERE / "card/go.flash-app2.in").read_text()
+            go = go.replace("@STOCK_MD5@", md5(stock_img)).replace("@CAND_MD5@", md5(img)).replace("@HBFEED_MD5@", md5(hb))
+            (cf / "test_shell/go").write_text(go)
+            (cf / "flash/app2-candidate.bin").write_bytes(img)
+            (cf / "flash/app2-stock.bin").write_bytes(stock_img)
+            (cf / "flash/hbfeed").write_bytes(hb)
+            for d in (cf, cr):
+                (d / "openlsc").mkdir()
+                for p in rescue:
+                    (d / "openlsc" / ("rescue-" + p.name)).write_bytes(p.read_bytes())
+                (d / "openlsc/app2-stock.bin").write_bytes(stock_img)
+            (work / "flash-full.bin").write_bytes(bytes(full))
+            (work / "layout.txt").write_text("".join(f"{off:08x}:{off + size - 1:08x} {n}\n" for n, off, size in PARTS))
+            shutil.rmtree(src)
+            lines = [
+                "LSC 3225730 AV100 APP2 + CONFIG candidate (offline; not flashed)",
+                f"stock firmware {version}",
+                f"inputs: APP2 {stock['APP2']}  ak_rtsp {sha(ak)}  hbfeed {sha(hb)}  main.sh {sha(main_sh)}",
+                f"APP2.bin       {sha(img)}  used {end} of {app2.PART_SIZE} ({app2.PART_SIZE - app2.SIGN_TRAILER - end} free before the signature trailer)",
+                "signature: none (last 4096 bytes erased; sign with tools/release/sign_image.sh --board av100)",
+                f"CONFIG.bin     {sha(config)}  (blank JFFS2)",
+                f"flash-full.bin {sha(bytes(full))}  (stock with APP2 and CONFIG replaced; flashrom -l layout.txt -i APP2 -i CONFIG)",
+                f"initrd: cpio {len(new_cpio)} (stock {len(stock_cpio)}), lz4 {len(new_lz4)} (stock {len(stock_lz4)}), sha {sha(new_lz4)}",
+                f"secret scan: {len(secret_values(a.secrets))} value(s) checked, none present",
+                "removed: " + " ".join(removed),
+                "added: " + " ".join(added),
+                "replaced: " + " ".join(replaced),
+                "rescue allowlist:", allow.decode().rstrip(),
+                f"card-flash/test_shell/go: installer, stock md5 {md5(stock_img)}, candidate md5 {md5(img)}",
+                "card-rehearsal/test_shell/go: rehearsal on a stock boot (no flash writes)",
+            ]
+        else:
+            lines = [
+                "LSC 3225730 AV100 rehearsal card (offline; not flashed)",
+                f"stock firmware {version}: rehearsal only. No APP2.bin, CONFIG.bin, flash-full.bin or card-flash/ is written,",
+                "and no stock restore file is put on the card: no OpenLSC image has run on this version, and restore-stock.sh",
+                "only knows the version that has",
+                f"inputs: APP2 {stock['APP2']}  ak_rtsp {sha(ak)}  hbfeed {sha(hb)}  main.sh {sha(main_sh)}",
+                f"secret scan: {len(secret_values(a.secrets))} value(s) checked, none present",
+                "card-rehearsal/test_shell/go: rehearsal on a stock boot (no flash writes)",
+            ]
         (work / "MANIFEST.txt").write_text("\n".join(lines) + "\n")
-        shutil.rmtree(src)
         os.replace(work, out)
         os.chmod(out, 0o700)
     print("\n".join(lines))
     print(f"-> {out}")
-
 
 if __name__ == "__main__":
     main()

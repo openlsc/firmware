@@ -268,10 +268,12 @@ python3 firmware/board/av100/compose.py --partitions ~/openlsc-backup/solar-part
 ```
 
 `--partitions` is a directory with one file per partition (`SPL.bin` ... `AK_CONFIG.bin`) read from your camera's
-flash; their SHA-256s are checked against the one verified stock firmware. The output goes to
-`build/av100/app2-candidate/` (git-ignored): `APP2.bin`, `CONFIG.bin`, `flash-full.bin` for an SPI programmer, card
-contents for a one-shot flash (`card-flash/`) and a rehearsal (`card-rehearsal/`), and `MANIFEST.txt`. It holds
-proprietary stock files: never publish it. `--npu` adds person detection ([NPU](../av100/npu.md)). The header of
+flash; their SHA-256s are checked against the verified stock versions ([hardware.md](../av100/hardware.md#stock-software-versions)),
+and all four must belong to the same one. The output goes to `build/av100/app2-candidate/` (git-ignored): `APP2.bin`,
+`CONFIG.bin`, `flash-full.bin` for an SPI programmer, card contents for a one-shot flash (`card-flash/`) and a rehearsal
+(`card-rehearsal/`), and `MANIFEST.txt`. A version that is rehearsal only (6.10.42) gets `card-rehearsal/` and
+`MANIFEST.txt` and nothing else, and its card has no stock restore files. It holds proprietary stock files: never publish
+it. `--npu` adds person detection ([NPU](../av100/npu.md)). The header of
 `compose.py` lists every input and option; its tests are in
 [firmware/board/av100/TESTING.md](../../firmware/board/av100/TESTING.md). The image format is in
 [app2-format](../av100/app2-format.md).

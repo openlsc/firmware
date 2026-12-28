@@ -85,7 +85,8 @@ build reads them from the owner's own stock dump.
 5. Kill `app_fast` and wait until its encoder channel is gone from `/proc/venc/stat` (see
    [media.md](media.md#app_fast-and-the-stale-encoder)).
 6. Provision from the card's `openlsc/` directory: `wifi.env` (`SSID=`, `PASS=`), `mqtt.env` (`MQTT_HOST`,
-   `MQTT_PORT`, `MQTT_USER`, `MQTT_PASS`), `power.conf`, `ntp.conf`, `relay/` (`ca.pem`, `cert.pem`, `key.pem`,
+   `MQTT_PORT`, `MQTT_USER`, `MQTT_PASS`, optional `MQTT_BASE_TOPIC` independent of the login), `power.conf`,
+   `ntp.conf`, `relay/` (`ca.pem`, `cert.pem`, `key.pem`,
    optional `address` and `time-key`) and `aic-mqtt.conf`. Each file is parsed rather than sourced, imported once
    into CONFIG (mode 0600 for secrets), then renamed `*.imported` on the card. Write default power settings when
    none exist.

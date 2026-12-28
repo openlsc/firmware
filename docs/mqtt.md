@@ -28,7 +28,9 @@ password:
 
 - **With the installer card:** the MQTT fields of its page (indoor: also on a camera that already runs OpenLSC, where
   the card only writes settings). On the solar camera the card writes `openlsc/mqtt.env` (`MQTT_HOST`, `MQTT_PORT`,
-  `MQTT_USER`, `MQTT_PASS`), which the image imports at boot.
+  `MQTT_USER`, `MQTT_PASS`), which the image imports at boot. Optional `MQTT_BASE_TOPIC` sets the topic prefix
+  independently of the broker login; without it the prefix remains `MQTT_USER`. Use 1 to 64 letters, digits,
+  underscores, hyphens or slashes, with no leading, trailing or doubled slash.
 - **In a root shell on the indoor camera** (UART console), with `openlsc_mqtt.sh`. The password is
   read on the standard input, never from the command line:
 

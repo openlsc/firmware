@@ -38,7 +38,7 @@ nothing else (SETUP.txt and the manifest): no hook, no maintenance flag, no setu
 boots straight into the new image with CONFIG untouched. It is for a camera that already runs OpenLSC; it writes any
 indoor camera it is put in, like the restore card.
 
-| | Indoor (LSC 3215672.3 and .2, AV130) | Solar (LSC 3225730, AV100) |
+| | AV130 (indoor LSC 3215672.3 and .2; outdoor 2K LSC 3225728, untested) | Solar (LSC 3225730, AV100) |
 |---|---|---|
 | Stock hook | `_ht_ap_mode.conf` + `hostapd` (service.sh / wifi_driver.sh ap) | `test_shell/go` (check_test_shell.sh) |
 | Settings-only hook | the same, with `OPENLSC_MAINTENANCE` on the card | none yet: a running OpenLSC solar camera starts no card page (its main.sh imports the card's `openlsc/` files at boot) |

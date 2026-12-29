@@ -65,6 +65,9 @@ check "  facts: CARD=install, image, flash_tool, features, the test stock listed
 check "  image and flash_tool on the card, no solar hook" bash -c "cmp -s '$W/in/fw/ak_rtsp_firmware_20260101_000000.squashfs' '$W/i1/installer/payload/indoor/app.squashfs' && [ -f '$W/i1/installer/payload/indoor/flash_tool' ] && [ ! -e '$W/i1/test_shell' ]"
 check "  the stock APP itself is not on the card" bash -c "! find '$W/i1' -type f -exec cmp -s '$W/in/stock.bin' {} \\; -print | grep -q ."
 check "  SETUP.txt: no solar address" bash -c "! grep -q 'solar camera' '$W/i1/SETUP.txt'"
+outdoor=$(grep -vE '^(#|[a-z_]+=|$)' "$REPO/kit/models/lsc-outdoor-2k-ak3918.txt" | awk -F'|' '$9 != "-" { print $9 }')
+check "  no stock APP of the outdoor 2K (LSC 3225728) in it, but in a backup card" bash -c "
+    [ -n '$outdoor' ] && ! grep -q '$outdoor' '$F' && grep -q '^STOCK_$outdoor=LSC Smart Connect Outdoor 2K 3225728, 6.2023.79.159\$' '$W/b1/installer/payload/indoor/facts'"
 mkdir "$W/i2"
 if bc --dir "$W/i2" --indoor-only --indoor-stock "$W/in/other.bin" --indoor-build "$W/in/fw" --flash-tool "$W/in/flash_tool" "${COMMON[@]}" >"$W/i2.log" 2>&1; then ko "an unknown stock APP is refused"; else ok "an unknown stock APP is refused"; fi
 check "  message: not a known stock APP" grep -q 'not a known stock APP' "$W/i2.log"

@@ -75,6 +75,11 @@ assistant, which OpenLSC no longer has), never published; they are kept as histo
 - The indoor image build stopped with "sbin/service.sh is group/other-writable" on stock firmware that ships
   `service.sh` as mode 775 (LSC 3215672.3), and failed under a user umask of 002. The patched `service.sh` is now
   mode 755 and the build sets its own umask.
+- Solar camera: the restore script always expected stock 6.10.33, whatever stock APP2 the image was built from, so an
+  image built with changed stock hashes refused its owner's backup (issue #24). `compose.py` now makes the script for
+  the APP2 it is given, and stops when the image, the script and the backup on the cards do not belong together or when
+  the stock ISP tuning file is not the one `main.sh` uses. The solar installer card carries the script and the APP2 too.
+  Nothing changes for 6.10.33: same script, same image. **A camera flashed before this keeps its old allowlist.**
 
 ### Added
 

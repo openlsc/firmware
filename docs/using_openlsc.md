@@ -112,8 +112,8 @@ in a file only root can read (`/etc/config/openlsc/credentials`), which no servi
 - Indoor, over UART: `restore.sh` writes your stock APP back from the UART console
   ([restore](manual/flash-and-restore.md#5-restore)). It has never been rehearsed on a camera: no guarantee, see
   [risks](../README.md#risks).
-- Solar: `restore-stock.sh`, copied to the card as `openlsc/rescue.sh` with your stock APP2
-  ([SD rescue scripts](../firmware/board/av100/rescue/README.md)).
+- Solar: the restore script of the build you flashed, copied to the card as `openlsc/rescue.sh` with your stock APP2
+  ([steps](manual/flash-and-restore.md#solar-camera-back-to-the-stock-app2)).
 
 ## Remote access
 

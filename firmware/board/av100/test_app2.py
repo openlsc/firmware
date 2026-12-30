@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
-"""Tests for app2.py and compose.py. Run: python3 -m unittest -v test_app2
+"""Tests for app2.py, compose.py and rescue_binding.py. Run: python3 -m unittest -v test_app2
 
 All tests but one are synthetic (no stock content). ComposeStockTests runs compose.py end to end and needs the owner's
 own stock backup: set OPENLSC_AV100_PARTITIONS to the directory with SPL.bin ... AK_CONFIG.bin (as for compose.py
 --partitions); without it the test is skipped. It uses stand-in ARM ELF files for the programs, so no build is needed."""
+import contextlib
+import hashlib
+import importlib.util
+import io
 import os
+import random
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import app2
 import compose
+import rescue_binding
 
 LZ4_MAGIC = bytes.fromhex("02214c18")
 
@@ -211,6 +219,176 @@ class ComposeStockTests(unittest.TestCase):
             self.assertEqual(len((out / "flash-full.bin").read_bytes()), 8 << 20)
             go = (out / "card-flash/test_shell/go").read_text()
             self.assertNotIn("@", go.replace("$@", ""))
+
+
+def synthetic_stock(d, version, tuning=("216-15fps-mo.conf",)):
+    """A made-up stock backup compose.py accepts once compose.STOCK names it. Returns that STOCK."""
+    rnd = random.Random(version)
+    dirs = ["bin", "sbin", "usr", "usr/bin", "etc"] + sorted({os.path.dirname(str(p.relative_to(compose.HERE / "overlay")))
+            for p in (compose.HERE / "overlay").rglob("*") if p.is_file()})
+    ents = [compose.entry(n, b"", 0o40755, i + 1) for i, n in enumerate(dict.fromkeys(dirs))]
+    files = dict.fromkeys(sorted(compose.REMOVE), b"#!stock\n")
+    files.update({"bin/main.sh": b"stock main", "sbin/reboot": b"stock reboot", "etc/app_hwver": b"0x070000\n",
+                  "bin/app_media": rnd.randbytes(600_000)})       # room for what compose.py adds
+    ents += [compose.entry(n, b, 0o100755, 100 + i) for i, (n, b) in enumerate(files.items())]
+    ramfs = compose.lz4(["-l", "-c"], compose.newc_write(ents))
+    img = make_image([(n, "", b"T" * 1000) for n in tuning] + FILES[1:3] + [("ramfs4.cpio.lz4", "#", ramfs)])
+    d.mkdir()
+    for n, _, size in compose.PARTS:
+        blob = img if n == "APP2" else (b"AK3918AV100N_V1 " + version.encode() if n == "SPL" else n.encode()).ljust(size, b"\xff")
+        (d / f"{n}.bin").write_bytes(blob)
+    return {n: compose.sha((d / f"{n}.bin").read_bytes()) for n in ("APP2", "KERNEL", "SPL", "DTB")}
+
+
+def run_compose(t, parts, stock, out):
+    """compose.main() with stand-in programs, accepting the synthetic stock."""
+    argv = ["compose.py", "--partitions", str(parts), "--fsck", "", "--out", str(out)]
+    for opt, n in (("--ak-rtsp", "ak_rtsp"), ("--hbfeed", "hbfeed"), ("--osl", "osl"), ("--relay", "relay"), ("--verify", "verify")):
+        argv += [opt, str(fake_arm_elf(t / n))]
+    with mock.patch.object(compose, "STOCK", stock), mock.patch.object(sys, "argv", argv), \
+            contextlib.redirect_stdout(io.StringIO()):
+        compose.main()
+
+
+def md5(b):
+    return hashlib.md5(b).hexdigest()
+
+
+class RestoreScriptTests(unittest.TestCase):
+    def test_6_10_33_script_is_the_one_already_on_cameras(self):
+        # Images built before issue #24 allow exactly these bytes; a card made today must still work with them.
+        blob = rescue_binding.render("restore-stock.sh", (compose.HERE / "rescue/restore-stock.sh").read_bytes(),
+                                     "9be8aea4b368995c78a1b31ebd196dec")
+        self.assertEqual(md5(blob), "7131fded2a822ba4ca34beaccf46faa1")
+
+    def test_unknown_placeholder_refused(self):
+        with self.assertRaises(SystemExit):
+            rescue_binding.render("x.sh", b"A=@STOCK_MD5@ B=@OTHER@\n", "0" * 32)
+
+
+class TuningTests(unittest.TestCase):
+    MAIN = (compose.HERE / "overlay/bin/main.sh").read_bytes()
+
+    def refused(self, names, why, main=MAIN):
+        with self.assertRaises(SystemExit) as e:
+            compose.check_tuning(names, main)
+        self.assertIn(why, str(e.exception))
+
+    def test_the_one_main_sh_uses(self):
+        compose.check_tuning(["a.ko", "216-15fps-mo.conf", "app_fast"], self.MAIN)
+
+    def test_missing_several_or_renamed(self):
+        self.refused(["a.ko"], "0 ISP tuning files")
+        self.refused(["216-15fps-mo.conf", "216-15fps-mo_0702.conf"], "2 ISP tuning files")
+        self.refused(["216-15fps-mo.conf", "216-15fps-mo.conf"], "2 ISP tuning files")
+        self.refused(["216-15fps-mo_0702.conf"], "main.sh uses 216-15fps-mo.conf")
+        self.refused(["216-15fps-mo.conf"], "main.sh uses none", b"#!/bin/sh\n")
+
+
+@unittest.skipUnless(shutil.which("lz4"), "needs the lz4 command")
+class RescueBindingTests(unittest.TestCase):
+    """compose.py end to end on two made-up stock versions: the image, its restore script and the backup agree."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.t = Path(cls.tmp.name)
+        cls.stock, cls.md5 = {}, {}
+        for v in ("v1", "v2"):
+            cls.stock[v] = synthetic_stock(cls.t / v, v)
+            cls.md5[v] = md5((cls.t / v / "APP2.bin").read_bytes())
+            run_compose(cls.t, cls.t / v, cls.stock[v], cls.t / f"out-{v}")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_each_version_gets_its_own_restore_script(self):
+        self.assertNotEqual(self.md5["v1"], self.md5["v2"])
+        for v in ("v1", "v2"):
+            out = self.t / f"out-{v}"
+            allow = rescue_binding.image_file((out / "APP2.bin").read_bytes(), "etc/openlsc/rescue.md5").decode()
+            for card in ("card-flash", "card-rehearsal"):
+                script = (out / card / "openlsc/rescue-restore-stock.sh").read_bytes()
+                self.assertIn(b"\nSTOCK_MD5=" + self.md5[v].encode() + b"\n", script)
+                self.assertIn(f"{md5(script)}  restore-stock.sh\n", allow)
+                self.assertEqual(md5((out / card / "openlsc/app2-stock.bin").read_bytes()), self.md5[v])
+
+    def card(self, name="card-flash"):
+        d = Path(tempfile.mkdtemp(dir=self.t)) / name
+        shutil.copytree(self.t / "out-v1" / name, d)
+        return d
+
+    def test_every_mismatch_is_refused(self):
+        img = (self.t / "out-v1/APP2.bin").read_bytes()
+        other = self.t / "out-v2"
+        rescue_binding.check_card(img, self.card(), self.md5["v1"])
+        for card, name, blob, why in (
+                ("card-flash", "openlsc/rescue-restore-stock.sh", None, "rescue scripts are not the ones"),
+                ("card-flash", "openlsc/rescue-restore-stock.sh", (other / "card-flash/openlsc/rescue-restore-stock.sh").read_bytes(), "rescue scripts are not the ones"),
+                ("card-flash", "openlsc/rescue-extra.sh", b"#!/bin/sh\n", "rescue scripts are not the ones"),
+                ("card-flash", "openlsc/app2-stock.bin", (other / "card-flash/openlsc/app2-stock.bin").read_bytes(), "openlsc/app2-stock.bin is another file"),
+                ("card-flash", "openlsc/app2-stock.bin", None, "is missing"),
+                ("card-flash", "flash/app2-stock.bin", b"x", "flash/app2-stock.bin is another file"),
+                ("card-flash", "flash/app2-candidate.bin", (other / "APP2.bin").read_bytes(), "is another image"),
+                ("card-flash", "test_shell/go", (other / "card-flash/test_shell/go").read_bytes(), "made for another stock APP2"),
+                ("card-rehearsal", "rehearsal/rescue.md5", b"", "allowlist is not the image's")):
+            with self.subTest(name=name, why=why):
+                d = self.card(card)
+                (d / name).unlink(missing_ok=True) if blob is None else (d / name).write_bytes(blob)
+                with self.assertRaises(SystemExit) as e:
+                    rescue_binding.check_card(img, d, self.md5["v1"])
+                self.assertIn(why, str(e.exception))
+        with self.assertRaises(SystemExit) as e:      # a consistent card, but for another camera's backup
+            rescue_binding.check_card((other / "APP2.bin").read_bytes(), other / "card-flash", self.md5["v1"])
+        self.assertIn("made for another stock APP2", str(e.exception))
+        with self.assertRaises(SystemExit) as e:      # no allowlist: the stock image itself
+            rescue_binding.check_card((self.t / "v1/APP2.bin").read_bytes(), self.card(), self.md5["v1"])
+        self.assertIn("no etc/openlsc/rescue.md5", str(e.exception))
+
+    def test_compose_writes_nothing_when_the_chain_does_not_hold(self):
+        # what issue #24 was: a restore script that only knows another stock APP2
+        out = self.t / "out-bad"
+        with mock.patch.object(compose, "render", lambda n, b, m: rescue_binding.render(n, b, "9be8aea4b368995c78a1b31ebd196dec")):
+            with self.assertRaises(SystemExit) as e:
+                run_compose(self.t, self.t / "v1", self.stock["v1"], out)
+        self.assertIn("restore-stock.sh is made for another stock APP2", str(e.exception))
+        self.assertFalse(out.exists())
+
+    def test_compose_refuses_a_renamed_tuning_file_and_unknown_stock(self):
+        stock = synthetic_stock(self.t / "v3", "v3", tuning=("216-15fps-mo_0702.conf",))
+        for accept, why in ((stock, "main.sh uses 216-15fps-mo.conf"), (self.stock["v1"], "does not match the verified stock dump")):
+            with self.assertRaises(SystemExit) as e:
+                run_compose(self.t, self.t / "v3", accept, self.t / "out-v3")
+            self.assertIn(why, str(e.exception))
+            self.assertFalse((self.t / "out-v3").exists())
+
+    def installer_card(self, build):
+        spec = importlib.util.spec_from_file_location("build_card", compose.REPO / "installer/build-card.py")
+        bc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bc)
+        st = Path(tempfile.mkdtemp(dir=self.t))
+        for d in ("test_shell", "installer/bin", "installer/payload/solar"):
+            (st / d).mkdir(parents=True)
+        args = types.SimpleNamespace(solar_build=build, hbfeed=self.t / "hbfeed", osl=self.t / "osl")
+        with mock.patch.object(bc, "SOLAR_STOCK_APP2_MD5", self.md5["v1"]):
+            bc.stage_solar(args, st, st / "installer")
+        return st
+
+    def test_installer_card_carries_the_way_back(self):
+        st = self.installer_card(self.t / "out-v1")
+        rescue_binding.check_card((self.t / "out-v1/APP2.bin").read_bytes(), st, self.md5["v1"])
+        self.assertFalse((st / "openlsc/rescue.sh").exists())       # inert until the owner copies it
+        with self.assertRaises(SystemExit):
+            self.installer_card(self.t / "out-v2")                  # not the known stock
+        bad = self.card()
+        (bad / "openlsc/rescue-restore-stock.sh").write_bytes(b"STOCK_MD5=" + self.md5["v1"].encode() + b"\n")
+        with self.assertRaises(SystemExit) as e:
+            self.installer_card(self.solar_build(bad))
+        self.assertIn("rescue scripts are not the ones", str(e.exception))
+
+    @staticmethod
+    def solar_build(card):
+        return card.parent                                          # card() keeps the name card-flash
 
 
 class OtaPubTests(unittest.TestCase):

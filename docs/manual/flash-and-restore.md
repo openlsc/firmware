@@ -95,6 +95,11 @@ The solar camera (LSC 3225730) is flashed by the installer card, or by the one-s
 `build/av100/app2-candidate/card-flash/` (`test_shell/go`: on a stock camera, APP2 written, read back and compared, stock written back on a mismatch); see
 [app2-format](../av100/app2-format.md). A camera that runs OpenLSC takes the signed network update.
 
+**Solar camera: only stock 6.10.33 can be flashed.** Do not change the stock hashes in `compose.py` or
+`installer/build-card.py` to flash another version: the camera can end up without a picture and refuse its own backup
+([issue #24](https://github.com/openlsc/firmware/issues/24)). Copy `card-flash/openlsc/` somewhere safe before you
+flash: it holds the way back to stock that belongs to this image.
+
 ### UART route
 
 Get a root shell over the **UART console** with the `init=/bin/sh` boot
@@ -366,10 +371,27 @@ when the new image does not verify during an install.
 
 ### Solar camera: back to the stock APP2
 
-`firmware/board/av100/rescue/restore-stock.sh`, copied to the card as `openlsc/rescue.sh` together with your stock
-APP2 as `openlsc/app2-stock.bin`, writes the stock APP2 back at the next boot, verifies it and reboots into stock
-([SD rescue scripts](../../firmware/board/av100/rescue/README.md)). It works in the image's safe mode and needs no
-network.
+Every build has its own restore script, made for the stock APP2 the image was built from. The installer card and
+`compose.py`'s two cards carry both files in `openlsc/`:
+
+1. Take `rescue-restore-stock.sh` and `app2-stock.bin` from the `openlsc/` of the card or build you flashed.
+2. Put them in `openlsc/` on a FAT32 card, the script renamed to `rescue.sh`. Do not edit it.
+3. Insert the card and power the camera on. The script writes the stock APP2 back, reads it back, tries once more if it
+   differs, and reboots into stock. The log is `openlsc/restore-stock.log`.
+
+It works in the image's safe mode and needs no network. The camera runs the script only if the installed image lists
+its checksum, and the script writes only the APP2 it was made for
+([SD rescue scripts](../../firmware/board/av100/rescue/README.md)). The copy in the source tree
+(`firmware/board/av100/rescue/restore-stock.sh`) is a template and restores nothing.
+
+**Cameras flashed before this was fixed** ([issue #24](https://github.com/openlsc/firmware/issues/24)):
+
+- Built from stock 6.10.33: nothing changes. The script a build makes today is the same file, so the steps above work.
+- Built from another stock version by changing the hashes: the installed image allows only the 6.10.33 script, which
+  refuses your backup. A new build cannot change that list from the card. If the camera is on your network and the
+  image was built with your own key (`--ota-pub`), a signed network update can replace the image. Otherwise the way back
+  is a programmer clipped to the flash chip. Keep your backup, write nothing else, and do not use another camera's APP2
+  or the indoor camera's restore card.
 
 ### Back to full stock
 

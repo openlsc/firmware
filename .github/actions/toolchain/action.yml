@@ -41,4 +41,4 @@ runs:
         sudo apt-get update -qq
         sudo apt-get install -y -qq --no-install-recommends \
           squashfs-tools parted dosfstools fdisk util-linux gdb-multiarch qemu-user libxml2-utils ffmpeg \
-          binutils file bzip2 xz-utils openssl openssh-client python3 make
+          binutils file bzip2 xz-utils lz4 openssl openssh-client python3 make

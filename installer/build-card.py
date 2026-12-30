@@ -58,6 +58,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 INDOOR = REPO / "firmware/board/av130"
+sys.path.insert(0, str(REPO / "firmware/board/av100"))
+from rescue_binding import check_card  # noqa: E402
 
 # The model registry; OPENLSC_TEST_MODELS_DIR is for tests only (tests/installer_card_test.sh).
 MODELS = Path(os.environ.get("OPENLSC_TEST_MODELS_DIR") or REPO / "kit/models")
@@ -169,13 +171,19 @@ def stage_indoor_install(args, inst):
 
 def stage_solar(args, st, inst):
     shutil.copyfile(HERE / "card/test_shell/go", st / "test_shell/go")
-    flash = Path(args.solar_build) / "card-flash/flash"
+    build = Path(args.solar_build) / "card-flash"
+    flash = build / "flash"
     cand = need(flash / "app2-candidate.bin", "APP2 candidate (compose.py; --indoor-only builds a card without it)")
     stock2 = need(flash / "app2-stock.bin", "stock APP2")
     if md5(stock2) != SOLAR_STOCK_APP2_MD5:
         sys.exit(f"{stock2} is not the known stock APP2")
     shutil.copyfile(cand, inst / "payload/solar/app2-candidate.img")
     shutil.copyfile(stock2, inst / "payload/solar/app2-stock.img")
+    # The way back to stock, inert until the owner copies the script to openlsc/rescue.sh.
+    (st / "openlsc").mkdir()
+    for src in [*sorted((build / "openlsc").glob("rescue-*.sh")), need(build / "openlsc/app2-stock.bin", "stock APP2 for the way back")]:
+        shutil.copyfile(src, st / "openlsc" / src.name)
+    check_card(cand.read_bytes(), st, SOLAR_STOCK_APP2_MD5)
     for name, src in (("hbfeed", Path(args.hbfeed)), ("osl", Path(args.osl))):
         shutil.copyfile(need(src, f"{name} (firmware/aux/build.sh)"), inst / "bin" / name)
     (inst / "payload/solar/facts").write_text(

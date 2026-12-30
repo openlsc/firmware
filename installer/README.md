@@ -96,7 +96,10 @@ repository's build outputs: the indoor image from `firmware/board/av130/build_fi
 the solar image from `firmware/board/av100/compose.py` (`build/av100/app2-candidate/`) and `dist/aux/{hbfeed,osl}`
 from `firmware/aux/build.sh`. Stock firmware is never part of this repository: `--indoor-stock` is the APP partition
 (mtd7) from the owner's own flash backup, and the solar stock APP2 comes from the owner's backup through compose.py.
-Every input is checked against pinned digests.
+Every input is checked against pinned digests. The solar part also carries the way back to stock in `openlsc/`
+(`rescue-restore-stock.sh` and `app2-stock.bin`, unused until the script is copied to `openlsc/rescue.sh`), and
+`build-card.py` refuses a solar build whose image, restore script and stock APP2 do not belong together
+([restore](../docs/manual/flash-and-restore.md#solar-camera-back-to-the-stock-app2)).
 
 ## Layout
 

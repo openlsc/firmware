@@ -41,7 +41,7 @@ typedef struct {
 #ifdef AK_BOARD_AV100
 #define SENSOR_MODULES "" /* one sensor, no detection */
 #else
-#define SENSOR_MODULES "sensor_gc20c3"
+#define SENSOR_MODULES "sensor_gc20c3 sensor_sc3332"
 #endif
 
 #ifndef SENSOR_MODULES_PATH /* tests point it elsewhere */

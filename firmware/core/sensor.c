@@ -21,12 +21,22 @@ static const sensor_profile_t g_sensors[] = {
 /* LSC 3215672 indoor: GC20C3, 1920x1080 MIPI. Timing from the stock capture: day {15, 2284, 8, 15}, night
  * {10, 3426, 8, 10}; VTS = 34260 / fps, and 20 and 25 fps were checked on a camera (exactly that rate over RTSP, no
  * encoder error); 30 fps (VTS 1142) was dark and grainy, so it is not offered. hw_exp tops out at 16384 by day: the
- * trigger is 95 % of it. VBR+ 1536 kbit/s is the stock _ht_hw_settings.ini value. */
+ * trigger is 95 % of it. VBR+ 1536 kbit/s is the stock _ht_hw_settings.ini value.
+ *
+ * LSC 3225728 outdoor 2K: SC3332, 2304x1296 MIPI, mounted upside down. Values measured by marcinjuzwiak-code on one
+ * camera (openlsc/firmware#2 and #3). Stock capture: day {15, 2266, 12, 15}, night {10, 3400, 4, 10}, VTS = 34000 / fps,
+ * level 4.0 (below what H.264 asks for this size, but what stock sends), VBR+ 1536 kbit/s. hw_exp tops out at 8192 at
+ * 15 fps, so the trigger is 7900. 10 fps by day was not captured: it takes the VTS of the night and the third word of
+ * the day. 20 and 25 fps were not checked, so they are not offered. */
 static const sensor_profile_t g_sensors[] = {
     { .name = "GC20C3", .module = "sensor_gc20c3", .width = 1920, .height = 1080, .h264_level = 40,
       .main_block_num = 4, .kbps_default = 1536, .night_trigger_hw_exp = 15500, .upside_down = 0,
       .day = { { 15, 2284, 8 }, { 10, 3426, 8 }, { 20, 1713, 8 }, { 25, 1370, 8 } },
       .night = { 10, 3426, 8 } },
+    { .name = "SC3332", .module = "sensor_sc3332", .width = 2304, .height = 1296, .h264_level = 40,
+      .main_block_num = 4, .kbps_default = 1536, .night_trigger_hw_exp = 7900, .upside_down = 1,
+      .day = { { 15, 2266, 12 }, { 10, 3400, 12 } },
+      .night = { 10, 3400, 4 } },
 };
 #endif
 #define N_SENSORS (sizeof(g_sensors) / sizeof(g_sensors[0]))

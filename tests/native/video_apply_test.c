@@ -13,6 +13,7 @@
 #include "ak_rtsp.h"
 #include "ae.h"
 #include "isp.h"
+#include "sensor.h"
 #include "venc.h"
 #ifndef NO_VIDEO_CFG
 #include "video_cfg.h"
@@ -61,8 +62,11 @@ int ioctl(int fd, unsigned long req, ...)
     return 0;
 }
 
-int main(void)
+/* With an argument, the sensor is detected from SENSOR_MODULES_PATH first; without, it is the board default. */
+int main(int argc, char **argv)
 {
+    (void)argv;
+    if (argc > 1 && sensor_detect() != 0) return 1;
 #ifndef NO_VIDEO_CFG
     video_cfg_load();
 #endif

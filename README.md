@@ -18,6 +18,7 @@ No cloud, no account, no vendor app: the camera streams, records and is configur
 |---|---|---|---|
 | LSC Smart Indoor 1080p | 3215672.3 | Anyka AK3918AV130 | firmware runs on two units |
 | LSC Smart Indoor 1080p | 3215672.2 | Anyka AK3918AV130 | same hardware family, first install pending |
+| LSC Smart Connect Outdoor 2K | 3225728 | Anyka AK3918AV130 | supported in the code, not tested with OpenLSC yet |
 | LSC Solar/battery outdoor PTZ | 3225730 | Anyka AK3918AV100 + AIC8800MC | firmware runs on one unit |
 
 Other LSC/Anyka models can be added: see [CONTRIBUTING](CONTRIBUTING.md).

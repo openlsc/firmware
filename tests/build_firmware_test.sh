@@ -209,6 +209,12 @@ if (cd "$WORK" && env APP_EXTRACTED="$WORK/other" FW_DIR="$WORK/o5s2" bash "$BUI
     ko "an unknown sensor driver refused, even with --i-understand-untested"
 else ok "an unknown sensor driver refused, even with --i-understand-untested"; fi
 check "  message names the sensor and the known ones" grep -q 'image sensor (sensor_ov9999) is not supported by this ak_rtsp (it knows: sensor_gc20c3)' "$WORK/o5s2.log"
+mv "$WORK/other/modules/sensor_ov9999.ko" "$WORK/other/modules/sensor_sc3332.ko"
+mkdir -p "$WORK/stub2"
+printf '#!/bin/sh\n# OPENLSC_SENSORS=sensor_gc20c3 sensor_sc3332\necho stub ak_rtsp\n' >"$WORK/stub2/ak_rtsp"
+chmod 755 "$WORK/stub2/ak_rtsp"
+check "a second sensor of the list accepted" with_app "$WORK/other" "$WORK/o5s5" AK_RTSP_BIN="$WORK/stub2/ak_rtsp"
+check "  the report names it" grep -q '^image sensor: *sensor_sc3332 (supported)' "$WORK/o5s5/build_report.txt"
 if with_app "$FIXTURE" "$WORK/o5s3" AK_RTSP_BIN="$WORK/stub/flash_tool"; then ko "an ak_rtsp without the sensor list refused"; else ok "an ak_rtsp without the sensor list refused"; fi
 cp "$FIXTURE/modules/sensor_gc20c3.ko" "$WORK/other/modules/"
 if with_app "$WORK/other" "$WORK/o5s4"; then ko "two sensor drivers refused"; else ok "two sensor drivers refused"; fi

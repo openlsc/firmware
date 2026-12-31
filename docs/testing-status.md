@@ -31,6 +31,9 @@ server pulling RTSP.
   seen at 40 hours of uptime, 27 MB free). No dedicated soak with measurements (RSS, descriptors, threads) was run on an
   OpenLSC image; the maintainer judged the long runs sufficient (2026-12-10).
 
+The outdoor 2K (LSC Smart Connect Outdoor 2K, `3225728`) shares the indoor camera's image. Its sensor profile (SC3332) has
+host tests only (`sensor_test.sh`, `video_apply_test.sh`); nothing in the matrix below was run on it.
+
 ## Matrix
 
 | Feature | Host tests | Hardware | Notes |

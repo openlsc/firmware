@@ -8,6 +8,9 @@ assistant, which OpenLSC no longer has), never published; they are kept as histo
 
 ### Added
 
+- LSC Smart Connect Outdoor 2K (article `3225728`, AK3918AV130 with an SC3332 sensor, 2304x1296): a sensor profile and the
+  model file `kit/models/lsc-outdoor-2k-ak3918.txt`, from the values marcinjuzwiak-code measured and shared in #2 and #3.
+  **Untested with this version**, so the build asks for `--i-understand-untested`. 10 and 15 fps only.
 - Kit signing: `tools/release/sign_kit.sh` signs a kit's `SHA256SUMS` with the project's kit key and checks the result.
   `kit/verify_kit.sh` trusts `keys/allowed_signers` when no `--allowed-signers` is given. The kit key is separate from
   the image key ([keys/README.md](keys/README.md)). Its fingerprints are also published outside the repository, at

@@ -34,6 +34,7 @@ not expected to work.
 |---|---|---|---|
 | validated | LSC Smart Indoor 1080p (sold at Action) | `3215672.3`, SI `D26228` | 2 units tested, see below |
 | untested | LSC Smart Indoor 1080p (sold at Action) | `3215672.2`, SI `B26101` / `C26101` | The upstream project ran its `ak_rtsp` on a unit of this model. The installer card knows its stock APP and its access point ran on one; an OpenLSC image was never run on it |
+| untested | LSC Smart Connect Outdoor 2K (sold at Action) | `3225728`, SI `F26320` | AK3918AV130 like the indoor camera, with a SmartSens SC3332 (2304x1296). Its owner ran a port of an earlier version on one unit ([#2](https://github.com/openlsc/firmware/issues/2)); this version was never run on it. 10 and 15 fps only |
 | runs on one unit | LSC Solar/battery outdoor PTZ | `3225730` | Anyka AK3918AV100 with an AIC8800MC supervisor; see [solar camera](av100/README.md) |
 | not supported | Other Anyka or Tuya cameras | any | `ak_rtsp` supports only the two boards above. Older rectangular boards (AK3918EV200, GK7102) use other register maps and layouts. The image build refuses a different flash layout |
 
@@ -62,8 +63,9 @@ OpenLSC is built for one hardware design, so "same model" means all of these mat
 ## Model ids
 
 Every camera model has a short, stable **model id**, the name of its file in
-[`kit/models/`](../kit/models/) (`<model-id>.txt`). The only one today is
-**`lsc-indoor-1080p-ak3918`** (LSC Smart Indoor 1080p, article `3215672.3`, Anyka AK3918AV130). The rule: lowercase
+[`kit/models/`](../kit/models/) (`<model-id>.txt`). Today there are two:
+**`lsc-indoor-1080p-ak3918`** (LSC Smart Indoor 1080p, article `3215672.3`) and **`lsc-outdoor-2k-ak3918`** (LSC Smart
+Connect Outdoor 2K, article `3225728`, untested), both Anyka AK3918AV130. The rule: lowercase
 `a-z`, `0-9` and `-`, 3 to 40 characters, of the shape `<brand>-<form>-<resolution>-<soc>`. The id never changes once a
 release carries it: it is part of the kit file name (`openlsc-kit-<model-id>-X.Y.Z.tar.xz`) and of the kit itself
 (`model=<model-id>` in its `MANIFEST.txt`). The same hardware sold under another article number keeps its id; a different

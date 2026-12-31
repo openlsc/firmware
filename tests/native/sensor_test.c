@@ -98,7 +98,29 @@ static void test_board(void)
     modules("ak_venc_bridge 16384 0 - Live 0xbf0a0000\nsensor_gc20c3 20480 0 - Live 0xbf000000\nak_isp 1 0 - Live 0\n");
     CHECK(sensor_detect() == 0 && !strcmp(sensor()->name, "GC20C3"), "sensor_gc20c3 loaded: GC20C3");
 
+    /* LSC 3225728 (openlsc/firmware#2, #3) */
     sensor_reset_for_test();
+    modules("ak_isp 1 0 - Live 0\nsensor_sc3332 20480 0 - Live 0xbf000000\n");
+    CHECK(sensor_detect() == 0 && !strcmp(sensor()->name, "SC3332"), "sensor_sc3332 loaded: SC3332");
+    CHECK(sensor()->width == 2304 && sensor()->height == 1296 && sensor()->h264_level == 40 && sensor()->main_block_num == 4,
+          "SC3332: 2304x1296, level 4.0, 4 blocks");
+    CHECK(sensor_frame_bytes() == 4478976 && sensor_frame_buf_size() == 4481024, "SC3332: frame 4478976, buffer 4481024");
+    CHECK(sensor()->kbps_default == 1536 && sensor()->night_trigger_hw_exp == 7900 && sensor()->upside_down,
+          "SC3332: 1536 kbit/s, trigger 7900, upside down");
+    d15 = sensor_day_timing(15);
+    d10 = sensor_day_timing(10);
+    CHECK(d15 && d15->vts == 2266 && d15->arg == 12 && d10 && d10->vts == 3400 && d10->arg == 12,
+          "SC3332 day timings: 34000 / fps, third word 12");
+    CHECK(video_cfg_fps_ok(10) && video_cfg_fps_ok(15) && !video_cfg_fps_ok(20) && !video_cfg_fps_ok(25),
+          "SC3332: 10 and 15 fps only");
+    CHECK(sensor()->night.fps == 10 && sensor()->night.vts == 3400 && sensor()->night.arg == 4, "SC3332 night {10, 3400, 4}");
+    video_cfg_t c;
+    video_cfg_defaults(&c);
+    CHECK(c.flip == 1 && c.mirror == 1 && c.bitrate == 1536 && c.fps == 15, "SC3332: turned by 180 degrees by default");
+
+    sensor_reset_for_test();
+    video_cfg_defaults(&c);
+    CHECK(c.flip == 0 && c.mirror == 0 && video_cfg_fps_ok(25), "GC20C3 again: not turned, 25 fps allowed");
     modules("ak_isp 1 0 - Live 0\nsensor_ov9999 20480 0 - Live 0xbf000000\n");
     CHECK(sensor_detect() == -1 && !strcmp(sensor()->name, "GC20C3"), "an unknown sensor module: refused, board default kept");
     modules("ak_isp 1 0 - Live 0\n");

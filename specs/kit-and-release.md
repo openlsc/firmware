@@ -106,7 +106,8 @@ trusted.
 Each camera model has a file `kit/models/<model-id>.txt` (the registry; the old single file
 `supported_hardware.txt` is now the entry of the kit's model, shipped inside the kit under that name). The **model id** is
 the file name: lowercase `a-z`, `0-9` and single `-`, 3 to 40 characters, of the shape `<brand>-<form>-<resolution>-<soc>`
-(today `lsc-indoor-1080p-ak3918`: LSC Smart Indoor 1080p, article `3215672.3`, Anyka AK3918AV130). It is stable for ever (it
+(today `lsc-indoor-1080p-ak3918`: LSC Smart Indoor 1080p, article `3215672.3`, and `lsc-outdoor-2k-ak3918`: LSC Smart
+Connect Outdoor 2K, article `3225728`, both Anyka AK3918AV130). It is stable for ever (it
 is in the asset names and in every kit); a different board, SoC, partition table or stock firmware family gets a new id, the
 same hardware under another article number keeps its id.
 

@@ -114,7 +114,8 @@ binaries are static ARM, no links into removed files, newc and LZ4 round trips, 
 (compressed and uncompressed), no secret values anywhere in the image, exactly one ISP tuning file under the name
 `main.sh` uses, and that the result unpacks to exactly the intended files with stock types, parameters and `S` value.
 `rescue_binding.py` then reads the image and both cards back: the allowlist, the restore script, the stock APP2 on the
-card and the one-shot installer must all belong to the APP2 the image was built from. `firmware/board/av100/test_app2.py` runs synthetic
+card and the one-shot installer must all belong to the APP2 the image was built from. `own_risk_card.py` checks an image
+the owner wants to flash from a card: the APP2 format, the initrd, and that it was built from the owner's backup. `firmware/board/av100/test_app2.py` runs synthetic
 format tests. `firmware/board/av100/test_main_sh.sh` runs `main.sh` under BusyBox ash in a container with
 hardware stubs, covering provisioning, the rescue guard, the restore to stock, the erase fallback, safe mode, the fallback sleep and the
 counter.

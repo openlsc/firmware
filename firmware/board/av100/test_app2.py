@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for app2.py, compose.py and rescue_binding.py. Run: python3 -m unittest -v test_app2
+"""Tests for app2.py, compose.py, rescue_binding.py and own_risk_card.py. Run: python3 -m unittest -v test_app2
 
 All tests but one are synthetic (no stock content). ComposeStockTests runs compose.py end to end and needs the owner's
 own stock backup: set OPENLSC_AV100_PARTITIONS to the directory with SPL.bin ... AK_CONFIG.bin (as for compose.py
@@ -22,6 +22,7 @@ from unittest import mock
 
 import app2
 import compose
+import own_risk_card
 import rescue_binding
 
 LZ4_MAGIC = bytes.fromhex("02214c18")
@@ -235,7 +236,8 @@ def synthetic_stock(d, version, tuning=("216-15fps-mo.conf",)):
     img = make_image([(n, "", b"T" * 1000) for n in tuning] + FILES[1:3] + [("ramfs4.cpio.lz4", "#", ramfs)])
     d.mkdir()
     for n, _, size in compose.PARTS:
-        blob = img if n == "APP2" else (b"AK3918AV100N_V1 " + version.encode() if n == "SPL" else n.encode()).ljust(size, b"\xff")
+        start = {"SPL": b"AK3918AV100N_V1 ", "KERNEL": b"\x27\x05\x19\x56", "DTB": b"\xd0\x0d\xfe\xed"}.get(n, b"")
+        blob = img if n == "APP2" else (start + n.encode() + version.encode()).ljust(size, b"\xff")
         (d / f"{n}.bin").write_bytes(blob)
     return {n: compose.sha((d / f"{n}.bin").read_bytes()) for n in ("APP2", "KERNEL", "SPL", "DTB")}
 
@@ -260,6 +262,11 @@ class RestoreScriptTests(unittest.TestCase):
         blob = rescue_binding.render("restore-stock.sh", (compose.HERE / "rescue/restore-stock.sh").read_bytes(),
                                      "9be8aea4b368995c78a1b31ebd196dec")
         self.assertEqual(md5(blob), "7131fded2a822ba4ca34beaccf46faa1")
+
+    def test_own_risk_script_is_unchanged(self):
+        # Every image allows these bytes. After a change, cameras in use refuse a card made from this checkout, and
+        # own_risk_card.py needs --build to make one: change this MD5 only when the script had to change.
+        self.assertEqual(md5((compose.HERE / "rescue/flash-own-risk.sh").read_bytes()), "817aed7438728696be70d945fd91f7d1")
 
     def test_unknown_placeholder_refused(self):
         with self.assertRaises(SystemExit):
@@ -389,6 +396,64 @@ class RescueBindingTests(unittest.TestCase):
     @staticmethod
     def solar_build(card):
         return card.parent                                          # card() keeps the name card-flash
+
+    # --- own_risk_card.py
+    def own_risk(self, app2_bin, *extra, parts=None):
+        out = Path(tempfile.mkdtemp(dir=self.t)) / "card"
+        argv = ["own_risk_card.py", "--partitions", str(parts or self.t / "v1"), "--app2", str(app2_bin), "--out", str(out), *map(str, extra)]
+        text = io.StringIO()
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(text):
+            own_risk_card.main()
+        return out, text.getvalue()
+
+    def own_risk_refused(self, why, *args, **kw):
+        with self.assertRaises(SystemExit) as e:
+            self.own_risk(*args, **kw)
+        self.assertIn(why, str(e.exception))
+
+    def test_own_risk_card(self):
+        build = self.t / "out-v1"
+        for img, what in ((build / "APP2.bin", "an OpenLSC image built from this backup"), (self.t / "v1/APP2.bin", "the stock APP2 of this backup")):
+            out, text = self.own_risk(img, "--build", build)
+            self.assertIn(what, text)
+            self.assertEqual(sorted(str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()),
+                             ["openlsc/app2-own-risk.bin", "openlsc/own-risk.txt", "openlsc/rescue.sh"])
+            self.assertEqual((out / "openlsc/app2-own-risk.bin").read_bytes(), img.read_bytes())
+            conf = (out / "openlsc/own-risk.txt").read_text().splitlines()
+            self.assertEqual(conf[1:], [f"{k}_MD5={md5(p.read_bytes())}" for k, p in
+                                        (("APP2", img), ("KERNEL", self.t / "v1/KERNEL.bin"), ("DTB", self.t / "v1/DTB.bin"))])
+            allow = rescue_binding.image_file((build / "APP2.bin").read_bytes(), "etc/openlsc/rescue.md5").decode()
+            self.assertIn(md5((out / "openlsc/rescue.sh").read_bytes()) + "  flash-own-risk.sh\n", allow)
+        self.assertIn("own-risk card no longer works", text)        # stock allows nothing
+        self.assertIn("not checked", self.own_risk(build / "APP2.bin")[1])
+
+    def test_own_risk_card_refusals(self):
+        img = self.t / "out-v1/APP2.bin"
+        d = Path(tempfile.mkdtemp(dir=self.t))
+        for other in (self.t / "v2/APP2.bin", self.t / "out-v2/APP2.bin"):
+            self.own_risk_refused("neither this backup's stock APP2 nor", other)
+            self.assertIn("NOT built from this backup", self.own_risk(other, "--i-understand-other-base")[1])
+        blob = bytearray(img.read_bytes())
+        (d / "short.bin").write_bytes(blob[:-1])
+        self.own_risk_refused("expected 4374528", d / "short.bin")
+        (d / "blank.bin").write_bytes(b"\xff" * len(blob))
+        self.own_risk_refused("not a valid APP2", d / "blank.bin", "--i-understand-other-base")
+        man, data = app2.parse(bytes(blob))
+        off = app2.layout(man, data)[0][-1]
+        blob[off + 8:off + 400] = b"\xff" * 392
+        (d / "damaged.bin").write_bytes(blob)
+        self.own_risk_refused("not a valid APP2", d / "damaged.bin", "--i-understand-other-base")
+        shutil.copytree(self.t / "v1", d / "swapped")
+        (d / "swapped/KERNEL.bin").write_bytes(b"\xff" * 0x35A000)
+        self.own_risk_refused("does not look like a KERNEL", img, parts=d / "swapped")
+        shutil.copytree(self.t / "out-v1", d / "old", symlinks=True)
+        (d / "old/card-flash/openlsc/rescue-flash-own-risk.sh").write_bytes(b"#!/bin/sh\n")
+        self.own_risk_refused("does not allow its flash-own-risk.sh", img, "--build", d / "old")
+        (d / "old/card-flash/openlsc/rescue-flash-own-risk.sh").unlink()
+        self.own_risk_refused("was built without flash-own-risk.sh", img, "--build", d / "old")
+        with self.assertRaises(SystemExit) as e:
+            self.own_risk(img, "--out", d)                          # the last --out counts: it exists
+        self.assertIn("already exists", str(e.exception))
 
 
 class OtaPubTests(unittest.TestCase):

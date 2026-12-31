@@ -268,7 +268,18 @@ python3 firmware/board/av100/compose.py --partitions ~/openlsc-backup/solar-part
 ```
 
 `--partitions` is a directory with one file per partition (`SPL.bin` ... `AK_CONFIG.bin`) read from your camera's
-flash; their SHA-256s are checked against the one verified stock firmware. The output goes to
+flash; their SHA-256s are checked against the one verified stock firmware, 6.10.33.
+
+**Never change the stock hashes in `compose.py` to get past that check.** Another stock version, for example 6.10.42,
+can differ in ways the image does not handle: the camera may boot without a picture, and the only other way back is a
+programmer clipped to the flash chip. If your backup is refused, keep it private and unchanged, flash nothing, and
+report the version in [issue #15](https://github.com/openlsc/firmware/issues/15).
+
+`compose.py` also makes the way back to stock: it fills your APP2's checksum into the restore script, puts that
+script's checksum into the image, and puts the script and your APP2 on both cards. It reads the result back and writes
+nothing when they do not agree ([restore](flash-and-restore.md#solar-camera-back-to-the-stock-app2)).
+
+The output goes to
 `build/av100/app2-candidate/` (git-ignored): `APP2.bin`, `CONFIG.bin`, `flash-full.bin` for an SPI programmer, card
 contents for a one-shot flash (`card-flash/`) and a rehearsal (`card-rehearsal/`), and `MANIFEST.txt`. It holds
 proprietary stock files: never publish it. `--npu` adds person detection ([NPU](../av100/npu.md)). The header of

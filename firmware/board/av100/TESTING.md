@@ -7,7 +7,9 @@ unless the owner points it at their own stock backup.
 
     (cd firmware/board/av100 && python3 -m unittest -v test_app2)
 
-Needs Python 3.9+ only. 15 tests: 14 synthetic tests (APP2 parse/pack/verify, alignment, signature trailer, newc round trip)
+Needs Python 3.9+, and the `lz4` command for the compose runs. 27 tests: 26 synthetic tests (APP2 parse/pack/verify,
+alignment, signature trailer, newc round trip, the ISP tuning file check, and compose.py end to end on two made-up stock
+versions: each image, its restore script, its backup and the installer card belong together, and every mismatch is refused)
 and `ComposeStockTests`, which is skipped unless `OPENLSC_AV100_PARTITIONS` names a directory with the owner's own stock
 partitions (`SPL.bin` ... `AK_CONFIG.bin`, the same as `compose.py --partitions`; needs the `lz4` command). It
 runs compose.py end to end with stand-in ARM ELF files for the programs and checks the image it writes into a
@@ -16,14 +18,16 @@ temporary directory (deleted afterwards). Never set it in public CI: the stock f
     OPENLSC_AV100_PARTITIONS=/path/to/own/backup/partitions \
         python3 -m unittest -v firmware/board/av100/test_app2.py      # or from the directory, as above
 
-## 2. main.sh, the card scripts and openlsc-ota (BusyBox ash in containers, about 12 minutes)
+## 2. main.sh, the card scripts and openlsc-ota (BusyBox ash in containers, about 15 minutes)
 
     sh firmware/board/av100/test_main_sh.sh                   # podman
     CONTAINER=docker sh firmware/board/av100/test_main_sh.sh  # docker (GitHub-hosted runners)
 
-Four throwaway `busybox:1.37` containers run `test_main_inner.sh` (overlay/bin/main.sh: provisioning, crash-loop
+Five throwaway `busybox:1.37` containers run `test_main_inner.sh` (overlay/bin/main.sh: provisioning, crash-loop
 guard, safe mode, deep sleep fallback, GET_MAC, network handover, relay identity and address handling, log mirror),
 `test_card_inner.sh` (card/go.flash-app2.in and rescue/restore-stock.sh against a fake /proc/mtd and APP2 file),
+`test_rescue_inner.sh` (main.sh's rescue guard and restore-stock.sh together, for two stock versions, in normal and safe
+mode: only the matching script and backup are written, a bad write is noticed and repeated),
 `test_rehearsal_inner.sh` (payload checks, boot reservations, storage failures and diagnostic numbering) and
 `test_ota_inner.sh` (overlay/usr/bin/openlsc-ota with real signatures). Each inner script first strips the container's
 BusyBox down to the applets the camera has (`test_stock_env.sh`), so a script calling a missing command fails as it
@@ -33,7 +37,7 @@ openlsc-ota's test needs `openlsc-verify` and `openlsc-sign` for the container's
 test_main_sh.sh builds them from `firmware/verify` with a static musl gcc in an `alpine:3.21` container. Optional
 environment: `PLATFORM` (e.g. `linux/arm64`; default the engine's native one), `BUSYBOX_IMAGE`, `ALPINE_IMAGE`,
 `OPENLSC_TEST_BIN` (a directory with prebuilt static `openlsc-verify` and `openlsc-sign`, skips the alpine build).
-Needs network access for the image pulls (`--pull=missing`). Exit status 0 when all four pass; each check prints
+Needs network access for the image pulls (`--pull=missing`). Exit status 0 when all five pass; each check prints
 `ok` or `FAIL`.
 
 The rehearsal test runs a generated `go` with dummy programs and records when it would stop stock processes.
@@ -55,8 +59,8 @@ diagnostic filenames are skipped. The tests simulate storage failures and cannot
 - the `containers` job runs `CONTAINER=docker sh firmware/board/av100/test_main_sh.sh`;
 - `tools/ci/local_check.sh` (the `lint` group) runs shellcheck on every tracked script.
 
-compose.py itself cannot run in public CI (it needs the owner's stock backup); its code paths are covered by
-`ComposeStockTests` on a machine that has one.
+Public CI runs compose.py on made-up stock partitions only. `ComposeStockTests` covers the real ones on a machine that
+has a backup.
 
 ## Verified (2026-12-05, podman 6.2 on an arm64 host, openlsc-dev = Ubuntu 24.04)
 

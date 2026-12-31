@@ -13,6 +13,8 @@ entry by entry, so kept files keep their exact bytes and metadata:
     etc/openlsc/release.pub: the owner's own public key. Without it the image takes no network update;
   - adds sbin/fsck.fat and sbin/fsck.exfat (--fsck) for the SD card repair.
 The kernel modules, app_fast, the ISP tuning file and the fast-start parameters stay as stock.
+Both cards carry the way back: rescue/restore-stock.sh filled in for this stock APP2, and that APP2. rescue_binding.py
+reads them and the image back, and nothing is written unless they belong together.
 
 Inputs: the stock partitions come ONLY from --partitions, a directory with the owner's own backup of this camera
 (SPL.bin ... AK_CONFIG.bin, one file per partition, read from the camera's flash). Their SHA-256s are checked against
@@ -36,9 +38,11 @@ Outputs (default: build/av100/app2-candidate/, git-ignored; it holds proprietary
 Writing any of this to the camera needs the owner's separate, explicit permission.
 """
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -50,6 +54,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent.parent  # firmware/board/av100 -> the repository root
 sys.path.insert(0, str(HERE))
 import app2  # noqa: E402
+from rescue_binding import FIELDS, RAMFS, allowlist, check_card, lz4, newc_read, render  # noqa: E402
 
 STOCK = {  # partition SHA-256s of the verified stock firmware (docs/av100/hardware.md)
     "APP2": "96b39688aae26ce9491e5c335c4feb7d9bac8fea37515c32ec1a0c9628a12a30",
@@ -70,7 +75,7 @@ REMOVE = {
 # Kept for person detection (--npu) as data under usr/lib/openlsc_npu, not as programs: the AV100 helper maps app_media
 # at its link addresses and calls its NPU code (docs/av100/npu.md).
 NPU_KEEP = {"bin/app_media": "usr/lib/openlsc_npu/app_media", "sbin/svp_param.bin": "usr/lib/openlsc_npu/svp_param.bin"}
-RAMFS = "ramfs4.cpio.lz4"
+TUNING = "216-15fps-mo*.conf"    # the ISP tuning file in the stock APP2; the kernel puts it at /mnt
 def _source_epoch():
     """Timestamp of every file this script writes: SOURCE_DATE_EPOCH, else the commit time of HEAD (the same rule as
     build_firmware.sh and make_kit.sh, docs/manual/reproducible-builds.md)."""
@@ -92,28 +97,7 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-# --- newc ---------------------------------------------------------------------------------------------
-FIELDS = ("ino", "mode", "uid", "gid", "nlink", "mtime", "filesize", "devmajor", "devminor",
-          "rdevmajor", "rdevminor", "namesize", "check")
-
-
-def newc_read(buf):
-    out, pos = [], 0
-    while True:
-        if buf[pos:pos + 6] != b"070701":
-            raise ValueError(f"newc: bad magic at {pos}")
-        h = {k: int(buf[pos + 6 + 8 * i:pos + 14 + 8 * i], 16) for i, k in enumerate(FIELDS)}
-        npos = pos + 110
-        name = buf[npos:npos + h["namesize"] - 1].decode()
-        dpos = (npos + h["namesize"] + 3) & ~3
-        data = buf[dpos:dpos + h["filesize"]]
-        pos = (dpos + h["filesize"] + 3) & ~3
-        if name == "TRAILER!!!":
-            return out
-        h["name"], h["data"] = name, data
-        out.append(h)
-
-
+# --- newc (the reader is in rescue_binding.py) ----------------------------------------------------------
 def newc_write(entries):
     out = bytearray()
     for e in entries + [{"name": "TRAILER!!!", "data": b"", **{k: 0 for k in FIELDS}, "nlink": 1}]:
@@ -128,10 +112,6 @@ def newc_write(entries):
 def entry(name, data, mode, ino):
     return {"name": name, "data": data, "ino": ino, "mode": mode, "uid": 0, "gid": 0, "nlink": 1, "mtime": EPOCH,
             "devmajor": 0, "devminor": 0, "rdevmajor": 0, "rdevminor": 0}
-
-
-def lz4(args, data):
-    return subprocess.run(["lz4", *args], input=data, stdout=subprocess.PIPE, check=True).stdout
 
 
 # --- checks -------------------------------------------------------------------------------------------
@@ -175,6 +155,18 @@ def release_pub(path):
     if len(b) != 65 or b[64:] != b"\n" or any(c not in b"0123456789abcdef" for c in b[:64]):
         raise SystemExit(f"{path}: not a public key (64 hex digits, as openlsc-sign keygen writes it)")
     return b
+
+
+def check_tuning(names, main_sh):
+    """main.sh hands ak_rtsp one tuning file by name. Without it ak_rtsp exits at every boot, so the stock APP2 must
+    hold exactly that one."""
+    found = sorted(n for n in names if fnmatch.fnmatchcase(n, TUNING))
+    if len(found) != 1:
+        raise SystemExit(f"the stock APP2 has {len(found)} ISP tuning files ({TUNING}: {', '.join(found) or 'none'}), expected one")
+    used = re.findall(rb"^cp /mnt/(\S+) /tmp/sensor_isp\.conf$", main_sh, re.M)
+    if used != [found[0].encode()]:
+        raise SystemExit(f"the stock APP2's ISP tuning file is {found[0]}, but main.sh uses "
+                         f"{b' '.join(used).decode() or 'none'}: ak_rtsp would not start")
 
 
 def main():
@@ -239,12 +231,15 @@ def main():
     overlay = {str(p.relative_to(HERE / "overlay")): p.read_bytes()
                for p in sorted((HERE / "overlay").rglob("*")) if p.is_file()}
     main_sh = overlay["bin/main.sh"]
-    rescue = sorted((HERE / "rescue").glob("*.sh"))
-    allow = b"".join(b"%s  %s\n" % (hashlib.md5(p.read_bytes()).hexdigest().encode(), p.name.encode()) for p in rescue)
-
     stock_img = parts["APP2"]
+    stock_md5 = hashlib.md5(stock_img).hexdigest()
+    # The restore script knows this stock APP2 only; filled in before it is hashed, and the cards get these same bytes.
+    rescue = {p.name: render(p.name, p.read_bytes(), stock_md5) for p in sorted((HERE / "rescue").glob("*.sh"))}
+    allow = allowlist(rescue)
+
     man, data = app2.parse(stock_img)
     offs, _ = app2.layout(man, data)
+    check_tuning([e["name"] for e, o in zip(man["files"], offs) if o is not None], main_sh)
     files = {e["name"]: stock_img[o:o + e["size"]] for e, o in zip(man["files"], offs) if o is not None}
     stock_lz4 = files[RAMFS]
     stock_cpio = lz4(["-d", "-c"], stock_lz4)
@@ -361,7 +356,7 @@ def main():
         cf = work / "card-flash"
         (cf / "test_shell").mkdir(parents=True); (cf / "flash").mkdir()
         go = (HERE / "card/go.flash-app2.in").read_text()
-        go = go.replace("@STOCK_MD5@", md5(stock_img)).replace("@CAND_MD5@", md5(img)).replace("@HBFEED_MD5@", md5(hb))
+        go = go.replace("@STOCK_MD5@", stock_md5).replace("@CAND_MD5@", md5(img)).replace("@HBFEED_MD5@", md5(hb))
         (cf / "test_shell/go").write_text(go)
         (cf / "flash/app2-candidate.bin").write_bytes(img)
         (cf / "flash/app2-stock.bin").write_bytes(stock_img)
@@ -377,9 +372,10 @@ def main():
         (cr / "test_shell/go").write_text((HERE / "card/go.rehearsal.in").read_text().replace("@FILES@", " ".join(rfiles)))
         for d in (cf, cr):
             (d / "openlsc").mkdir()
-            for p in rescue:
-                (d / "openlsc" / ("rescue-" + p.name)).write_bytes(p.read_bytes())
+            for n, b in rescue.items():
+                (d / "openlsc" / ("rescue-" + n)).write_bytes(b)
             (d / "openlsc/app2-stock.bin").write_bytes(stock_img)
+            check_card(img_path.read_bytes(), d, stock_md5)      # read back: what is about to be handed over
         (work / "flash-full.bin").write_bytes(bytes(full))
         (work / "layout.txt").write_text("".join(f"{off:08x}:{off + size - 1:08x} {n}\n" for n, off, size in PARTS))
         removed = sorted(REMOVE)

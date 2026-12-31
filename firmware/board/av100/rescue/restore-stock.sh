@@ -7,7 +7,7 @@ PATH=/bin:/sbin:/usr/bin:/usr/sbin; export PATH
 sync() { /bin/busybox sync; }      # no sync link (and no touch) in the image's busybox
 P=/tmp/sdcard/openlsc; [ -d $P ] || [ ! -d /tmp/sdcard/akam ] || P=/tmp/sdcard/akam   # akam/: a card made for Akam installs
 LOG=$P/restore-stock.log
-STOCK_MD5=9be8aea4b368995c78a1b31ebd196dec
+STOCK_MD5=@STOCK_MD5@
 APP2_SIZE=0042c000
 MTD=${OPENLSC_TEST_MTD:-/proc/mtd}; DEVDIR=${OPENLSC_TEST_DEVDIR:-/dev}; DROP=${OPENLSC_TEST_DROP:-/proc/sys/vm/drop_caches}   # test hooks (test_main_sh.sh); unset on the camera
 up() { read -r u _ < /proc/uptime; echo "$u"; }

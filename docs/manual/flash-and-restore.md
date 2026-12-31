@@ -393,6 +393,41 @@ its checksum, and the script writes only the APP2 it was made for
   is a programmer clipped to the flash chip. Keep your backup, write nothing else, and do not use another camera's APP2
   or the indoor camera's restore card.
 
+### Solar camera: flash another image at your own risk
+
+For a solar camera that runs OpenLSC, still starts, but is broken, for example without a picture: a card can write a
+corrected image, or any other APP2. To go back to stock, use the [restore script](#solar-camera-back-to-the-stock-app2)
+instead.
+
+**Know the limits first:**
+
+- It works only if the image on the camera was built with `rescue/flash-own-risk.sh`. Older images ignore the card, and
+  no card can change that.
+- The camera must still start far enough to run a rescue script. That code is part of APP2, so **an image that does not
+  boot takes this way back with it**. Then only a programmer clipped to the flash chip helps.
+- Not tried on a camera yet, only with simulated flash.
+
+Make the card's contents from your own backup of this camera:
+
+```bash
+python3 firmware/board/av100/own_risk_card.py --partitions ~/openlsc-backup/solar-partitions \
+    --app2 build/av100/app2-candidate/APP2.bin --build ~/openlsc-builds/on-the-camera --out ~/own-risk-card
+```
+
+`--app2` is the image to write. `--build` is the `compose.py` output directory of the image the camera runs **now**; the
+tool then checks that this image accepts the card. Leave it out if you no longer have it. The tool refuses a file that is
+not a valid APP2, and an image that was not built from your backup unless you add `--i-understand-other-base`. It cannot
+tell whether an image boots.
+
+1. Charge the camera.
+2. Copy the contents of `~/own-risk-card` to the root of an empty FAT32 card.
+3. Insert the card and power the camera on. Leave it on for five minutes.
+4. Read `openlsc/flash-own-risk.log` on the card. `verified` means that the image was written and read back;
+   `refusing, nothing written` says why the camera was left alone.
+
+The camera compares the image, its own kernel and its own device tree with `openlsc/own-risk.txt` and writes nothing when
+one of them differs. The card holds your camera's stock files: never share it.
+
 ### Back to full stock
 
 `tools/flash_scripts/restore_full_firmware.sh` rewrites **all 8 partitions**, including UBOOT, from the

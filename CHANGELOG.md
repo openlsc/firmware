@@ -17,6 +17,10 @@ assistant, which OpenLSC no longer has), never published; they are kept as histo
   format as the public one, so a file named `.key`, or readable by its owner only, is refused. `OPENLSC_OTA_PUB` names
   the same file for `make-card.sh`, `build_firmware.sh` and `sign_image.sh` (with `OPENLSC_OTA_KEY` for the secret
   half; `OPENLSC_RELEASE_PUB` and `OPENLSC_RELEASE_KEY` still work).
+- Solar camera: a card can write any APP2 of the owner's choice, at their own risk, when the image on the camera is broken
+  but still starts. `firmware/board/av100/own_risk_card.py` makes the card; the camera writes nothing unless the image and
+  its own kernel and device tree match. Only images built from now on accept such a card
+  ([steps and limits](docs/manual/flash-and-restore.md#solar-camera-flash-another-image-at-your-own-risk)).
 
 ### Changed (security)
 

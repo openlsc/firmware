@@ -8,6 +8,7 @@ image is on the camera. A chain that does not hold leaves the owner without a ca
   check_card()  reads a finished image and a finished card directory back and stops (SystemExit) unless they agree.
 compose.py checks both cards it writes, installer/build-card.py the build it is given and the card it stages.
 """
+import fnmatch
 import hashlib
 import re
 import subprocess
@@ -21,6 +22,7 @@ RAMFS = "ramfs4.cpio.lz4"
 ALLOWLIST = "etc/openlsc/rescue.md5"
 RESTORE = "restore-stock.sh"
 PLACEHOLDER = b"@STOCK_MD5@"
+TUNING = "216-15fps-mo*.conf"    # the ISP tuning file in the stock APP2; the kernel puts it at /mnt
 FIELDS = ("ino", "mode", "uid", "gid", "nlink", "mtime", "filesize", "devmajor", "devminor",
           "rdevmajor", "rdevminor", "namesize", "check")
 
@@ -64,15 +66,37 @@ def allowlist(scripts):
     return b"".join(b"%s  %s\n" % (md5(b).encode(), n.encode()) for n, b in scripts.items())
 
 
-def image_file(img, name):
-    """One file of the initrd in an APP2 image, or None."""
+def check_tuning(names, main_sh):
+    """main.sh hands ak_rtsp one tuning file by name. Without it ak_rtsp exits at every boot, so the APP2 must hold
+    exactly that one."""
+    found = sorted(n for n in names if fnmatch.fnmatchcase(n, TUNING))
+    if len(found) != 1:
+        raise SystemExit(f"the APP2 has {len(found)} ISP tuning files ({TUNING}: {', '.join(found) or 'none'}), expected one")
+    used = re.findall(rb"^cp /mnt/(\S+) /tmp/sensor_isp\.conf$", main_sh, re.M)
+    if used != [found[0].encode()]:
+        raise SystemExit(f"the APP2's ISP tuning file is {found[0]}, but main.sh uses "
+                         f"{b' '.join(used).decode() or 'none'}: ak_rtsp would not start")
+
+
+def image_files(img):
+    """The names of an APP2 image's own files, and the files of its initrd as {name: bytes}."""
     man, data = app2.parse(img)
     offs, _ = app2.layout(man, data)
-    ramfs = [img[o:o + e["size"]] for e, o in zip(man["files"], offs) if o is not None and e["name"] == RAMFS]
+    blobs = [(e["name"], img[o:o + e["size"]]) for e, o in zip(man["files"], offs) if o is not None]
+    ramfs = [b for n, b in blobs if n == RAMFS]
     if len(ramfs) != 1:
         raise SystemExit(f"the image has {len(ramfs)} files named {RAMFS}, expected one")
-    found = [e["data"] for e in newc_read(lz4(["-d", "-c"], ramfs[0])) if e["name"] == name]
-    return found[-1] if found else None
+    return [n for n, _ in blobs], {e["name"]: e["data"] for e in newc_read(lz4(["-d", "-c"], ramfs[0]))}
+
+
+def image_file(img, name):
+    """One file of the initrd in an APP2 image, or None."""
+    return image_files(img)[1].get(name)
+
+
+def allowed(allow):
+    """etc/openlsc/rescue.md5 as {script name: MD5}."""
+    return {name: digest for digest, name in (line.split() for line in (allow or b"").decode().splitlines())}
 
 
 def _read(path):
@@ -100,7 +124,7 @@ def check_card(img, card, stock_md5):
     allow = image_file(img, ALLOWLIST)
     if not allow:
         raise SystemExit(f"rescue check: the image has no {ALLOWLIST}: it would run no rescue script")
-    listed = {name: digest for digest, name in (line.split() for line in allow.decode().splitlines())}
+    listed = allowed(allow)
     on_card = {p.name[len("rescue-"):]: md5(p.read_bytes()) for p in sorted((card / "openlsc").glob("rescue-*.sh"))}
     if RESTORE not in listed:
         raise SystemExit(f"rescue check: the image does not allow {RESTORE}")

@@ -38,11 +38,9 @@ Outputs (default: build/av100/app2-candidate/, git-ignored; it holds proprietary
 Writing any of this to the camera needs the owner's separate, explicit permission.
 """
 import argparse
-import fnmatch
 import hashlib
 import json
 import os
-import re
 import shutil
 import struct
 import subprocess
@@ -54,7 +52,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent.parent  # firmware/board/av100 -> the repository root
 sys.path.insert(0, str(HERE))
 import app2  # noqa: E402
-from rescue_binding import FIELDS, RAMFS, allowlist, check_card, lz4, newc_read, render  # noqa: E402
+from rescue_binding import FIELDS, RAMFS, allowlist, check_card, check_tuning, lz4, newc_read, render  # noqa: E402
 
 STOCK = {  # partition SHA-256s of the verified stock firmware (docs/av100/hardware.md)
     "APP2": "96b39688aae26ce9491e5c335c4feb7d9bac8fea37515c32ec1a0c9628a12a30",
@@ -75,7 +73,6 @@ REMOVE = {
 # Kept for person detection (--npu) as data under usr/lib/openlsc_npu, not as programs: the AV100 helper maps app_media
 # at its link addresses and calls its NPU code (docs/av100/npu.md).
 NPU_KEEP = {"bin/app_media": "usr/lib/openlsc_npu/app_media", "sbin/svp_param.bin": "usr/lib/openlsc_npu/svp_param.bin"}
-TUNING = "216-15fps-mo*.conf"    # the ISP tuning file in the stock APP2; the kernel puts it at /mnt
 def _source_epoch():
     """Timestamp of every file this script writes: SOURCE_DATE_EPOCH, else the commit time of HEAD (the same rule as
     build_firmware.sh and make_kit.sh, docs/manual/reproducible-builds.md)."""
@@ -155,18 +152,6 @@ def release_pub(path):
     if len(b) != 65 or b[64:] != b"\n" or any(c not in b"0123456789abcdef" for c in b[:64]):
         raise SystemExit(f"{path}: not a public key (64 hex digits, as openlsc-sign keygen writes it)")
     return b
-
-
-def check_tuning(names, main_sh):
-    """main.sh hands ak_rtsp one tuning file by name. Without it ak_rtsp exits at every boot, so the stock APP2 must
-    hold exactly that one."""
-    found = sorted(n for n in names if fnmatch.fnmatchcase(n, TUNING))
-    if len(found) != 1:
-        raise SystemExit(f"the stock APP2 has {len(found)} ISP tuning files ({TUNING}: {', '.join(found) or 'none'}), expected one")
-    used = re.findall(rb"^cp /mnt/(\S+) /tmp/sensor_isp\.conf$", main_sh, re.M)
-    if used != [found[0].encode()]:
-        raise SystemExit(f"the stock APP2's ISP tuning file is {found[0]}, but main.sh uses "
-                         f"{b' '.join(used).decode() or 'none'}: ak_rtsp would not start")
 
 
 def main():

@@ -7,9 +7,10 @@ unless the owner points it at their own stock backup.
 
     (cd firmware/board/av100 && python3 -m unittest -v test_app2)
 
-Needs Python 3.9+, and the `lz4` command for the compose runs. 27 tests: 26 synthetic tests (APP2 parse/pack/verify,
+Needs Python 3.9+, and the `lz4` command for the compose runs. 30 tests: 29 synthetic tests (APP2 parse/pack/verify,
 alignment, signature trailer, newc round trip, the ISP tuning file check, and compose.py end to end on two made-up stock
-versions: each image, its restore script, its backup and the installer card belong together, and every mismatch is refused)
+versions: each image, its restore script, its backup and the installer card belong together, and every mismatch is refused; the
+card own_risk_card.py makes, and what it refuses)
 and `ComposeStockTests`, which is skipped unless `OPENLSC_AV100_PARTITIONS` names a directory with the owner's own stock
 partitions (`SPL.bin` ... `AK_CONFIG.bin`, the same as `compose.py --partitions`; needs the `lz4` command). It
 runs compose.py end to end with stand-in ARM ELF files for the programs and checks the image it writes into a
@@ -18,7 +19,7 @@ temporary directory (deleted afterwards). Never set it in public CI: the stock f
     OPENLSC_AV100_PARTITIONS=/path/to/own/backup/partitions \
         python3 -m unittest -v firmware/board/av100/test_app2.py      # or from the directory, as above
 
-## 2. main.sh, the card scripts and openlsc-ota (BusyBox ash in containers, about 15 minutes)
+## 2. main.sh, the card scripts and openlsc-ota (BusyBox ash in containers, about 20 minutes)
 
     sh firmware/board/av100/test_main_sh.sh                   # podman
     CONTAINER=docker sh firmware/board/av100/test_main_sh.sh  # docker (GitHub-hosted runners)
@@ -27,7 +28,8 @@ Five throwaway `busybox:1.37` containers run `test_main_inner.sh` (overlay/bin/m
 guard, safe mode, deep sleep fallback, GET_MAC, network handover, relay identity and address handling, log mirror),
 `test_card_inner.sh` (card/go.flash-app2.in and rescue/restore-stock.sh against a fake /proc/mtd and APP2 file),
 `test_rescue_inner.sh` (main.sh's rescue guard and restore-stock.sh together, for two stock versions, in normal and safe
-mode: only the matching script and backup are written, a bad write is noticed and repeated),
+mode: only the matching script and backup are written, a bad write is noticed and repeated; and flash-own-risk.sh: nothing
+is written unless the image, the kernel and the device tree match the confirmation file),
 `test_rehearsal_inner.sh` (payload checks, boot reservations, storage failures and diagnostic numbering) and
 `test_ota_inner.sh` (overlay/usr/bin/openlsc-ota with real signatures). Each inner script first strips the container's
 BusyBox down to the applets the camera has (`test_stock_env.sh`), so a script calling a missing command fails as it

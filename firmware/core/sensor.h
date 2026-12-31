@@ -60,6 +60,8 @@ const sensor_timing_t *sensor_day_timing(int fps);
 /* Main channel NV12 frame: exact bytes, and page-aligned (the VI buffer size). */
 uint32_t sensor_frame_bytes(void);
 uint32_t sensor_frame_buf_size(void);
+/* The ISP's 3D noise reduction reference buffer: width x height x 15/8, page-aligned (stock AV100: 6914048). */
+uint32_t sensor_3dnr_buf_size(void);
 
 /* TEST-ONLY: every profile of this build (n set), and the module list marker as built into the binary. */
 const sensor_profile_t *sensor_table_for_test(int *n);

@@ -54,6 +54,13 @@ applies after a restart.
 256 KiB queue could not admit AV100 keyframes during the lead-in, which stalled the stream for 30 s. Live admission
 uses the queue's own space rather than an estimate of the kernel socket buffer.
 
+**3D noise reduction buffer.** The ISP needs a reference buffer of width × height × 15/8 bytes, rounded up to 4096
+(6,914,048). The driver allocates it only when a program calls `mmap()` on `/dev/isp-param-0`, and frees it when the
+device is closed. Stock `app_fast` maps it between the ISP parameters and the VI channel setup, and the main program does
+the same. Without the buffer the kernel logs `isp_3d_dma_overflow` four times per frame and the picture is grainy. In the
+same indoor scene, mapping it stopped the messages and lowered the bitrate from 1890 to 805 kbit/s by day and from 1073
+to 557 kbit/s in night mode (one camera, rehearsal card).
+
 **Result.** H.264 Main, 2560 × 1440, level 5.0, 15 fps, plus PCM audio. A 30-minute soak with a client pulling
 RTSP the whole time ran without restart, with MemAvailable flat at about 16 MB.
 

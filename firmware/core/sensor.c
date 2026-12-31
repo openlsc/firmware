@@ -47,6 +47,10 @@ const sensor_timing_t *sensor_day_timing(int fps)
 
 uint32_t sensor_frame_bytes(void) { return (uint32_t)g_active->width * (uint32_t)g_active->height * 3u / 2u; }
 uint32_t sensor_frame_buf_size(void) { return (sensor_frame_bytes() + 4095u) / 4096u * 4096u; }
+uint32_t sensor_3dnr_buf_size(void)
+{
+    return ((uint32_t)g_active->width * (uint32_t)g_active->height * 15u / 8u + 4095u) / 4096u * 4096u;
+}
 
 #ifdef AK_BOARD_AV100
 int sensor_detect(void)

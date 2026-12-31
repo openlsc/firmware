@@ -79,6 +79,7 @@ static void test_board(void)
     CHECK(sensor()->width == 2560 && sensor()->height == 1440 && sensor()->h264_level == 50 && sensor()->main_block_num == 3,
           "AV100: 2560x1440, level 5.0, 3 blocks (as before the sensor table)");
     CHECK(sensor()->kbps_default == 2048 && sensor()->night_trigger_hw_exp == 12000, "AV100: 2048 kbit/s, trigger 12000");
+    CHECK(sensor_3dnr_buf_size() == 6914048, "AV100: 3D NR buffer 6914048 bytes, as the stock app_fast maps it");
 }
 #else
 static void test_board(void)

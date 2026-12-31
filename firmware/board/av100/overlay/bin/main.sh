@@ -123,12 +123,15 @@ if [ -d $P ]; then
   fi
   if [ -f $P/mqtt.env ]; then
     if awk -F= '/^MQTT_HOST=/{h=substr($0,11)} /^MQTT_PORT=/{p=substr($0,11)} /^MQTT_USER=/{u=substr($0,11)}
+      /^MQTT_BASE_TOPIC=/{b=substr($0,17)}
       END{ if (h=="" || u=="") exit 1; if (p=="") p=1883;
-           printf "enabled=1\nhost=%s\nport=%s\nuser=%s\nbase_topic=%s\ninterval=30\n", h, p, u, u }' $P/mqtt.env > $A/mqtt.new &&
+           if (b!="" && (length(b)>64 || b !~ /^[A-Za-z0-9_\/-]+$/ || b ~ /^\// || b ~ /\/$/ || b ~ /\/\//)) exit 1;
+           if (b=="") b=u;
+           printf "enabled=1\nhost=%s\nport=%s\nuser=%s\nbase_topic=%s\ninterval=30\n", h, p, u, b }' $P/mqtt.env > $A/mqtt.new &&
       { [ ! -f $A/mqtt ] || awk '/^node_prefix=/' $A/mqtt; } >> $A/mqtt.new &&      # a pinned prefix (Akam installs) stays
       awk '/^MQTT_PASS=/{printf "%s", substr($0, 11)}' $P/mqtt.env > $A/mqtt_pass.new &&
       mv $A/mqtt_pass.new $A/mqtt_pass && mv $A/mqtt.new $A/mqtt && imported $P/mqtt.env; then log "imported mqtt"
-    else rm -f $A/mqtt.new $A/mqtt_pass.new; log "mqtt.env needs MQTT_HOST and MQTT_USER: not imported"; fi
+    else rm -f $A/mqtt.new $A/mqtt_pass.new; log "mqtt.env needs MQTT_HOST, MQTT_USER and a valid MQTT_BASE_TOPIC if set: not imported"; fi
   fi
   if [ -f $P/power.conf ]; then cp $P/power.conf $A/power.new && mv $A/power.new $A/power && imported $P/power.conf && log "imported power"; fi
   # NTP servers for ak_rtsp ("server=NAME" lines, at most 3). Without the file ak_rtsp keeps time from the AIC only.

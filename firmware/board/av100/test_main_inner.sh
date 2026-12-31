@@ -82,6 +82,18 @@ expect "settings private" '[ "$(ls -l $A/mqtt_pass | cut -c1-10)" = "-rw-------"
 expect "fresh install: marker written, no node prefix pinned" '[ -f $A/.openlsc ] && ! grep -q node_prefix $A/mqtt'
 cleanup
 
+# An explicit base topic is independent of the broker login.
+setup ok
+printf 'MQTT_HOST=broker.lan\nMQTT_USER=broker-user\nMQTT_PASS=secret\nMQTT_BASE_TOPIC=test-camera\n' > /tmp/sdcard/openlsc/mqtt.env
+run
+expect "mqtt base topic does not change the login" 'grep -qx user=broker-user $A/mqtt && grep -qx base_topic=test-camera $A/mqtt && [ "$(cat $A/mqtt_pass)" = secret ]'
+cleanup
+setup ok
+printf 'MQTT_HOST=broker.lan\nMQTT_USER=broker-user\nMQTT_BASE_TOPIC=bad/+/topic\n' > /tmp/sdcard/openlsc/mqtt.env
+run
+expect "invalid mqtt base topic is not imported" '[ ! -f $A/mqtt ] && [ -f /tmp/sdcard/openlsc/mqtt.env ] && awk "/valid MQTT_BASE_TOPIC/{f=1} END{exit !f}" /var/log/openlsc.log'
+cleanup
+
 # 2. Disallowed rescue script is ignored; mqtt.env without host is not imported
 setup ok
 echo 'echo pwned > /tmp/pwned' > /tmp/sdcard/openlsc/rescue.sh

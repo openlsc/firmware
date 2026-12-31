@@ -19,9 +19,11 @@ enum {
     F_MAILBOX = 128, /* a sleeping camera's request: Home Assistant sends it retained (discovery "retain":true), the
                       * broker keeps it until the camera next wakes, and the camera obeys it once and clears it with an
                       * empty retained publish, so it never replays. The only entities that obey a retained command. */
-    F_ASLEEP  = 256  /* a battery camera is offline most of the time: this value stays readable while it sleeps. The
+    F_ASLEEP  = 256, /* a battery camera is offline most of the time: this value stays readable while it sleeps. The
                       * state is retained and the entity has no availability topic, so Home Assistant keeps showing the
                       * last report instead of "unavailable". A mailbox is usable while asleep for the same reason. */
+    F_FAST    = 512  /* a button that may repeat quickly (pan/tilt): exempt from the 2 s beep gap, still under the
+                      * general command bucket */
 };
 
 typedef struct {
@@ -37,6 +39,17 @@ typedef struct {
 } ent_t;
 
 #define CTL (F_SCAN)
+/* The value a button writes to its camera key: the four pan/tilt nudges move 100 motor steps (about 9 degrees) in the
+ * direction seen in the picture; every other button writes 1. */
+static const char *press_value(const ent_t *e)
+{
+    if (!strcmp(e->id, "ptz_up")) return "0,-100";
+    if (!strcmp(e->id, "ptz_down")) return "0,100";
+    if (!strcmp(e->id, "ptz_left")) return "-100,0";
+    if (!strcmp(e->id, "ptz_right")) return "100,0";
+    return "1";
+}
+
 static const ent_t g_ent[] = {
     /* controls: the allow-list (decision U9) */
     { "status_led",   "Status LED",      "select", "led.status",      "on,off,auto",  0, 0,    NULL, NULL, CTL | F_PERSIST },
@@ -77,6 +90,15 @@ static const ent_t g_ent[] = {
     { "power_state",  "Power state",     "sensor", "power.state",     NULL,           0, 0,   NULL, NULL, F_SCAN | F_ASLEEP },
     { "stay_awake",   "Stay awake",      "number", "power.stay_min",  NULL,           0, 120, "min", NULL, F_MAILBOX },
     { "sleep",        "Sleep now",       "button", "power.sleep",     NULL,           0, 0,   NULL, NULL, 0 },
+    /* pan/tilt (ptz.h): a press nudges 100 motor steps; moving needs a calibration since the last boot without a
+     * saved position */
+    { "ptz_up",       "Pan/tilt up",     "button", "ptz.move",        NULL,           0, 0,   NULL, NULL, F_FAST },
+    { "ptz_down",     "Pan/tilt down",   "button", "ptz.move",        NULL,           0, 0,   NULL, NULL, F_FAST },
+    { "ptz_left",     "Pan/tilt left",   "button", "ptz.move",        NULL,           0, 0,   NULL, NULL, F_FAST },
+    { "ptz_right",    "Pan/tilt right",  "button", "ptz.move",        NULL,           0, 0,   NULL, NULL, F_FAST },
+    { "ptz_stop",     "Pan/tilt stop",   "button", "ptz.stop",        NULL,           0, 0,   NULL, NULL, F_FAST },
+    { "ptz_calibrate","Pan/tilt calibrate", "button", "ptz.calibrate", NULL,          0, 0,   NULL, NULL, 0 },
+    { "ptz_state",    "Pan/tilt state",  "sensor", "ptz.state",       NULL,           0, 0,   NULL, NULL, F_SCAN | F_DIAG },
     /* firmware update (ota.h): the command is BASE/ota/set, outside this table; this shows its progress */
     { "ota_state",    "Firmware update", "sensor", "ota.state",       NULL,           0, 0,   NULL, NULL, F_SCAN | F_DIAG | F_ASLEEP },
     /* the AV100 helper reports boxes from 400 up; the indoor helper cuts at 700 itself, so only here it matters */
@@ -398,7 +420,7 @@ static int command_value(const ent_t *e, const char *p, char *out, size_t cap)
         return -1;
     }
     if (!strcmp(e->comp, "button")) {
-        if (!strcmp(p, "PRESS")) { snprintf(out, cap, "1"); return 0; }
+        if (!strcmp(p, "PRESS")) { snprintf(out, cap, "%s", press_value(e)); return 0; }
         return -1;
     }
     return -1;
@@ -474,7 +496,7 @@ int mqtt_ha_command(mqtt_ha_t *h, const char *topic, size_t tlen, const uint8_t 
         h->invalid++;                             /* flash wear: bounded burst, then one saved change per refill */
         return -1;
     }
-    if (limited && button && h->lim->have_beep && now - h->lim->beep_ms < MQTT_HA_BEEP_GAP_MS) {
+    if (limited && button && !(g_ent[idx].flags & F_FAST) && h->lim->have_beep && now - h->lim->beep_ms < MQTT_HA_BEEP_GAP_MS) {
         h->invalid++;
         h->reject_idx = -1;                       /* a button has no state to show */
         return -1;
@@ -483,7 +505,7 @@ int mqtt_ha_command(mqtt_ha_t *h, const char *topic, size_t tlen, const uint8_t 
         h->invalid++;
         return -1;
     }
-    if (button) { h->lim->beep_ms = now; h->lim->have_beep = 1; }
+    if (button && !(g_ent[idx].flags & F_FAST)) { h->lim->beep_ms = now; h->lim->have_beep = 1; }
     h->reject_idx = -1;
     h->applied++;
     return (int)idx;
